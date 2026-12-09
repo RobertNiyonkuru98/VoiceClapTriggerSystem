@@ -120,9 +120,12 @@ def test_read_falls_back_to_memory_when_db_read_fails(fresh_db, monkeypatch):
         h = _admin(c)
         syslog.write_log("ERROR", "test", "only in memory")
 
+        # Break only the log query. (Breaking database.async_session would also break the
+        # DB-checked JWT used to authenticate the admin, and the request would die before
+        # reaching the endpoint: with the database fully down nobody can log in anyway.)
         def broken(*a, **k):
             raise RuntimeError("db down")
-        monkeypatch.setattr(database, "async_session", broken)
+        monkeypatch.setattr(syslog, "select", broken)
         r = c.get("/api/admin/logs?severity=error", headers=h)
         assert r.status_code == 200
         assert [e["message"] for e in r.json()] == ["only in memory"]
