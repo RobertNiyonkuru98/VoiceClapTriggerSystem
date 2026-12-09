@@ -1,11 +1,16 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
 import { Download, Filter } from 'lucide-react';
+import Pagination from '../../components/Pagination';
+import usePagination from '../../components/usePagination';
+import { useToast } from '../../components/ToastContext';
 
 export default function AlertLogs() {
   const [logs, setLogs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [filterCategory, setFilterCategory] = useState('');
+  const toast = useToast();
+  const { pageItems, paginationProps, resetPage } = usePagination(logs);
 
   useEffect(() => {
     fetchLogs();
@@ -18,7 +23,7 @@ export default function AlertLogs() {
     
     axios.get(url)
       .then(res => setLogs(res.data))
-      .catch(console.error)
+      .catch(err => toast.error(err.response?.data?.detail || 'Failed to load event logs'))
       .finally(() => setLoading(false));
   };
 
@@ -43,6 +48,7 @@ export default function AlertLogs() {
     a.download = `mteas-logs-${new Date().toISOString().split('T')[0]}.csv`;
     a.click();
     URL.revokeObjectURL(url);
+    toast.success(`Exported ${logs.length} log${logs.length === 1 ? '' : 's'} to CSV`);
   };
 
   const getBadgeClass = (category) => {
@@ -67,7 +73,7 @@ export default function AlertLogs() {
             className="input-field" 
             style={{ width: '200px', padding: '0.5rem' }}
             value={filterCategory}
-            onChange={(e) => setFilterCategory(e.target.value)}
+            onChange={(e) => { setFilterCategory(e.target.value); resetPage(); }}
           >
             <option value="">All Categories</option>
             <option value="health">Healthcare</option>
@@ -95,7 +101,7 @@ export default function AlertLogs() {
               ) : logs.length === 0 ? (
                 <tr><td colSpan="7" style={{ textAlign: 'center', color: 'var(--text-muted)' }}>No records found.</td></tr>
               ) : (
-                logs.map(log => (
+                pageItems.map(log => (
                   <tr key={log.id}>
                     <td style={{ color: 'var(--text-muted)' }}>{new Date(log.timestamp).toLocaleString()}</td>
                     <td>
@@ -120,6 +126,7 @@ export default function AlertLogs() {
             </tbody>
           </table>
         </div>
+        <Pagination {...paginationProps} />
       </div>
     </div>
   );

@@ -3,6 +3,7 @@ import axios from 'axios';
 import { Home, MapPin, Copy, Siren, ArrowLeft } from 'lucide-react';
 import { MapContainer, TileLayer, Marker, useMapEvents, useMap } from 'react-leaflet';
 import L from 'leaflet';
+import { useToast } from '../components/ToastContext';
 
 // Fix broken default marker icons in Vite production builds
 delete L.Icon.Default.prototype._getIconUrl;
@@ -31,6 +32,7 @@ export default function HouseholdSignup() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
+  const toast = useToast();
 
   useEffect(() => {
     // Try to get browser location initially
@@ -58,6 +60,7 @@ export default function HouseholdSignup() {
         lng: position.lng
       });
       setResult(res.data);
+      toast.success('Household registered');
     } catch (err) {
       const status = err.response?.status;
       if (status === 401) {
