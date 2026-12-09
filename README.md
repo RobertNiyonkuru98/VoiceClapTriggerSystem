@@ -260,6 +260,24 @@ VoiceClapTriggerSystem/
 
 ---
 
+## Database Migrations (Alembic)
+
+The backend applies pending migrations automatically on startup, so deploys need no extra step.
+Existing databases (created before Alembic) are upgraded in place and keep their data.
+
+To change the schema, edit the models in `backend/database.py`, then:
+
+```bash
+# from the project root, with the .venv active and DATABASE_URL pointing at a dev database
+alembic revision --autogenerate -m "describe the change"   # review the generated file!
+alembic upgrade head                                       # or just restart the backend
+alembic check                                              # exits non-zero if models and migrations differ
+```
+
+The test suite fails if a model changes without a migration (`backend_tests/test_migrations.py`).
+
+---
+
 ## Running Tests
 
 ```bash

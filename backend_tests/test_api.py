@@ -30,6 +30,7 @@ DEV_TOKEN = "dev_kigali_123"   # seeded household
 async def _reset():
     async with database.engine.begin() as conn:
         await conn.run_sync(database.Base.metadata.drop_all)
+        await conn.exec_driver_sql("DROP TABLE IF EXISTS alembic_version")
     await database.engine.dispose()
 
 
