@@ -52,6 +52,9 @@ async def list_users(
     ]
 
 
+VALID_USER_ROLES = {"health_responder", "police_responder", "fire_responder", "admin"}
+
+
 class CreateUserBody(BaseModel):
     username: str
     password: str
@@ -64,6 +67,10 @@ async def create_user(
     _admin = Depends(_require_admin),
     db: AsyncSession = Depends(get_db),
 ):
+    if body.role not in VALID_USER_ROLES:
+        raise HTTPException(status_code=400, detail="Invalid role")
+    if len(body.password) < 8:
+        raise HTTPException(status_code=400, detail="Password must be at least 8 characters")
     existing = (await db.execute(select(User).where(User.username == body.username))).scalars().first()
     if existing:
         raise HTTPException(status_code=400, detail="Username already exists")
@@ -190,10 +197,11 @@ async def get_config(_admin = Depends(_require_admin)):
     except Exception:
         pass
 
+    from backend.main import _cors_origins   # lazy: main imports this module
     return {
         "app_version": "1.0.0",
         "database_url": safe_url,
-        "cors_origins": ["*"],
+        "cors_origins": _cors_origins(),
         "jwt_algorithm": "HS256",
         "server_time_utc": datetime.now(timezone.utc).isoformat(),
         "environment": os.environ.get("ENV", "development"),
