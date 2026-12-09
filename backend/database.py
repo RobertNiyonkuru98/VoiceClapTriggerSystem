@@ -1,7 +1,6 @@
 """Database setup and SQLAlchemy models for MTEAS Postgres backend."""
 from __future__ import annotations
 
-import os
 import hashlib
 import secrets
 from typing import AsyncGenerator
@@ -11,18 +10,15 @@ from sqlalchemy import Column, Integer, String, Float, ForeignKey, DateTime, Ind
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 from sqlalchemy.orm import declarative_base
 from dotenv import load_dotenv
+from backend.settings import get_settings, validate_startup
 
 load_dotenv()
 
-DATABASE_URL = os.environ.get(
-    "DATABASE_URL",
-    "postgresql+asyncpg://postgres:Ab%40123456@localhost/mteas"
-)
-# Render provides "postgres://" — asyncpg requires "postgresql+asyncpg://"
-if DATABASE_URL.startswith("postgres://"):
-    DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql+asyncpg://", 1)
-elif DATABASE_URL.startswith("postgresql://") and "+asyncpg" not in DATABASE_URL:
-    DATABASE_URL = DATABASE_URL.replace("postgresql://", "postgresql+asyncpg://", 1)
+# No credentials live in the source (see backend/settings.py): production must set
+# DATABASE_URL; in development an unset value falls back to a passwordless local DB.
+# Render's "postgres://" form is rewritten for asyncpg there too.
+_cfg = validate_startup()   # fail fast, one readable message, before any other module reads settings
+DATABASE_URL = _cfg.effective_database_url
 
 engine = create_async_engine(DATABASE_URL, echo=False)
 async_session = async_sessionmaker(engine, expire_on_commit=False)
@@ -118,14 +114,15 @@ def _seed_plan() -> tuple[list[tuple[str, str, str]], bool]:
     random password printed once to the log). Set MTEAS_SEED_DEMO=1 to also
     seed the demo accounts/household on a public demo deployment.
     """
-    if os.environ.get("ENV") != "production":
+    cfg = get_settings()
+    if not cfg.is_production:
         return _SEED_USERS, True
-    admin_pw = os.environ.get("MTEAS_ADMIN_PASSWORD")
+    admin_pw = cfg.admin_password
     if not admin_pw:
         admin_pw = secrets.token_urlsafe(12)
         print(f"[DB] MTEAS_ADMIN_PASSWORD not set - generated one-time admin password: {admin_pw}")
     users = [("admin", admin_pw, "admin")]
-    demo = os.environ.get("MTEAS_SEED_DEMO", "").lower() in ("1", "true", "yes")
+    demo = cfg.seed_demo
     if demo:
         users += [u for u in _SEED_USERS if u[0] != "admin"]
     return users, demo
