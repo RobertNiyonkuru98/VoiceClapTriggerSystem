@@ -210,6 +210,7 @@ A seed household is also created: **"Test Home (Rwanda)"** : device token `dev_k
 | `MTEAS_ALLOW_UNREGISTERED_DEVICES` | No | Dev only. `1` lets `/api/dispatch` accept unknown device tokens (e.g. the GUI inject path sending `local`). Default: rejected with 401 |
 | `MTEAS_ADMIN_PASSWORD` | No | Production only. Password for the seeded `admin` user. If unset, a random one is generated and printed once in the log |
 | `MTEAS_SEED_DEMO` | No | Production only. `1` also seeds the demo responder accounts and demo household |
+| `MTEAS_DEVICE_ONLINE_SECONDS` | No | Seconds since a device's last heartbeat/dispatch before the admin console shows it Offline (default `180`) |
 
 ### Frontend (`frontend/.env` or Vercel dashboard)
 

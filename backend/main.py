@@ -21,6 +21,7 @@ from backend.routes.events import router as events_router
 from backend.routes.auth import router as auth_router
 from backend.routes.ws import router as ws_router
 from backend.routes.admin import router as admin_router
+from backend.routes.devices import router as devices_router
 
 
 @asynccontextmanager
@@ -63,6 +64,7 @@ app.include_router(dispatch_router, prefix="/api",       tags=["Dispatch"])
 app.include_router(events_router,   prefix="/api",       tags=["Events"])
 app.include_router(ws_router,                            tags=["WebSocket"])
 app.include_router(admin_router,    prefix="/api/admin", tags=["Admin"])
+app.include_router(devices_router,  prefix="/api",       tags=["Devices"])
 
 
 @app.get("/", tags=["Health"])

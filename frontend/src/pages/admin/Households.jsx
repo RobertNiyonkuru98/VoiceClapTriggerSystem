@@ -70,7 +70,14 @@ export default function Households() {
       .finally(() => setLoading(false));
   };
 
-  useEffect(() => { fetchHouseholds(); }, []);
+  useEffect(() => {
+    fetchHouseholds();
+    const t = setInterval(fetchHouseholds, 30000);   // keep device status fresh
+    return () => clearInterval(t);
+  }, []);
+
+  const ago = (s) => (s == null ? 'never seen' : s < 90 ? `${s}s ago` : s < 5400 ? `${Math.round(s / 60)} min ago` : `${Math.round(s / 3600)} h ago`);
+  const online = households.filter(h => h.status === 'online').length;
 
   const handleDelete = async (id) => {
     if (!window.confirm('Remove this household? Its past events will be kept but unlinked.')) return;
@@ -91,6 +98,11 @@ export default function Households() {
         <h1 style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
           <Home size={28} color="var(--brand-color)" />
           Registered Households
+          {households.length > 0 && (
+            <span style={{ fontSize: '0.9rem', fontWeight: 400, color: 'var(--text-muted)' }}>
+              {online} of {households.length} devices online
+            </span>
+          )}
         </h1>
         <button className="btn btn-primary" onClick={() => navigate('/signup/household')}>
           <PlusCircle size={18} /> Add New Household
@@ -129,7 +141,14 @@ export default function Households() {
                     <td>{h.phone}</td>
                     <td style={{ fontSize: '0.85rem', fontFamily: 'monospace' }}>{h.lat.toFixed(4)}, {h.lng.toFixed(4)}</td>
                     <td><code style={{ background: 'rgba(255,255,255,0.05)', padding: '0.2rem 0.5rem', borderRadius: '4px', color: 'var(--brand-color)' }}>{h.device_token}</code></td>
-                    <td><span className="badge badge-resolved">Active</span></td>
+                    <td>
+                      <span className={`badge ${h.status === 'online' ? 'badge-resolved' : 'badge-cancelled'}`}>
+                        {h.status === 'online' ? 'Online' : h.status === 'never' ? 'Never seen' : 'Offline'}
+                      </span>
+                      {h.seconds_since_seen != null && (
+                        <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 2 }}>{ago(h.seconds_since_seen)}</div>
+                      )}
+                    </td>
                     <td>
                       <div style={{ display: 'flex', gap: '0.4rem' }}>
                         <button className="btn btn-outline" style={{ padding: '4px 10px', fontSize: '0.8rem' }} onClick={() => setEditing(h)} title="Edit">

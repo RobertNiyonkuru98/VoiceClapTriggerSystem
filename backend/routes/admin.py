@@ -20,6 +20,7 @@ from sqlalchemy import delete, update
 
 from backend.auth import get_current_user
 from backend.database import get_db, User, Household, Event, _hash_password
+from backend.routes.devices import device_status
 
 router = APIRouter()
 
@@ -105,6 +106,7 @@ async def list_households(
             "phone": h.phone,
             "device_token": h.device_token,
             "created_at": h.created_at.isoformat() if h.created_at else None,
+            **device_status(h.last_seen),
         }
         for h in houses
     ]
