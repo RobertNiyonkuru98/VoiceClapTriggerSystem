@@ -6,6 +6,11 @@ Limits are per client IP and can be tuned with env vars (requests per 60 s):
     MTEAS_RL_SIGNUP   default 10
     MTEAS_RL_DISPATCH default 30   (per client IP)
 Set a value to 0 to disable that limit.
+
+    MTEAS_TRUSTED_PROXY_HOPS  default 1  number of trusted reverse proxies in
+        front of the app. The client IP is the Nth entry from the right of
+        X-Forwarded-For (entries further left are client-controlled).
+        0 = ignore the header and use the socket peer.
 """
 from __future__ import annotations
 
@@ -17,15 +22,32 @@ from fastapi import HTTPException, Request
 
 _hits: dict[tuple[str, str], deque] = defaultdict(deque)
 WINDOW = 60.0
+_last_sweep = 0.0
 
 
 def _client_ip(request: Request) -> str:
-    # Behind Render's proxy the real client is the right-most X-Forwarded-For entry
-    # (the one the proxy itself saw); earlier entries are client-controlled.
+    peer = request.client.host if request.client else "unknown"
+    try:
+        hops = int(os.getenv("MTEAS_TRUSTED_PROXY_HOPS", "1"))
+    except ValueError:
+        hops = 1
     fwd = request.headers.get("x-forwarded-for")
-    if fwd:
-        return fwd.split(",")[-1].strip()
-    return request.client.host if request.client else "unknown"
+    if hops <= 0 or not fwd:
+        return peer
+    parts = [p.strip() for p in fwd.split(",") if p.strip()]
+    if len(parts) < hops:
+        return peer          # fewer entries than trusted proxies: header is not ours
+    return parts[-hops]
+
+
+def _sweep(now: float) -> None:
+    """Drop buckets whose newest hit is outside the window (bounds memory)."""
+    global _last_sweep
+    if now - _last_sweep < WINDOW:
+        return
+    _last_sweep = now
+    for key in [k for k, q in _hits.items() if not q or now - q[-1] > WINDOW]:
+        del _hits[key]
 
 
 def limit(bucket: str, env_var: str, default: int):
@@ -35,6 +57,7 @@ def limit(bucket: str, env_var: str, default: int):
         if max_hits <= 0:
             return
         now = time.monotonic()
+        _sweep(now)
         q = _hits[(bucket, _client_ip(request))]
         while q and now - q[0] > WINDOW:
             q.popleft()
@@ -47,4 +70,6 @@ def limit(bucket: str, env_var: str, default: int):
 
 
 def reset() -> None:
+    global _last_sweep
     _hits.clear()
+    _last_sweep = 0.0

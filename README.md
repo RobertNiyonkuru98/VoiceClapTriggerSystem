@@ -211,6 +211,8 @@ A seed household is also created: **"Test Home (Rwanda)"** : device token `dev_k
 | `MTEAS_ADMIN_PASSWORD` | No | Production only. Password for the seeded `admin` user. If unset, a random one is generated and printed once in the log |
 | `MTEAS_SEED_DEMO` | No | Production only. `1` also seeds the demo responder accounts and demo household |
 | `MTEAS_DEVICE_ONLINE_SECONDS` | No | Seconds since a device's last heartbeat/dispatch before the admin console shows it Offline (default `180`) |
+| `MTEAS_OPEN_HOUSEHOLD_SIGNUP` | No | `1` lets anyone (unauthenticated) register households via `POST /api/auth/signup/household` even when `ENV=production`. Default in production: admin login required (401/403 otherwise). Outside production signup is always open |
+| `MTEAS_TRUSTED_PROXY_HOPS` | No | Number of trusted reverse proxies in front of the backend, for rate-limiting by client IP: the Nth entry from the right of `X-Forwarded-For` is used. Default `1` (Render); `0` ignores the header and uses the socket peer |
 
 ### Frontend (`frontend/.env` or Vercel dashboard)
 
