@@ -190,16 +190,28 @@ modifier processor) on a headless Pi. **This is the SRS "IoT wall device".**
    sudo apt update && sudo apt install -y python3-venv python3-pip portaudio19-dev flac espeak-ng git
    git clone https://github.com/RobertNiyonkuru98/VoiceClapTriggerSystem.git && cd VoiceClapTriggerSystem
    python3 -m venv .venv && source .venv/bin/activate
-   pip install -r requirements.txt pyaudio numpy SpeechRecognition pyttsx3 requests gpiozero
-   python -m unittest discover -s tests          # the engine tests should pass on the Pi too
+   pip install -r requirements-pi.txt
+   python -m unittest discover -s tests          # engine + listener + client tests should pass on the Pi too
    ```
 5. **Create a household** in the admin portal and copy its `device_token`.
-6. **The missing piece (a coding task — ask me):** today the live-mic loop lives inside the
-   desktop GUI (`ListenerThread` in `gui/app.py`, built on Qt). For the Pi we extract it into a
-   Qt-free `mteas/listener.py` plus a tiny `pi/node.py` that: loads config, runs the listener,
-   speaks the countdown, watches a GPIO button for CANCEL, POSTs to the backend and logs failures.
-   Say **"build the Pi node"** and I'll write and test that against the local backend.
-7. **Run it at boot** (systemd), once `pi/node.py` exists:
+6. **Try it without a mic first** (checks the wiring to the backend):
+   ```bash
+   python -m pi.node --simulate --no-gpio --countdown 3 \
+       --backend-url https://YOUR-BACKEND --device-token dev_xxx
+   ```
+   You should see `ALERT fire` then `backend: delivered (event #N)`, and the alert in the responder UI.
+7. **Run it for real** (always listening):
+   ```bash
+   python -m pi.node --backend-url https://YOUR-BACKEND --device-token dev_xxx --cancel-pin 17 --led-pin 27
+   ```
+   * Wire the **CANCEL** button between GPIO 17 and GND; an optional LED + 330 Ω from GPIO 27 to GND
+     lights during the countdown. Over SSH you can also press **Enter** to cancel.
+   * Options: `--no-gpio`, `--no-voice`, `--countdown N`, `--spool FILE`, `--config FILE`;
+     env vars `MTEAS_BACKEND_URL` / `MTEAS_DEVICE_TOKEN` also work.
+   * **If WiFi drops**, an activated alert is retried 3 times, then saved to `mteas_spool.jsonl`
+     (with its original timestamp) and re-sent automatically every 30 s. A wrong token (401) is
+     reported at once and is not retried.
+8. **Run it at boot** (systemd):
    ```ini
    # /etc/systemd/system/mteas.service
    [Unit]
@@ -210,7 +222,9 @@ modifier processor) on a headless Pi. **This is the SRS "IoT wall device".**
    [Service]
    User=<your-user>
    WorkingDirectory=/home/<your-user>/VoiceClapTriggerSystem
-   ExecStart=/home/<your-user>/VoiceClapTriggerSystem/.venv/bin/python pi/node.py
+   Environment=MTEAS_BACKEND_URL=https://YOUR-BACKEND
+   Environment=MTEAS_DEVICE_TOKEN=dev_xxx
+   ExecStart=/home/<your-user>/VoiceClapTriggerSystem/.venv/bin/python -m pi.node
    Restart=always
    RestartSec=5
 
@@ -218,6 +232,13 @@ modifier processor) on a headless Pi. **This is the SRS "IoT wall device".**
    WantedBy=multi-user.target
    ```
    `sudo systemctl enable --now mteas && journalctl -u mteas -f`
+   (Keep the token out of git; consider `systemctl edit mteas` or an `EnvironmentFile=` with mode 600.)
+
+> **Code map:** `pi/node.py` (the service) -> `mteas/listener.py` (mic loop, Qt-free) ->
+> `mteas/emergency_system.py` (state machine) and `mteas/backend_client.py` (HTTP + offline spool).
+> The desktop GUI still uses its own `ListenerThread`; unifying the two is a possible later refactor.
+> The Pi node has **not** been run on real Pi hardware yet - only on Linux with a fake mic and the
+> `--simulate` path. Report anything that breaks (audio device names are the usual suspect).
 
 **Gotchas:** the Google speech engine needs internet (`vosk` is the offline option);
 set the mic threshold by calibrating in a quiet room; use `plughw:` device names, not `hw:`.
@@ -303,7 +324,8 @@ Workflow: schematic → ERC → footprints → layout → DRC → Gerbers → or
 - [ ] HW-0: simulator prints clap 1/2, COUNTDOWN, ALERT; CANCEL works
 - [ ] HW-0 exercise: clap count → category
 - [ ] HW-1: Pi boots, mic records, engine tests pass on the Pi
-- [ ] HW-1: `pi/node.py` built (ask Claude) and an alert reaches the responder UI
+- [ ] HW-1: `python -m pi.node --simulate` delivers an alert to the responder UI
+- [ ] HW-1: real mic run: keyword + claps + modifier triggers the alert
 - [ ] HW-1: runs at boot via systemd
 - [ ] HW-2: ESP32 `hello_world` flashed; I2S samples read
 - [ ] HW-2: clap detector in C; POST to backend works
