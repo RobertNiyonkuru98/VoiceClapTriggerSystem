@@ -92,9 +92,31 @@ def test_dispatch_accepts_registered_device(client):
     assert r.status_code == 200 and r.json()["status"] == "received"
 
 
-def test_broadcast_is_role_filtered_and_has_created_at(client):
-    with client.websocket_connect("/ws/responder?role=fire_responder") as wf, \
-         client.websocket_connect("/ws/responder?role=police_responder") as wp:
+def _ws(client, headers):
+    """Open an authenticated responder WebSocket (context manager)."""
+    import contextlib
+
+    @contextlib.contextmanager
+    def cm():
+        with client.websocket_connect("/ws/responder") as ws:
+            ws.send_json({"type": "auth", "token": headers["Authorization"].split()[1]})
+            assert ws.receive_json()["type"] == "auth_ok"
+            yield ws
+    return cm()
+
+
+def _make_user(client, admin, name, role, pw="longenough1"):
+    r = client.post("/api/admin/users", json={"username": name, "password": pw, "role": role}, headers=admin)
+    assert r.status_code == 201, r.text
+    return _login(client, name, pw)
+
+
+def _uid(client, admin, name):
+    return next(u["id"] for u in client.get("/api/admin/users", headers=admin).json() if u["username"] == name)
+
+
+def test_broadcast_is_role_filtered_and_has_created_at(client, fire, police):
+    with _ws(client, fire) as wf, _ws(client, police) as wp:
         _dispatch(client, category="fire")
         msg = wf.receive_json()
         assert msg["type"] == "emergency_alert"
@@ -106,6 +128,62 @@ def test_broadcast_is_role_filtered_and_has_created_at(client):
         assert wp.receive_json()["category"] == "police"
 
 
+def test_ws_admin_receives_every_category(client, admin):
+    with _ws(client, admin) as wa:
+        _dispatch(client, category="fire")
+        _dispatch(client, category="health")
+        assert [wa.receive_json()["category"], wa.receive_json()["category"]] == ["fire", "health"]
+
+
+def test_ws_role_query_param_is_ignored(client, fire):
+    token = fire["Authorization"].split()[1]
+    with client.websocket_connect("/ws/responder?role=all") as ws:
+        ws.send_json({"type": "auth", "token": token})
+        assert ws.receive_json()["role"] == "fire_responder"
+        _dispatch(client, category="police")
+        _dispatch(client, category="fire")
+        assert ws.receive_json()["category"] == "fire"      # police alert never delivered
+
+
+def _assert_ws_closed_4401(ws):
+    from starlette.websockets import WebSocketDisconnect
+    with pytest.raises(WebSocketDisconnect) as exc:
+        ws.receive_json()
+    assert exc.value.code == 4401
+
+
+def test_ws_unauthenticated_is_rejected_and_gets_nothing(client):
+    with client.websocket_connect("/ws/responder?role=all") as ws:
+        ws.send_json({"type": "ping"})                      # not an auth message
+        _assert_ws_closed_4401(ws)
+    assert _dispatch(client, category="fire").status_code == 200   # nothing registered, no crash
+
+
+def test_ws_garbage_and_expired_tokens_are_rejected(client):
+    from backend.auth import create_access_token
+    expired = create_access_token("responder_fire", "fire_responder", expires_hours=-1)
+    for tok in ("garbage", expired):
+        with client.websocket_connect("/ws/responder") as ws:
+            ws.send_json({"type": "auth", "token": tok})
+            _assert_ws_closed_4401(ws)
+
+
+def test_ws_auth_timeout_closes(client, monkeypatch):
+    from backend.routes import ws as wsmod
+    monkeypatch.setattr(wsmod, "AUTH_TIMEOUT", 0.2)
+    with client.websocket_connect("/ws/responder") as ws:
+        _assert_ws_closed_4401(ws)
+
+
+def test_ws_deactivated_user_cannot_connect(client, admin):
+    ratelimit.reset()
+    h = _make_user(client, admin, "ws_gone", "health_responder")
+    assert client.patch(f"/api/admin/users/{_uid(client, admin, 'ws_gone')}", headers=admin).status_code == 200
+    with client.websocket_connect("/ws/responder") as ws:
+        ws.send_json({"type": "auth", "token": h["Authorization"].split()[1]})
+        _assert_ws_closed_4401(ws)
+
+
 def test_ack_first_wins_then_resolve_and_stats(client, admin, fire, police):
     base = client.get("/api/events/stats", headers=admin).json()
     eid = _dispatch(client, category="fire").json()["id"]
@@ -113,7 +191,7 @@ def test_ack_first_wins_then_resolve_and_stats(client, admin, fire, police):
 
     ack = client.patch(f"/api/events/{eid}/status", json={"status": "acknowledged"}, headers=fire)
     assert ack.status_code == 200
-    second = client.patch(f"/api/events/{eid}/status", json={"status": "acknowledged"}, headers=police)
+    second = client.patch(f"/api/events/{eid}/status", json={"status": "acknowledged"}, headers=admin)
     assert second.status_code == 409
 
     res = client.patch(f"/api/events/{eid}/status",
@@ -127,11 +205,189 @@ def test_ack_first_wins_then_resolve_and_stats(client, admin, fire, police):
     assert row["outcome"] == "resolved" and row["responder_name"] == "responder_fire"
 
 
-def test_cancelled_alert_does_not_broadcast(client):
-    with client.websocket_connect("/ws/responder?role=fire_responder") as wf:
+def test_cancelled_alert_does_not_broadcast(client, fire):
+    with _ws(client, fire) as wf:
         _dispatch(client, outcome="cancelled")
         _dispatch(client, category="fire")          # sentinel
         assert wf.receive_json()["outcome"] == "activated"
+
+
+def _patch(client, eid, headers, **body):
+    return client.patch(f"/api/events/{eid}/status", json=body, headers=headers)
+
+
+def test_status_wrong_category_is_forbidden(client, admin, police):
+    eid = _dispatch(client, category="fire").json()["id"]
+    assert _patch(client, eid, police, status="acknowledged").status_code == 403
+    assert _patch(client, eid, police, status="resolved").status_code == 403
+    row = next(e for e in client.get("/api/events", headers=admin).json() if e["id"] == eid)
+    assert row["outcome"] == "activated"
+
+
+def test_status_resolve_before_ack_is_409(client, fire):
+    eid = _dispatch(client, category="fire").json()["id"]
+    assert _patch(client, eid, fire, status="resolved").status_code == 409
+
+
+def test_status_bogus_or_missing_is_400_and_unknown_event_404(client, fire):
+    eid = _dispatch(client, category="fire").json()["id"]
+    assert _patch(client, eid, fire, status="exploded").status_code == 400
+    assert _patch(client, eid, fire).status_code == 400
+    assert _patch(client, 999999, fire, status="acknowledged").status_code == 404
+
+
+def test_status_responder_name_in_body_is_ignored(client, fire):
+    eid = _dispatch(client, category="fire").json()["id"]
+    r = _patch(client, eid, fire, status="acknowledged", responder_name="Chief Impostor")
+    assert r.status_code == 200 and r.json()["responder"] == "responder_fire"
+
+
+def test_status_ack_after_cancel_is_rejected(client, fire):
+    eid = _dispatch(client, category="fire", outcome="cancelled").json()["id"]
+    assert _patch(client, eid, fire, status="acknowledged").status_code == 409
+
+
+def test_status_only_acknowledger_or_admin_resolves(client, admin, fire):
+    ratelimit.reset()
+    other = _make_user(client, admin, "fire2", "fire_responder")
+    eid = _dispatch(client, category="fire").json()["id"]
+    assert _patch(client, eid, fire, status="acknowledged").status_code == 200
+    assert _patch(client, eid, other, status="resolved").status_code == 403
+    assert _patch(client, eid, admin, status="resolved").status_code == 200
+    assert _patch(client, eid, admin, status="resolved").status_code == 409   # no double resolve
+
+
+def test_status_concurrent_acks_exactly_one_wins(client, fire):
+    import threading
+    ratelimit.reset()
+    eid = _dispatch(client, category="fire").json()["id"]
+    barrier = threading.Barrier(6)
+    codes = []
+
+    def go():
+        barrier.wait()
+        codes.append(_patch(client, eid, fire, status="acknowledged").status_code)
+
+    threads = [threading.Thread(target=go) for _ in range(6)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert sorted(codes) == [200] + [409] * 5
+
+
+# --- timestamp hardening ----------------------------------------------------
+
+def test_naive_garbage_and_future_timestamps_are_normalised(client, admin):
+    from datetime import datetime, timezone, timedelta
+    far = (datetime.now(timezone.utc) + timedelta(days=400)).isoformat()
+    ids = {}
+    for name, ts in {"naive": "2020-01-01T10:00:00", "garbage": "not-a-date", "future": far}.items():
+        r = _dispatch(client, category="fire", timestamp=ts)
+        assert r.status_code == 200
+        ids[name] = r.json()
+    assert ids["naive"]["timestamp"] == "2020-01-01T10:00:00+00:00"
+    for name in ("garbage", "future"):
+        t = datetime.fromisoformat(ids[name]["timestamp"])
+        assert t.tzinfo is not None and abs((datetime.now(timezone.utc) - t).total_seconds()) < 60
+
+    # ack the event that had a naive timestamp: stats must still work
+    assert _patch(client, ids["naive"]["id"], admin, status="acknowledged").status_code == 200
+    assert client.get("/api/events/stats", headers=admin).status_code == 200
+
+
+def test_stats_tolerate_legacy_naive_timestamp_rows(client, admin):
+    async def seed():
+        async with database.async_session() as db:
+            db.add(database.Event(timestamp="2021-05-05T05:05:05", keyword="x", outcome="acknowledged",
+                                  responded_at="2021-05-05T05:05:09+00:00"))
+            await db.commit()
+    client.portal.call(seed)
+    assert client.get("/api/events/stats", headers=admin).status_code == 200
+
+
+def test_events_listed_newest_first_by_created_at_not_device_timestamp(client, admin):
+    spoof = _dispatch(client, category="fire", timestamp="2099-01-01T00:00:00+00:00").json()["id"]
+    real = _dispatch(client, category="fire").json()["id"]
+    ids = [e["id"] for e in client.get("/api/events", headers=admin).json()]
+    assert ids.index(real) < ids.index(spoof)
+
+
+# --- JWT is re-checked against the DB ---------------------------------------
+
+def test_deactivated_user_token_is_rejected(client, admin):
+    ratelimit.reset()
+    h = _make_user(client, admin, "soon_gone", "police_responder")
+    assert client.get("/api/events", headers=h).status_code == 200
+    assert client.patch(f"/api/admin/users/{_uid(client, admin, 'soon_gone')}", headers=admin).status_code == 200
+    assert client.get("/api/events", headers=h).status_code == 401
+    assert client.get("/api/auth/me", headers=h).status_code == 401
+
+
+def test_token_role_claim_is_not_trusted(client):
+    from backend.auth import create_access_token
+    forged = {"Authorization": "Bearer " + create_access_token("responder_fire", "admin")}
+    assert client.get("/api/admin/users", headers=forged).status_code == 403
+
+
+# --- household signup gating -------------------------------------------------
+
+_HOUSE = {"owner_name": "Gate Test", "address": "Somewhere", "lat": -1.9, "lng": 30.0, "phone": "+250"}
+
+
+def test_household_signup_open_outside_production(client):
+    ratelimit.reset()
+    assert client.post("/api/auth/signup/household", json=_HOUSE).status_code == 200
+
+
+def test_household_signup_in_production_requires_admin(client, admin, fire, monkeypatch):
+    ratelimit.reset()
+    monkeypatch.setenv("ENV", "production")
+    monkeypatch.delenv("MTEAS_OPEN_HOUSEHOLD_SIGNUP", raising=False)
+    url = "/api/auth/signup/household"
+    assert client.post(url, json=_HOUSE).status_code == 401
+    assert client.post(url, json=_HOUSE, headers={"Authorization": "Bearer junk"}).status_code == 401
+    assert client.post(url, json=_HOUSE, headers=fire).status_code == 403
+    r = client.post(url, json=_HOUSE, headers=admin)
+    assert r.status_code == 200 and r.json()["device_token"].startswith("dev_")
+
+
+def test_household_signup_production_opt_in_flag(client, monkeypatch):
+    ratelimit.reset()
+    monkeypatch.setenv("ENV", "production")
+    monkeypatch.setenv("MTEAS_OPEN_HOUSEHOLD_SIGNUP", "1")
+    assert client.post("/api/auth/signup/household", json=_HOUSE).status_code == 200
+
+
+# --- rate limiter proxy hops --------------------------------------------------
+
+def _req(xff=None, peer="9.9.9.9"):
+    from types import SimpleNamespace
+    headers = {"x-forwarded-for": xff} if xff else {}
+    return SimpleNamespace(headers=headers, client=SimpleNamespace(host=peer))
+
+
+def test_client_ip_trusted_proxy_hops(monkeypatch):
+    xff = "6.6.6.6, 1.1.1.1, 2.2.2.2"
+    monkeypatch.delenv("MTEAS_TRUSTED_PROXY_HOPS", raising=False)
+    assert ratelimit._client_ip(_req(xff)) == "2.2.2.2"        # default 1 = right-most
+    monkeypatch.setenv("MTEAS_TRUSTED_PROXY_HOPS", "2")
+    assert ratelimit._client_ip(_req(xff)) == "1.1.1.1"
+    monkeypatch.setenv("MTEAS_TRUSTED_PROXY_HOPS", "0")
+    assert ratelimit._client_ip(_req(xff)) == "9.9.9.9"        # header ignored
+    monkeypatch.setenv("MTEAS_TRUSTED_PROXY_HOPS", "5")
+    assert ratelimit._client_ip(_req(xff)) == "9.9.9.9"        # fewer entries than hops
+    monkeypatch.setenv("MTEAS_TRUSTED_PROXY_HOPS", "1")
+    assert ratelimit._client_ip(_req()) == "9.9.9.9"           # no header
+
+
+def test_rate_limiter_evicts_expired_buckets():
+    ratelimit.reset()
+    ratelimit._hits[("login", "1.2.3.4")].append(0.0)
+    ratelimit._hits[("login", "5.6.7.8")]                      # empty bucket
+    ratelimit._sweep(ratelimit.WINDOW * 10)
+    assert not ratelimit._hits
+    ratelimit.reset()
 
 
 # --- device heartbeat -------------------------------------------------------
@@ -196,7 +452,7 @@ def test_signup_in_production_waits_for_admin_approval(client, admin, monkeypatc
     assert client.post("/api/auth/login", data={"username": "new_medic", "password": "longenough1"}).status_code == 401
     users = client.get("/api/admin/users", headers=admin).json()
     uid = next(u["id"] for u in users if u["username"] == "new_medic")
-    assert client.patch(f"/api/admin/users/{uid}", headers=admin)  # toggles active.status_code == 200
+    assert client.patch(f"/api/admin/users/{uid}", headers=admin).status_code == 200   # toggles active
     assert client.post("/api/auth/login", data={"username": "new_medic", "password": "longenough1"}).status_code == 200
 
 

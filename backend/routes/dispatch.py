@@ -7,7 +7,7 @@ WebSocket clients whose role matches the emergency category.
 from __future__ import annotations
 
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -46,10 +46,34 @@ class DispatchPayload(BaseModel):
     timestamp:     Optional[str] = None
 
 
+MAX_FUTURE_SKEW = timedelta(hours=24)
+
+
+def normalize_timestamp(raw: Optional[str]) -> str:
+    """Device-supplied timestamp -> aware UTC ISO string.
+
+    Naive values are treated as UTC; unparsable or >24 h in the future values
+    fall back to server time so a device can't spoof ordering or break stats.
+    """
+    now = datetime.now(timezone.utc)
+    if not raw:
+        return now.isoformat()
+    try:
+        t = datetime.fromisoformat(raw.strip().replace("Z", "+00:00"))
+    except (ValueError, AttributeError):
+        return now.isoformat()
+    if t.tzinfo is None:
+        t = t.replace(tzinfo=timezone.utc)
+    t = t.astimezone(timezone.utc)
+    if t - now > MAX_FUTURE_SKEW:
+        return now.isoformat()
+    return t.isoformat()
+
+
 @router.post("/dispatch", summary="Receive dispatch event from device",
              dependencies=[Depends(limit("dispatch", "MTEAS_RL_DISPATCH", 30))])
 async def receive_dispatch(payload: DispatchPayload, db: AsyncSession = Depends(get_db)):
-    ts = payload.timestamp or datetime.now(timezone.utc).isoformat()
+    ts = normalize_timestamp(payload.timestamp)
 
     # Look up household by device_token
     result = await db.execute(select(Household).where(Household.device_token == payload.device_id))

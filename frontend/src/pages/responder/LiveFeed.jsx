@@ -97,7 +97,15 @@ export default function LiveFeed({ user }) {
     const wsBase = import.meta.env.VITE_WS_URL || 'ws://localhost:8000';
     const ws = new WebSocket(`${wsBase}/ws/responder`);
 
-    ws.onopen = () => console.log("Responder CAD Connected");
+    // The server authenticates the socket with a first-message JWT handshake and
+    // derives our role itself; it closes with 4401 if the token is bad/expired.
+    ws.onopen = () => {
+      ws.send(JSON.stringify({ type: 'auth', token: localStorage.getItem('token') }));
+      console.log("Responder CAD Connected");
+    };
+    ws.onclose = (ev) => {
+      if (ev.code === 4401) console.warn('Live feed rejected: session expired or invalid. Please log in again.');
+    };
     ws.onmessage = (event) => {
       const data = JSON.parse(event.data);
       if (data.type === 'emergency_alert') {

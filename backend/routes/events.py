@@ -12,7 +12,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Query, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
-from sqlalchemy import func
+from sqlalchemy import func, update
 
 from backend.auth import get_current_user
 from backend.database import get_db, Event, Household
@@ -38,7 +38,7 @@ async def list_events(
             stmt = stmt.where(Event.outcome == outcome)
     if category:
         stmt = stmt.where(Event.category == category)
-    stmt = stmt.order_by(Event.timestamp.desc()).limit(limit)
+    stmt = stmt.order_by(Event.created_at.desc(), Event.id.desc()).limit(limit)
 
     result = await db.execute(stmt)
     rows = result.all()
@@ -91,7 +91,8 @@ async def event_stats(
 
     def _parse(ts: str):
         try:
-            return datetime.fromisoformat(ts.replace("Z", "+00:00"))
+            t = datetime.fromisoformat(ts.replace("Z", "+00:00"))
+            return t if t.tzinfo else t.replace(tzinfo=timezone.utc)
         except Exception:
             return None
 
@@ -99,7 +100,10 @@ async def event_stats(
     for ts, responded_at in rows:
         t0, t1 = _parse(ts), _parse(responded_at)
         if t0 and t1:
-            deltas.append((t1 - t0).total_seconds())
+            try:
+                deltas.append((t1 - t0).total_seconds())
+            except TypeError:   # defensive: mixed naive/aware legacy rows
+                continue
     avg_response_seconds = round(sum(deltas) / len(deltas), 1) if deltas else None
 
     return {
@@ -119,31 +123,61 @@ async def update_event_status(
     user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(select(Event).where(Event.id == event_id))
-    event = result.scalars().first()
+    new_status = status_update.get("status")
+    if new_status not in ("acknowledged", "resolved"):
+        raise HTTPException(status_code=400, detail="status must be 'acknowledged' or 'resolved'")
+
+    event = (await db.execute(select(Event).where(Event.id == event_id))).scalars().first()
     if not event:
         raise HTTPException(status_code=404, detail="Event not found")
 
-    status = status_update.get("status")
-    if status == "acknowledged":
-        # Guard against two units acknowledging the same incident at once —
-        # this is what makes multi-unit awareness actually enforceable, not
-        # just cosmetic in the UI.
-        if event.outcome not in ("activated",):
-            raise HTTPException(
-                status_code=409,
-                detail=f"Already {event.outcome} by {event.responder_name or 'another unit'}",
+    # Only a responder for this event's category (or an admin) may act on it.
+    is_admin = user["role"] == "admin"
+    if not is_admin and user["role"] not in _CATEGORY_ROLES.get(event.category or "", []):
+        raise HTTPException(status_code=403, detail="Not authorised for this event's category")
+
+    if new_status == "acknowledged":
+        # Atomic compare-and-set: of two simultaneous acknowledgements exactly
+        # one UPDATE matches outcome='activated'; the other gets no row -> 409.
+        stmt = (
+            update(Event)
+            .where(Event.id == event_id, Event.outcome == "activated")
+            .values(
+                outcome="acknowledged",
+                responder_name=user["username"],      # never trust the request body
+                responded_at=datetime.now(timezone.utc).isoformat(),
             )
-        event.outcome = "acknowledged"
-        event.responder_name = status_update.get("responder_name", user["username"])
-        event.responded_at = datetime.now(timezone.utc).isoformat()
-    elif status == "resolved":
-        event.outcome = "resolved"
+            .returning(Event.id)
+        )
+    else:
+        if event.outcome != "acknowledged":
+            raise HTTPException(status_code=409, detail=f"Cannot resolve an event that is {event.outcome}")
+        if not is_admin and event.responder_name != user["username"]:
+            raise HTTPException(status_code=403,
+                                detail=f"Acknowledged by {event.responder_name}; only they or an admin can resolve it")
+        values = {"outcome": "resolved"}
         notes = status_update.get("notes")
         if notes:
-            event.responder_notes = notes
+            values["responder_notes"] = notes
+        stmt = (
+            update(Event)
+            .where(Event.id == event_id, Event.outcome == "acknowledged",
+                   Event.responder_name == event.responder_name)
+            .values(**values)
+            .returning(Event.id)
+        )
 
+    updated = (await db.execute(stmt)).first()
+    if updated is None:
+        await db.rollback()
+        current = (await db.execute(select(Event).where(Event.id == event_id))).scalars().first()
+        who = current.responder_name if current else None
+        raise HTTPException(
+            status_code=409,
+            detail=f"Already {current.outcome if current else 'changed'} by {who or 'another unit'}",
+        )
     await db.commit()
+    await db.refresh(event)
 
     # Broadcast so every other responder of a matching role sees the change
     # live (otherwise only the acknowledging browser's local state updates).
@@ -160,3 +194,4 @@ async def update_event_status(
     )
 
     return {"status": "updated", "outcome": event.outcome, "responder": event.responder_name}
+

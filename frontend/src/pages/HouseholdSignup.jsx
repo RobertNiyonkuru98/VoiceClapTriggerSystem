@@ -59,7 +59,14 @@ export default function HouseholdSignup() {
       });
       setResult(res.data);
     } catch (err) {
-      setError(err.response?.data?.detail || 'Registration failed');
+      const status = err.response?.status;
+      if (status === 401) {
+        setError('Registering a household requires an administrator. Please log in as an admin first, then try again.');
+      } else if (status === 403) {
+        setError('Your account is not allowed to register households. Only administrators can.');
+      } else {
+        setError(err.response?.data?.detail || 'Registration failed');
+      }
     } finally {
       setLoading(false);
     }

@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from pydantic import BaseModel
 
-from backend.auth import create_access_token, get_current_user
+from backend.auth import create_access_token, get_current_user, get_optional_user
 from backend.database import get_db, verify_password, _hash_password, User, Household
 from backend.routes.admin import write_log
 from backend.ratelimit import limit
@@ -55,6 +55,10 @@ def _signup_needs_approval() -> bool:
     return os.getenv("ENV") == "production" and os.getenv("MTEAS_SIGNUP_AUTO_APPROVE", "").lower() not in ("1", "true", "yes")
 
 
+def _household_signup_needs_admin() -> bool:
+    return os.getenv("ENV") == "production" and os.getenv("MTEAS_OPEN_HOUSEHOLD_SIGNUP", "").lower() not in ("1", "true", "yes")
+
+
 class ResponderSignup(BaseModel):
     username: str
     password: str
@@ -93,7 +97,16 @@ class HouseholdSignup(BaseModel):
 
 @router.post("/signup/household", summary="Register a new household device")
 async def signup_household(data: HouseholdSignup, db: AsyncSession = Depends(get_db),
-                           _rl: None = Depends(limit("signup", "MTEAS_RL_SIGNUP", 10))):
+                           _rl: None = Depends(limit("signup", "MTEAS_RL_SIGNUP", 10)),
+                           caller: dict | None = Depends(get_optional_user)):
+    # A household's device_token is trusted by /api/dispatch, so in production
+    # only an admin may mint one (unless explicitly opened for self-service).
+    if _household_signup_needs_admin():
+        if caller is None:
+            raise HTTPException(status_code=401, detail="Admin login required to register a household",
+                                headers={"WWW-Authenticate": "Bearer"})
+        if caller["role"] != "admin":
+            raise HTTPException(status_code=403, detail="Admin role required to register a household")
     device_token = "dev_" + secrets.token_hex(12)
     new_house = Household(
         owner_name=data.owner_name,
