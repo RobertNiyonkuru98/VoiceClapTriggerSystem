@@ -1,0 +1,206 @@
+"""MTEAS wall node - headless always-on device (Raspberry Pi / any Linux box).
+
+    python -m pi.node --backend-url https://... --device-token dev_xxx
+
+Chain: mic -> keyword -> claps -> modifier -> countdown (spoken, CANCEL button)
+       -> POST /api/dispatch (retries + offline spool).
+
+Options come from flags, then env vars, then mteas_config.json:
+    MTEAS_BACKEND_URL, MTEAS_DEVICE_TOKEN
+GPIO (cancel button / LED) needs `gpiozero`; without it use --no-gpio (or press
+Enter in the terminal to cancel). `--simulate` skips the mic and runs one
+scripted emergency, handy for testing the backend path.
+"""
+from __future__ import annotations
+
+import argparse
+import logging
+import os
+import signal
+import sys
+import threading
+import time
+
+from mteas.backend_client import BackendClient
+from mteas.configuration import ConfigStore
+from mteas.dispatch import build_dispatch, format_dispatch
+from mteas.emergency_system import EmergencySystem
+from mteas.event_logger import EventLogger
+from mteas.keyword_detector import KeywordDetector
+from mteas.listener import Listener
+from mteas.voice import SilentVoice, Voice
+
+log = logging.getLogger("mteas.node")
+
+
+class Node:
+    def __init__(self, store: ConfigStore, client: BackendClient, voice, log_path: str):
+        self.store = store
+        self.cfg = store.current
+        self.client = client
+        self.voice = voice
+        self.lock = threading.RLock()          # guards the (non thread-safe) engine
+        self.stop_event = threading.Event()
+        self.led = None
+        logger = EventLogger(log_path)
+        kd = KeywordDetector(self.cfg.keyword, self.cfg.keyword_engine)
+        self.system = EmergencySystem(store, logger, keyword_detector=kd)
+        self.system.on(self._on_event)
+        self.listener: Listener | None = None
+        self._posts: list[threading.Thread] = []
+
+    # ------------------------------------------------------------- events
+    def _on_event(self, name: str, data: dict) -> None:
+        cfg = self.cfg
+        if name == "countdown_start":
+            self._led(True)
+            self.voice.speak(f"Emergency alert in {data.get('seconds')} seconds. "
+                             f"Category: {data.get('category') or 'general'}. Press cancel to abort.")
+        elif name == "countdown_tick":
+            if data.get("remaining") in (5, 3, 2, 1):
+                self.voice.speak(str(data["remaining"]))
+        elif name == "alert":
+            event = data["event"]
+            text = format_dispatch(build_dispatch(event, channel=cfg.dispatch_channel))
+            log.warning("ALERT %s", event.get("category"))
+            self.voice.speak("Emergency triggered. Help is on the way.")
+            self._post({**self._payload(event), "outcome": "activated", "dispatch_text": text})
+            self._led(False)
+        elif name == "cancelled":
+            log.info("Emergency cancelled")
+            self.voice.speak("Emergency cancelled.")
+            self._post({**self._payload(data.get("event", {})), "outcome": "cancelled"})
+            self._led(False)
+        elif name == "clap_fail":
+            self.voice.speak(f"Detected {data.get('count', 0)} claps. Need {data.get('required', 2)}. "
+                             "Please say the keyword and try again.")
+
+    @staticmethod
+    def _payload(event: dict) -> dict:
+        return {"keyword": event.get("keyword", ""), "clap_count": event.get("clap_count", 0),
+                "category": event.get("category"), "modifier_phrase": event.get("modifier_phrase")}
+
+    def _post(self, payload: dict) -> None:
+        # off-thread: never block the countdown/listener on the network
+        def run():
+            ok, msg, _ = self.client.send(payload)
+            (log.info if ok else log.error)("backend: %s", msg)
+        t = threading.Thread(target=run, daemon=True)
+        self._posts = [p for p in self._posts if p.is_alive()] + [t]
+        t.start()
+
+    def drain(self, timeout: float = 30.0) -> None:
+        """Wait for in-flight POSTs (their retries end with a spool write) before exiting."""
+        end = time.time() + timeout
+        for t in list(self._posts):
+            t.join(max(0.0, end - time.time()))
+
+    def _led(self, on: bool) -> None:
+        if self.led:
+            self.led.on() if on else self.led.off()
+
+    # ------------------------------------------------------------ controls
+    def cancel(self) -> None:
+        with self.lock:
+            if self.system.cancel():
+                log.info("CANCEL pressed")
+
+    def _ticker(self) -> None:
+        while not self.stop_event.wait(1.0):
+            with self.lock:
+                if self.system.alert.is_active():
+                    self.system.tick_countdown()
+
+    def _spool_flusher(self) -> None:
+        while not self.stop_event.wait(30.0):
+            sent = self.client.flush_spool()
+            if sent:
+                log.info("re-sent %d spooled alert(s)", sent)
+
+    def _setup_gpio(self, cancel_pin: int | None, led_pin: int | None) -> None:
+        try:
+            from gpiozero import LED, Button
+        except Exception:
+            log.warning("gpiozero not available - no GPIO cancel button")
+            return
+        if cancel_pin is not None:
+            btn = Button(cancel_pin, pull_up=True, bounce_time=0.05)
+            btn.when_pressed = self.cancel
+            self._btn = btn
+            log.info("CANCEL button on GPIO %d", cancel_pin)
+        if led_pin is not None:
+            self.led = LED(led_pin)
+
+    def _stdin_cancel(self) -> None:
+        for _ in sys.stdin:           # Enter = cancel (works over SSH, handy for testing)
+            self.cancel()
+
+    # ----------------------------------------------------------------- run
+    def run(self, cancel_pin=None, led_pin=None, use_gpio=True, simulate=False) -> None:
+        if use_gpio:
+            self._setup_gpio(cancel_pin, led_pin)
+        threading.Thread(target=self._ticker, daemon=True).start()
+        threading.Thread(target=self._spool_flusher, daemon=True).start()
+        if sys.stdin and sys.stdin.isatty():
+            threading.Thread(target=self._stdin_cancel, daemon=True).start()
+
+        if simulate:
+            log.info("SIMULATE: running one scripted emergency (no mic)")
+            with self.lock:
+                self.system.inject_keyword(self.cfg.keyword)
+                self.system.inject_claps(self.cfg.clap_pattern)
+                self.system.inject_modifier("fire")
+            while self.system.alert.is_active() and not self.stop_event.is_set():
+                time.sleep(0.2)
+            self.drain()
+            return
+
+        self.listener = Listener(self.cfg, self.system, self.voice,
+                                 on_status=lambda m: log.info(m), lock=self.lock)
+        self.listener.start()
+        log.info("MTEAS node up - keyword '%s', %d claps, backend %s",
+                 self.cfg.keyword, self.cfg.clap_pattern, self.client.base_url)
+        self.stop_event.wait()
+        self.listener.stop()
+        self.drain()
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description="MTEAS wall node")
+    ap.add_argument("--config", default=os.environ.get("MTEAS_CONFIG", "mteas_config.json"))
+    ap.add_argument("--backend-url")
+    ap.add_argument("--device-token")
+    ap.add_argument("--cancel-pin", type=int, default=17, help="BCM GPIO for the CANCEL button (default 17)")
+    ap.add_argument("--led-pin", type=int, help="BCM GPIO for an alert LED")
+    ap.add_argument("--no-gpio", action="store_true")
+    ap.add_argument("--countdown", type=int, help="override countdown seconds")
+    ap.add_argument("--no-voice", action="store_true", help="disable spoken prompts")
+    ap.add_argument("--simulate", action="store_true", help="no mic: run one scripted emergency and exit")
+    ap.add_argument("--spool", default="mteas_spool.jsonl", help="file for alerts that could not be sent")
+    ap.add_argument("--log-file", default="emergency_events.log")
+    args = ap.parse_args(argv)
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+
+    store = ConfigStore.load(args.config) if os.path.exists(args.config) else ConfigStore.default()
+    cfg = store.current
+    cfg.dispatch_channel = "backend"
+    cfg.backend_url = args.backend_url or os.environ.get("MTEAS_BACKEND_URL") or cfg.backend_url
+    cfg.device_token = args.device_token or os.environ.get("MTEAS_DEVICE_TOKEN") or cfg.device_token
+    if args.countdown:
+        cfg.countdown_seconds = args.countdown
+    if not cfg.device_token:
+        log.error("No device token. Create a household in the admin portal, then pass "
+                  "--device-token or set MTEAS_DEVICE_TOKEN.")
+        return 2
+
+    client = BackendClient(cfg.backend_url, cfg.device_token, spool_path=args.spool)
+    voice = SilentVoice() if (args.no_voice or args.simulate) else Voice()
+    node = Node(store, client, voice, args.log_file)
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(sig, lambda *_: node.stop_event.set())
+    node.run(cancel_pin=args.cancel_pin, led_pin=args.led_pin, use_gpio=not args.no_gpio, simulate=args.simulate)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

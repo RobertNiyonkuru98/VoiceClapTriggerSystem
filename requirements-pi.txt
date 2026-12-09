@@ -1,0 +1,6 @@
+# ── Headless MTEAS wall node (Raspberry Pi / Linux). No Qt, no backend deps. ──
+# apt first: sudo apt install -y portaudio19-dev flac espeak-ng
+pyaudio
+SpeechRecognition
+pyttsx3
+gpiozero
