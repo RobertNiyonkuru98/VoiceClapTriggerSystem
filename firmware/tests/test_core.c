@@ -189,6 +189,26 @@ static void test_fsm_window_size_is_clamped(void)
     CHECK(f.window_blocks == 1);
 }
 
+static void test_fsm_init_guards_bad_block_s(void)
+{
+    mc_fsm_t f;
+    const float bad[] = { 0.0f, -1.0f, 0.0f / 0.0f };
+    for (size_t i = 0; i < sizeof bad / sizeof bad[0]; i++) {
+        mc_fsm_init(&f, 1000.0f, bad[i], 5.0f, 2, 1);
+        CHECK(f.block_s > 0.0f);
+        CHECK(f.window_blocks >= 1 && f.window_blocks <= MC_MAX_WINDOW_BLOCKS);
+        /* the countdown must still advance and fire (it used to freeze forever) */
+        f.state = MC_COUNTDOWN;
+        f.remaining = 1;
+        f.tick_acc_s = 0.0f;
+        int fired = 0;
+        for (int k = 0; k < 2000 && !fired; k++) fired = (mc_fsm_push(&f, 0.0f) == MC_EV_ALERT);
+        CHECK(fired);
+    }
+    mc_fsm_init(&f, 1000.0f, 0.032f, 1e30f, 2, 3);           /* huge window: clamp, no UB cast */
+    CHECK(f.window_blocks == MC_MAX_WINDOW_BLOCKS);
+}
+
 int main(void)
 {
     (void)play_claps; (void)clap;
@@ -199,6 +219,7 @@ int main(void)
     test_fsm_mismatch_and_categories();
     test_fsm_cancel();
     test_fsm_window_size_is_clamped();
+    test_fsm_init_guards_bad_block_s();
     printf("%d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
 }

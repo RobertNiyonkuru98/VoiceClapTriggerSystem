@@ -113,6 +113,8 @@ void mc_fsm_init(mc_fsm_t *f, float threshold, float block_s, float clap_window_
                  int min_claps, int countdown_s)
 {
     f->threshold = threshold;
+    /* block_s <= 0 (or NaN) would divide by zero below and freeze the countdown */
+    if (!(block_s >= 0.001f)) block_s = 0.001f;
     f->block_s = block_s;
     f->refractory_s = 0.25f;
     f->clap_window_s = clap_window_s;
@@ -120,9 +122,11 @@ void mc_fsm_init(mc_fsm_t *f, float threshold, float block_s, float clap_window_
     f->countdown_s = countdown_s;
     f->state = MC_IDLE;
     f->n = 0;
-    size_t wb = (size_t)(clap_window_s / block_s + 0.5f);
-    if (wb > MC_MAX_WINDOW_BLOCKS) wb = MC_MAX_WINDOW_BLOCKS;
-    if (wb < 1) wb = 1;
+    float w = clap_window_s / block_s + 0.5f;     /* float first: avoids UB on huge/NaN casts */
+    size_t wb;
+    if (!(w >= 1.0f)) wb = 1;
+    else if (w >= (float)MC_MAX_WINDOW_BLOCKS) wb = MC_MAX_WINDOW_BLOCKS;
+    else wb = (size_t)w;
     f->window_blocks = wb;
     f->tick_acc_s = 0.0f;
     f->claps = 0;
