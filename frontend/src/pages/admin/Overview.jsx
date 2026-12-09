@@ -1,12 +1,51 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
-import { Activity, ShieldAlert, CheckCircle, MapPin, Info, Clock, Navigation } from 'lucide-react';
+import { Activity, ShieldAlert, CheckCircle, MapPin, Info, Clock, Navigation, TrendingUp, Users } from 'lucide-react';
 import BaseMap from '../../components/BaseMap';
+
+// Dependency-free stacked bar chart (inline SVG) of per-day alert counts.
+function TrendChart({ series, getColor }) {
+  if (!series) return <div style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>Loading…</div>;
+  const W = 420, H = 140, PAD_B = 18, PAD_T = 14;
+  const max = Math.max(1, ...series.map(p => p.count));
+  const slot = W / series.length;
+  const barW = slot * 0.7;
+  const plotH = H - PAD_B - PAD_T;
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Alerts per day" style={{ width: '100%', height: 'auto' }}>
+      <line x1="0" x2={W} y1={H - PAD_B} y2={H - PAD_B} stroke="var(--border-color)" />
+      {series.map((p, i) => {
+        const x = i * slot + (slot - barW) / 2;
+        let y = H - PAD_B;
+        return (
+          <g key={p.date}>
+            <title>{`${p.date}: ${p.count} alert${p.count === 1 ? '' : 's'}`}</title>
+            {Object.entries(p.by_category).map(([cat, n]) => {
+              const h = (n / max) * plotH;
+              y -= h;
+              return <rect key={cat} x={x} y={y} width={barW} height={h} rx="2" fill={getColor(cat)} />;
+            })}
+            {p.count > 0 && (
+              <text x={x + barW / 2} y={y - 3} textAnchor="middle" fontSize="9" fill="var(--text-muted)">{p.count}</text>
+            )}
+            {(i === 0 || i === series.length - 1) && (
+              <text x={x + barW / 2} y={H - 4} textAnchor={i === 0 ? 'start' : 'end'} fontSize="9" fill="var(--text-muted)">
+                {p.date.slice(5)}
+              </text>
+            )}
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
 
 export default function Overview() {
   const [stats, setStats] = useState(null);
   const [activeAlerts, setActiveAlerts] = useState([]);
   const [selectedIncident, setSelectedIncident] = useState(null);
+  const [trend, setTrend] = useState(null);
+  const [workload, setWorkload] = useState(null);
 
   useEffect(() => {
     // Fetch stats
@@ -18,7 +57,17 @@ export default function Overview() {
     axios.get('/api/events?outcome=activated&limit=50')
       .then(res => setActiveAlerts(res.data))
       .catch(console.error);
+
+    axios.get('/api/admin/analytics/trend?days=14')
+      .then(res => setTrend(res.data))
+      .catch(console.error);
+
+    axios.get('/api/admin/analytics/workload')
+      .then(res => setWorkload(res.data))
+      .catch(console.error);
   }, []);
+
+  const fmtSecs = (v) => (v != null ? `${v}s` : '—');
 
   const getAlertColor = (category) => {
     switch(category) {
@@ -75,6 +124,50 @@ export default function Overview() {
             </div>
             <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>SRS target: ≤ 8s</div>
           </div>
+        </div>
+      </div>
+
+      {/* Analytics: 14-day trend + responder workload */}
+      <div style={{ display: 'flex', gap: '1.5rem', flexWrap: 'wrap', marginTop: '2rem' }}>
+        <div className="card" style={{ flex: '1 1 380px' }}>
+          <h3 style={{ marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '1.1rem' }}>
+            <TrendingUp size={18} color="var(--brand-color)" /> Alerts per Day (last {trend?.days ?? 14} days)
+          </h3>
+          <TrendChart series={trend?.series} getColor={getAlertColor} />
+        </div>
+
+        <div className="card" style={{ flex: '1 1 380px' }}>
+          <h3 style={{ marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '1.1rem' }}>
+            <Users size={18} color="var(--brand-color)" /> Responder Workload
+          </h3>
+          {workload && workload.length > 0 ? (
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Responder</th>
+                  <th>Acknowledged</th>
+                  <th>Resolved</th>
+                  <th>Median</th>
+                  <th>Mean</th>
+                </tr>
+              </thead>
+              <tbody>
+                {workload.map(w => (
+                  <tr key={w.responder}>
+                    <td>{w.responder}</td>
+                    <td>{w.acknowledged}</td>
+                    <td>{w.resolved}</td>
+                    <td>{fmtSecs(w.median_response_seconds)}</td>
+                    <td>{fmtSecs(w.mean_response_seconds)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <div style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>
+              {workload ? 'No acknowledged alerts yet.' : 'Loading…'}
+            </div>
+          )}
         </div>
       </div>
 

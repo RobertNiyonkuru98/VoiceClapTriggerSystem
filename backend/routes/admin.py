@@ -5,13 +5,16 @@ POST /api/admin/users              – create a new responder
 PATCH /api/admin/users/{id}        – toggle active/inactive
 GET  /api/admin/config             – read app config summary
 GET  /api/admin/logs               – structured system log entries
+GET  /api/admin/analytics/trend    – per-day activated-alert counts (zero-filled)
+GET  /api/admin/analytics/workload – per-responder acknowledged/resolved counts and latency
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from statistics import mean, median
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
@@ -222,3 +225,96 @@ async def get_logs(
 ):
     """Newest first, at most 500 entries."""
     return await syslog.read_logs(severity)
+
+
+# ── Analytics ──────────────────────────────────────────────────────────────
+
+def _parse_iso(value) -> Optional[datetime]:
+    """Parse an ISO-8601 string defensively; naive values are taken as UTC."""
+    if not value or not isinstance(value, str):
+        return None
+    try:
+        t = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return t if t.tzinfo else t.replace(tzinfo=timezone.utc)
+
+
+@router.get("/analytics/trend", summary="Per-day activated-alert counts")
+async def analytics_trend(
+    days: int = Query(14, description="Number of UTC days ending today (clamped to 1..90)"),
+    _admin = Depends(_require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """Alerts that were activated (any outcome except 'cancelled'), bucketed by
+    the UTC day of events.created_at. Zero-filled, oldest day first."""
+    days = max(1, min(90, days))
+    today = datetime.now(timezone.utc).date()
+    first = today - timedelta(days=days - 1)
+    start = datetime(first.year, first.month, first.day, tzinfo=timezone.utc)
+
+    rows = (await db.execute(
+        select(Event.created_at, Event.category)
+        .where(Event.created_at >= start, Event.outcome != "cancelled")
+    )).all()
+
+    buckets = {first + timedelta(days=i): {} for i in range(days)}
+    for created_at, category in rows:
+        if created_at is None:
+            continue
+        if created_at.tzinfo is None:
+            created_at = created_at.replace(tzinfo=timezone.utc)
+        bucket = buckets.get(created_at.astimezone(timezone.utc).date())
+        if bucket is not None:       # ignore anything created after "today" (clock skew)
+            cat = category or "unknown"
+            bucket[cat] = bucket.get(cat, 0) + 1
+
+    series = [
+        {"date": d.isoformat(), "count": sum(by_cat.values()), "by_category": by_cat}
+        for d, by_cat in buckets.items()
+    ]
+    return {"days": days, "total": sum(p["count"] for p in series), "series": series}
+
+
+@router.get("/analytics/workload", summary="Per-responder workload and response latency")
+async def analytics_workload(
+    _admin = Depends(_require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """For each responder_name: `acknowledged` = events they acknowledged
+    (including ones since resolved), `resolved` = those now resolved, and the
+    median/mean seconds from created_at to responded_at. Rows whose
+    responded_at does not parse (or precedes creation) are left out of the
+    latency figures only. Latency is null when no row qualifies."""
+    rows = (await db.execute(
+        select(Event.responder_name, Event.outcome, Event.created_at, Event.responded_at)
+        .where(Event.responder_name != None, Event.outcome.in_(("acknowledged", "resolved")))  # noqa: E711
+    )).all()
+
+    stats: dict = {}
+    for name, outcome, created_at, responded_at in rows:
+        s = stats.setdefault(name, {"acknowledged": 0, "resolved": 0, "lat": []})
+        s["acknowledged"] += 1
+        if outcome == "resolved":
+            s["resolved"] += 1
+        t1 = _parse_iso(responded_at)
+        if t1 is None or created_at is None:
+            continue
+        if created_at.tzinfo is None:
+            created_at = created_at.replace(tzinfo=timezone.utc)
+        delta = (t1 - created_at).total_seconds()
+        if delta >= 0:
+            s["lat"].append(delta)
+
+    out = [
+        {
+            "responder": name,
+            "acknowledged": s["acknowledged"],
+            "resolved": s["resolved"],
+            "median_response_seconds": round(median(s["lat"]), 1) if s["lat"] else None,
+            "mean_response_seconds": round(mean(s["lat"]), 1) if s["lat"] else None,
+        }
+        for name, s in stats.items()
+    ]
+    out.sort(key=lambda r: (-r["acknowledged"], r["responder"]))
+    return out
