@@ -290,3 +290,14 @@ python -m unittest discover -s tests -p "test_*.py"
 # Headless engine demo (no mic required)
 python -m mteas.sim_demo
 ```
+
+## Pre-commit hooks
+
+```bash
+pip install pre-commit
+pre-commit install        # runs on every commit
+pre-commit run --all-files
+```
+
+Checks for merge-conflict markers, large files, private keys, serious Python errors
+(the same ruff rules as CI) and blocks `.pyc`, `.log` and `.env` files.
