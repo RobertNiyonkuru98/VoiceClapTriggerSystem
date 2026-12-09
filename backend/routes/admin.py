@@ -10,7 +10,6 @@ GET  /api/admin/analytics/workload – per-responder acknowledged/resolved count
 """
 from __future__ import annotations
 
-import os
 from datetime import datetime, timedelta, timezone
 from statistics import mean, median
 from typing import Optional
@@ -24,6 +23,7 @@ from sqlalchemy import delete, update
 from backend.auth import get_current_user
 from backend.database import get_db, User, Household, Event, _hash_password
 from backend.routes.devices import device_status
+from backend.settings import get_settings
 
 router = APIRouter()
 
@@ -190,7 +190,7 @@ async def wipe_households(
 
 @router.get("/config", summary="Read application config summary")
 async def get_config(_admin = Depends(_require_admin)):
-    db_url = os.environ.get("DATABASE_URL", "postgresql+asyncpg://localhost/mteas")
+    db_url = get_settings().effective_database_url
     # Mask password in URL for display
     safe_url = db_url
     try:
@@ -207,7 +207,7 @@ async def get_config(_admin = Depends(_require_admin)):
         "cors_origins": _cors_origins(),
         "jwt_algorithm": "HS256",
         "server_time_utc": datetime.now(timezone.utc).isoformat(),
-        "environment": os.environ.get("ENV", "development"),
+        "environment": get_settings().env,
     }
 
 

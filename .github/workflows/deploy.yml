@@ -1,0 +1,34 @@
+name: deploy-check
+# Render deploys on push by itself. After CI passes on main this workflow (optionally)
+# triggers the deploy through a hook, then waits until the NEW commit is live and the
+# database is reachable. A red run here means "deployed but unhealthy".
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Commit SHA to wait for (blank = just check health)
+        required: false
+
+concurrency: { group: deploy, cancel-in-progress: false }
+
+jobs:
+  verify:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      BACKEND_URL: ${{ vars.BACKEND_URL || 'https://mteas-backend.onrender.com' }}
+      DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Trigger deploy (only if a deploy hook secret is set)
+        if: env.DEPLOY_HOOK != ''
+        run: curl -fsS -X POST "$DEPLOY_HOOK" > /dev/null && echo "deploy requested"
+      - name: Wait for the new version and the database
+        run: |
+          SHA="${{ github.event.workflow_run.head_sha || github.event.inputs.commit }}"
+          python scripts/wait_for_deploy.py --url "$BACKEND_URL" ${SHA:+--commit "$SHA"} --timeout 900

@@ -5,7 +5,6 @@ set MTEAS_JWT_SECRET in the environment before deploying to Render.
 """
 from __future__ import annotations
 
-import os
 from datetime import datetime, timedelta
 from typing import Optional
 
@@ -16,10 +15,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 
 from backend.database import get_db, User
+from backend.settings import get_settings
 
 _DEV_SECRET = "mteas-dev-secret-change-before-deploy"
-SECRET_KEY = os.getenv("MTEAS_JWT_SECRET") or _DEV_SECRET
-if os.getenv("ENV") == "production" and SECRET_KEY == _DEV_SECRET:
+SECRET_KEY = get_settings().jwt_secret or _DEV_SECRET
+if get_settings().is_production and SECRET_KEY == _DEV_SECRET:
     raise RuntimeError("MTEAS_JWT_SECRET must be set when ENV=production")
 ALGORITHM = "HS256"
 TOKEN_EXPIRE_HOURS = 24
