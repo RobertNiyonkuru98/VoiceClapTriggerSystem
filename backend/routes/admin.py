@@ -201,26 +201,10 @@ async def get_config(_admin = Depends(_require_admin)):
 
 
 # ── Logs ───────────────────────────────────────────────────────────────────
-# In-memory ring buffer: persists for the lifetime of the server process.
-# Other routes import write_log() to append real events here.
-
-_LOG_ENTRIES: list[dict] = []
-_log_counter = 0
-
-
-def write_log(severity: str, source: str, message: str) -> None:
-    global _log_counter
-    _log_counter += 1
-    _LOG_ENTRIES.append({
-        "id":       _log_counter,
-        "severity": severity.upper(),
-        "source":   source,
-        "message":  message,
-        "ts":       datetime.now(timezone.utc).isoformat(),
-    })
-    # Keep at most 500 entries to avoid unbounded memory growth
-    if len(_LOG_ENTRIES) > 500:
-        _LOG_ENTRIES.pop(0)
+# write_log() lives in backend.syslog (queued, persisted in Postgres, with an
+# in-memory fallback). Re-exported here so existing imports keep working.
+from backend import syslog
+from backend.syslog import write_log  # noqa: F401,E402
 
 
 @router.get("/logs", summary="Return structured system log entries")
@@ -228,7 +212,5 @@ async def get_logs(
     severity: Optional[str] = None,
     _admin = Depends(_require_admin),
 ):
-    entries = _LOG_ENTRIES
-    if severity:
-        entries = [e for e in entries if e["severity"] == severity.upper()]
-    return list(reversed(entries))
+    """Newest first, at most 500 entries."""
+    return await syslog.read_logs(severity)
