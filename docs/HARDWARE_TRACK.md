@@ -272,19 +272,28 @@ audio to the Pi — advanced).
 Cancel button: GPIO 7 → GND (internal pull-up). Alert LED: GPIO 8.
 
 ### Steps
-1. Install **ESP-IDF** (docs.espressif.com → ESP-IDF Programming Guide → "Get Started" for
-   the ESP32-S3). Build and flash the `hello_world` example first.
-2. Read the I2S **standard-mode driver** docs (`i2s_std`) and the `i2s_basic` examples in the
-   ESP-IDF tree under `examples/peripherals/i2s/`.
-3. Capture audio: configure RX, 16 kHz, 32-bit slot (the INMP441 delivers 24-bit data
-   left-aligned in 32 bits — shift right by 8 or 14 to get usable samples).
-4. Port the detector. The Python original is `mteas/clap_detector.py`: compute block energy
-   (RMS or peak), compare to a threshold calibrated from ambient noise, apply a refractory
-   period, count peaks in the window. The HW-0 sketch is the same idea.
-5. Add WiFi + HTTPS client (`esp_http_client`) and POST the JSON contract above. Store the
-   `device_token` and WiFi credentials in NVS, **not** in source.
-6. FreeRTOS layout: one task for I2S capture/detection, one for the state machine/countdown,
-   one for networking (queue between them).
+0. **Start on your laptop - no board needed.** The detector and the trigger state machine already exist
+   as portable C in `firmware/core/` with tests. Read `firmware/README.md`, then run
+   `make -C firmware test` and `python -m unittest tests.test_firmware_parity -v`. The parity test proves
+   the C code counts claps exactly like the Python detector. Do the exercises in the README before you
+   touch hardware.
+1. Install **ESP-IDF** v5.x (docs.espressif.com -> ESP-IDF Programming Guide -> Get Started for the
+   ESP32-S3). Build and flash the `hello_world` example first, to prove the toolchain.
+2. Read the I2S **standard-mode driver** docs (`i2s_std`) and the examples under
+   `examples/peripherals/i2s/` in the ESP-IDF tree.
+3. Wire the INMP441 as in the table above, then build the app that already exists:
+   ```bash
+   cd firmware/esp32_clap && idf.py set-target esp32s3 && idf.py build flash monitor
+   ```
+   It calibrates for 1 s, then logs `clap heard`, `N claps -> <category> emergency in 8 s`, the countdown,
+   `CANCELLED` (button on GPIO 7) or `ALERT`. The 24-bit INMP441 samples are shifted `>> 16` to int16.
+   **`esp32_clap/main/main.c` has not been compiled on real ESP-IDF yet** (only syntax-checked against
+   stubs) - expect small fixes; report the compiler output and we fix it together.
+4. **Stage 2 (next):** Wi-Fi + HTTPS `POST /api/dispatch` with `esp_http_client` (use the certificate
+   bundle), the JSON contract above, and a 60 s heartbeat. Keep the `device_token` and Wi-Fi credentials
+   in NVS or `menuconfig`, **not** in source. Ask me to write it once stage 1 works on your bench.
+5. FreeRTOS layout once networking exists: one task for I2S capture/detection, one for networking, a
+   queue between them (the state machine never blocks on the network).
 
 **Done when:** two claps → countdown LED/beep → cancel works → event appears in the responder UI.
 
@@ -327,8 +336,9 @@ Workflow: schematic → ERC → footprints → layout → DRC → Gerbers → or
 - [ ] HW-1: `python -m pi.node --simulate` delivers an alert to the responder UI
 - [ ] HW-1: real mic run: keyword + claps + modifier triggers the alert
 - [ ] HW-1: runs at boot via systemd
-- [ ] HW-2: ESP32 `hello_world` flashed; I2S samples read
-- [ ] HW-2: clap detector in C; POST to backend works
+- [ ] HW-2: `make -C firmware test` and the parity test pass on your laptop; README exercises done
+- [ ] HW-2: ESP32 `hello_world` flashed; `esp32_clap` builds; claps log as expected
+- [ ] HW-2 stage 2: POST to backend + heartbeat works
 - [ ] HW-3: schematic passes ERC; board passes DRC; Gerbers exported
 
 When you finish or get stuck on any item, tell me which one and paste what you see.
