@@ -14,10 +14,14 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-DATABASE_URL = os.environ.get(
-    "DATABASE_URL",
-    "postgresql+asyncpg://postgres:Ab%40123456@localhost/mteas"
-)
+# No credentials live in the source. Production must set DATABASE_URL; in development
+# an unset value falls back to a passwordless local database (put your real URL in .env).
+_DEV_DEFAULT_URL = "postgresql+asyncpg://postgres@localhost/mteas"
+DATABASE_URL = os.environ.get("DATABASE_URL") or ""
+if not DATABASE_URL:
+    if os.environ.get("ENV", "").lower() == "production":
+        raise RuntimeError("DATABASE_URL must be set when ENV=production")
+    DATABASE_URL = _DEV_DEFAULT_URL
 # Render provides "postgres://" — asyncpg requires "postgresql+asyncpg://"
 if DATABASE_URL.startswith("postgres://"):
     DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql+asyncpg://", 1)
