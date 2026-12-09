@@ -79,7 +79,9 @@ async def event_stats(
     activated = (await db.execute(select(func.count(Event.id)).where(Event.outcome == "activated"))).scalar() or 0
     cancelled = (await db.execute(select(func.count(Event.id)).where(Event.outcome == "cancelled"))).scalar() or 0
     responded = (await db.execute(select(func.count(Event.id)).where(Event.responded_at != None))).scalar() or 0
-    pending   = max(0, activated - responded)
+    # outcome moves activated -> acknowledged -> resolved, so "pending" (nobody
+    # has responded yet) is exactly the events still in the "activated" state.
+    pending   = activated
 
     # Average trigger-to-acknowledgement latency, in seconds (ties to the SRS
     # hypothesis target of <= 8s response time in 95% of trials).

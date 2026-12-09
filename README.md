@@ -168,7 +168,7 @@ On first launch:
 
 ## Test Accounts
 
-These are seeded automatically on the first backend startup:
+These are seeded automatically on the first backend startup **when `ENV` is not `production`**. In production only `admin` is seeded (see `MTEAS_ADMIN_PASSWORD` / `MTEAS_SEED_DEMO` below):
 
 | Username | Password | Role |
 |---|---|---|
@@ -205,7 +205,11 @@ A seed household is also created: **"Test Home (Rwanda)"** : device token `dev_k
 |---|---|---|
 | `DATABASE_URL` | Yes | PostgreSQL connection string (`postgresql+asyncpg://...`) |
 | `MTEAS_JWT_SECRET` | Yes | Secret key for signing JWT tokens |
-| `ENV` | No | `development` (default) or `production` |
+| `ENV` | No | `development` (default) or `production`. In production the backend refuses to start without `MTEAS_JWT_SECRET` |
+| `MTEAS_CORS_ORIGINS` | No | Comma-separated extra browser origins allowed by CORS (the Vercel domain and, outside production, `localhost:5173` are always allowed) |
+| `MTEAS_ALLOW_UNREGISTERED_DEVICES` | No | Dev only. `1` lets `/api/dispatch` accept unknown device tokens (e.g. the GUI inject path sending `local`). Default: rejected with 401 |
+| `MTEAS_ADMIN_PASSWORD` | No | Production only. Password for the seeded `admin` user. If unset, a random one is generated and printed once in the log |
+| `MTEAS_SEED_DEMO` | No | Production only. `1` also seeds the demo responder accounts and demo household |
 
 ### Frontend (`frontend/.env` or Vercel dashboard)
 

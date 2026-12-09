@@ -92,6 +92,27 @@ _SEED_USERS = [
     ("responder_fire",     "fire123",    "fire_responder"),
 ]
 
+def _seed_plan() -> tuple[list[tuple[str, str, str]], bool]:
+    """Return (users to seed, whether to seed the demo household).
+
+    Development: the four demo accounts + demo household.
+    Production (ENV=production): only `admin`, with MTEAS_ADMIN_PASSWORD (or a
+    random password printed once to the log). Set MTEAS_SEED_DEMO=1 to also
+    seed the demo accounts/household on a public demo deployment.
+    """
+    if os.environ.get("ENV") != "production":
+        return _SEED_USERS, True
+    admin_pw = os.environ.get("MTEAS_ADMIN_PASSWORD")
+    if not admin_pw:
+        admin_pw = secrets.token_urlsafe(12)
+        print(f"[DB] MTEAS_ADMIN_PASSWORD not set - generated one-time admin password: {admin_pw}")
+    users = [("admin", admin_pw, "admin")]
+    demo = os.environ.get("MTEAS_SEED_DEMO", "").lower() in ("1", "true", "yes")
+    if demo:
+        users += [u for u in _SEED_USERS if u[0] != "admin"]
+    return users, demo
+
+
 async def init_db() -> None:
     """Create schema and seed users on first run."""
     async with engine.begin() as conn:
@@ -109,17 +130,20 @@ async def init_db() -> None:
     async with async_session() as db:
         from sqlalchemy import select, func
         
-        # Seed users if empty
+        # Seed users if empty (plan computed lazily: it may generate a password)
+        plan = None
         result = await db.execute(select(func.count(User.id)))
         if result.scalar() == 0:
-            for uname, pw, role in _SEED_USERS:
+            plan = _seed_plan()
+            users, _ = plan
+            for uname, pw, role in users:
                 db.add(User(username=uname, password_hash=_hash_password(pw), role=role))
             await db.commit()
             print("[DB] Seed users created in PostgreSQL.")
             
-        # Seed a dummy household for map testing
+        # Seed a dummy household for map testing (dev / demo only)
         result = await db.execute(select(func.count(Household.id)))
-        if result.scalar() == 0:
+        if result.scalar() == 0 and (plan or _seed_plan())[1]:
             db.add(Household(
                 owner_name="Test Home (Rwanda)",
                 address="KN 3 Ave, Kigali, Rwanda",

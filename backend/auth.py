@@ -13,7 +13,10 @@ from jose import jwt, JWTError
 from fastapi import HTTPException, Depends, status
 from fastapi.security import OAuth2PasswordBearer
 
-SECRET_KEY = os.getenv("MTEAS_JWT_SECRET", "mteas-dev-secret-change-before-deploy")
+_DEV_SECRET = "mteas-dev-secret-change-before-deploy"
+SECRET_KEY = os.getenv("MTEAS_JWT_SECRET") or _DEV_SECRET
+if os.getenv("ENV") == "production" and SECRET_KEY == _DEV_SECRET:
+    raise RuntimeError("MTEAS_JWT_SECRET must be set when ENV=production")
 ALGORITHM = "HS256"
 TOKEN_EXPIRE_HOURS = 24
 

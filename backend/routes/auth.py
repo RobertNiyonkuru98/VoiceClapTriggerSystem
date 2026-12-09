@@ -5,6 +5,7 @@ GET  /api/auth/me      returns the currently authenticated user's info
 """
 from __future__ import annotations
 
+import os
 import secrets
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
@@ -15,11 +16,13 @@ from pydantic import BaseModel
 from backend.auth import create_access_token, get_current_user
 from backend.database import get_db, verify_password, _hash_password, User, Household
 from backend.routes.admin import write_log
+from backend.ratelimit import limit
 
 router = APIRouter()
 
 
-@router.post("/login", summary="Obtain a JWT access token")
+@router.post("/login", summary="Obtain a JWT access token",
+             dependencies=[Depends(limit("login", "MTEAS_RL_LOGIN", 10))])
 async def login(
     form_data: OAuth2PasswordRequestForm = Depends(),
     db: AsyncSession = Depends(get_db),
@@ -44,13 +47,26 @@ async def login(
         "role":         user.role,
     }
 
+RESPONDER_ROLES = {"health_responder", "police_responder", "fire_responder"}
+
+
+def _signup_needs_approval() -> bool:
+    """In production new responders wait for admin approval (Settings > Accounts)."""
+    return os.getenv("ENV") == "production" and os.getenv("MTEAS_SIGNUP_AUTO_APPROVE", "").lower() not in ("1", "true", "yes")
+
+
 class ResponderSignup(BaseModel):
     username: str
     password: str
-    role: str # health_responder, police_responder, fire_responder, admin
+    role: str # health_responder, police_responder or fire_responder (admin accounts are created by admins only)
 
 @router.post("/signup/responder", summary="Register a new responder account")
-async def signup_responder(data: ResponderSignup, db: AsyncSession = Depends(get_db)):
+async def signup_responder(data: ResponderSignup, db: AsyncSession = Depends(get_db),
+                           _rl: None = Depends(limit("signup", "MTEAS_RL_SIGNUP", 10))):
+    if data.role not in RESPONDER_ROLES:
+        raise HTTPException(status_code=400, detail="Invalid role")
+    if len(data.password) < 8:
+        raise HTTPException(status_code=400, detail="Password must be at least 8 characters")
     result = await db.execute(select(User).where(User.username == data.username))
     if result.scalars().first():
         raise HTTPException(status_code=400, detail="Username already registered")
@@ -58,12 +74,15 @@ async def signup_responder(data: ResponderSignup, db: AsyncSession = Depends(get
     new_user = User(
         username=data.username,
         password_hash=_hash_password(data.password),
-        role=data.role
+        role=data.role,
+        is_active=0 if _signup_needs_approval() else 1,
     )
     db.add(new_user)
     await db.commit()
-    write_log("INFO", "auth", f"New responder account created: {data.username} ({data.role})")
-    return {"status": "success", "username": data.username, "role": data.role}
+    pending = _signup_needs_approval()
+    write_log("INFO", "auth", f"New responder account created: {data.username} ({data.role})"
+                              + (" - awaiting admin approval" if pending else ""))
+    return {"status": "pending" if pending else "success", "username": data.username, "role": data.role}
 
 class HouseholdSignup(BaseModel):
     owner_name: str
@@ -73,7 +92,8 @@ class HouseholdSignup(BaseModel):
     phone: str
 
 @router.post("/signup/household", summary="Register a new household device")
-async def signup_household(data: HouseholdSignup, db: AsyncSession = Depends(get_db)):
+async def signup_household(data: HouseholdSignup, db: AsyncSession = Depends(get_db),
+                           _rl: None = Depends(limit("signup", "MTEAS_RL_SIGNUP", 10))):
     device_token = "dev_" + secrets.token_hex(12)
     new_house = Household(
         owner_name=data.owner_name,

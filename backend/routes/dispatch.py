@@ -6,6 +6,7 @@ WebSocket clients whose role matches the emergency category.
 """
 from __future__ import annotations
 
+import os
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -16,9 +17,14 @@ from fastapi import APIRouter, Depends, HTTPException
 from backend.database import get_db, Event, Household
 from backend.routes.ws import manager
 from backend.routes.admin import write_log
+from backend.ratelimit import limit
 from pydantic import BaseModel
 
 router = APIRouter()
+
+# Dev only: accept events from devices with no registered household token.
+# The event is stored without a household (no location on the map).
+ALLOW_UNREGISTERED = os.getenv("MTEAS_ALLOW_UNREGISTERED_DEVICES", "").lower() in ("1", "true", "yes")
 
 # Category → which responder roles to notify
 _CATEGORY_ROLES: dict[str, list[str]] = {
@@ -40,7 +46,8 @@ class DispatchPayload(BaseModel):
     timestamp:     Optional[str] = None
 
 
-@router.post("/dispatch", summary="Receive dispatch event from device")
+@router.post("/dispatch", summary="Receive dispatch event from device",
+             dependencies=[Depends(limit("dispatch", "MTEAS_RL_DISPATCH", 30))])
 async def receive_dispatch(payload: DispatchPayload, db: AsyncSession = Depends(get_db)):
     ts = payload.timestamp or datetime.now(timezone.utc).isoformat()
 
@@ -48,10 +55,11 @@ async def receive_dispatch(payload: DispatchPayload, db: AsyncSession = Depends(
     result = await db.execute(select(Household).where(Household.device_token == payload.device_id))
     household = result.scalars().first()
     
-    # FALLBACK: If device_id (like "local" from PyQt app) doesn't match, pick the first household for testing
-    if not household:
-        fallback_result = await db.execute(select(Household).limit(1))
-        household = fallback_result.scalars().first()
+    # Unknown device tokens are rejected unless dev mode explicitly allows
+    # unregistered devices (e.g. the GUI's inject/test path sends "local").
+    if not household and not ALLOW_UNREGISTERED:
+        write_log("WARN", "dispatch", f"Rejected dispatch from unregistered device '{payload.device_id}'")
+        raise HTTPException(status_code=401, detail="Unknown device token")
 
     event = Event(
         timestamp=ts,
@@ -79,6 +87,7 @@ async def receive_dispatch(payload: DispatchPayload, db: AsyncSession = Depends(
             "type":         "emergency_alert",
             "id":           event_id,
             "timestamp":    ts,
+            "created_at":   ts,   # same field the REST /api/events uses; the CAD UI reads it
             "keyword":      payload.keyword,
             "clap_count":   payload.clap_count,
             "category":     payload.category or "general",
