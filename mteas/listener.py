@@ -1,7 +1,8 @@
 """Qt-free always-on listener (keyword -> claps -> optional modifier).
 
-This is the headless twin of `ListenerThread` in gui/app.py, used by the
-Raspberry Pi node. It only *feeds* the EmergencySystem (inject_*); it does not
+This is the single keyword->claps->modifier implementation: the headless
+Raspberry Pi node uses it directly and gui/app.py's `ListenerThread` is a thin
+Qt adapter over it. It only *feeds* the EmergencySystem (inject_*); it does not
 run the countdown - the caller ticks `system.tick_countdown()` once a second.
 
 Everything that touches hardware or the network is injectable so the whole
@@ -72,6 +73,7 @@ class Listener:
         recognizer: Callable[[List[bytes], int], str] = google_recognizer,
         on_status: Callable[[str], None] = lambda msg: None,
         on_mic_level: Callable[[float], None] = lambda e: None,
+        on_clap_progress: Optional[Callable[[str], None]] = None,
         clock: Callable[[], float] = time.time,
         lock: Optional[threading.RLock] = None,
     ):
@@ -82,6 +84,9 @@ class Listener:
         self.recognizer = recognizer
         self.on_status = on_status
         self.on_mic_level = on_mic_level
+        # Optional separate channel for live clap progress (the GUI shows it
+        # with a time-left suffix). None -> falls back to on_status.
+        self.on_clap_progress = on_clap_progress
         self.clock = clock
         self._lock = lock or nullcontext()
         self._running = False
@@ -196,7 +201,12 @@ class Listener:
             current, _ = detect_claps(energies, bd, self.system.clap.threshold)
             if current != last:
                 last = current
-                self.on_status(f"{current} clap(s) detected - need {cfg.clap_pattern}")
+                msg = f"{current} clap(s) detected - need {cfg.clap_pattern}"
+                if self.on_clap_progress:
+                    left = max(0.0, cfg.clap_window_seconds - (self.clock() - start))
+                    self.on_clap_progress(f"{msg} - {left:.0f}s left")
+                else:
+                    self.on_status(msg)
         count, _ = self.system.clap.analyze(energies, bd)
         with self._lock:
             self.system.inject_claps(count)
