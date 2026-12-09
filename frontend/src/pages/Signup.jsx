@@ -7,6 +7,7 @@ export default function Signup() {
   const navigate = useNavigate();
   const [form, setForm] = useState({ username: '', password: '', role: 'health_responder' });
   const [error, setError] = useState('');
+  const [pending, setPending] = useState(false);
   const [loading, setLoading] = useState(false);
 
   const handleSubmit = async (e) => {
@@ -15,8 +16,9 @@ export default function Signup() {
     setError('');
     
     try {
-      await axios.post('/api/auth/signup/responder', form);
-      navigate('/login');
+      const res = await axios.post('/api/auth/signup/responder', form);
+      if (res.data?.status === 'pending') setPending(true);
+      else navigate('/login');
     } catch (err) {
       setError(err.response?.data?.detail || 'Signup failed');
     } finally {
@@ -36,6 +38,7 @@ export default function Signup() {
         </div>
         <h2 style={{ marginBottom: '1.5rem', textAlign: 'center' }}>Responder Signup</h2>
         
+        {pending && <div className="alert-card" style={{ padding: '1rem', marginBottom: '1rem', background: 'rgba(34, 197, 94, 0.1)' }}>Account created. An administrator must approve it before you can sign in.</div>}
         {error && <div className="alert-card alert-fire" style={{ padding: '1rem', marginBottom: '1rem', background: 'rgba(239, 68, 68, 0.1)' }}>{error}</div>}
         
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
@@ -71,7 +74,6 @@ export default function Signup() {
               <option value="health_responder">Healthcare Responder</option>
               <option value="fire_responder">Fire Responder</option>
               <option value="police_responder">Police / Danger Responder</option>
-              <option value="admin">System Administrator</option>
             </select>
           </div>
           

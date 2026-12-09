@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
-import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet';
 import { Activity, ShieldAlert, CheckCircle, MapPin, Info, Clock, Navigation } from 'lucide-react';
 import BaseMap from '../../components/BaseMap';
 

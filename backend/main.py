@@ -9,6 +9,7 @@ Exposes:
 """
 from __future__ import annotations
 
+import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -40,9 +41,18 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+def _cors_origins() -> list[str]:
+    """Allowed browser origins. Extra origins via MTEAS_CORS_ORIGINS (comma-separated)."""
+    extra = [o.strip().rstrip("/") for o in os.getenv("MTEAS_CORS_ORIGINS", "").split(",") if o.strip()]
+    origins = ["https://voice-clap-trigger-system.vercel.app"]
+    if os.getenv("ENV") != "production":
+        origins += ["http://localhost:5173", "http://127.0.0.1:5173"]
+    return origins + extra
+
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],   # tighten for production
+    allow_origins=_cors_origins(),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

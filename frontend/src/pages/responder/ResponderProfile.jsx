@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { User, Shield, Briefcase, Mail } from 'lucide-react';
+import { User, Shield } from 'lucide-react';
 
 const ROLE_LABELS = {
   health_responder: 'Medical Services',

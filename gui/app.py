@@ -383,6 +383,9 @@ class ListenerThread(QThread):
 
 
 class DashboardTab(QWidget):
+    # (ok, message) from the background POST thread -> shown on the dashboard
+    backendResult = pyqtSignal(bool, str)
+
     def __init__(self, worker: EngineWorker):
         super().__init__()
         self.worker = worker
@@ -415,13 +418,19 @@ class DashboardTab(QWidget):
         lay.addWidget(self.countdown_lbl)
 
         self.cancel_btn = QPushButton("CANCEL EMERGENCY")
-        self.cancel_btn.setStyleSheet("background:#c62828;color:white;font-size:20px;padding:14px;")
+        self.cancel_btn.setStyleSheet(
+            "QPushButton{background:#c62828;color:white;font-size:20px;padding:14px;}"
+            "QPushButton:disabled{background:#cfcfcf;color:#8a8a8a;}")
         self.cancel_btn.setEnabled(False)
         self.cancel_btn.clicked.connect(self._cancel)
         lay.addWidget(self.cancel_btn)
 
         self.last_lbl = QLabel("Last event: —")
         lay.addWidget(self.last_lbl)
+
+        self.backend_lbl = QLabel("Backend: —")
+        lay.addWidget(self.backend_lbl)
+        self.backendResult.connect(self._on_backend_result)
 
         # Developer / Test harness (collapsed; not the product)
         dev = QGroupBox("Developer / Test (simulated, no mic)")
@@ -578,10 +587,20 @@ class DashboardTab(QWidget):
                 token = getattr(cfg, "device_token", "")
                 import requests
                 headers = {"Authorization": f"Bearer {token}"} if token else {}
-                requests.post(f"{url.rstrip('/')}/api/dispatch", json=payload, headers=headers, timeout=35)
-            except Exception:
-                pass
+                r = requests.post(f"{url.rstrip('/')}/api/dispatch", json=payload, headers=headers, timeout=35)
+                if r.ok:
+                    self.backendResult.emit(True, f"Backend: delivered (event #{r.json().get('id', '?')})")
+                elif r.status_code == 401:
+                    self.backendResult.emit(False, "Backend: REJECTED - unknown device token. Check Settings > device token.")
+                else:
+                    self.backendResult.emit(False, f"Backend: error {r.status_code}")
+            except Exception as exc:
+                self.backendResult.emit(False, f"Backend: unreachable ({type(exc).__name__})")
         threading.Thread(target=_send, daemon=True).start()
+
+    def _on_backend_result(self, ok: bool, msg: str):
+        self.backend_lbl.setText(msg)
+        self.backend_lbl.setStyleSheet("color:#2e7d32;" if ok else "color:#c62828;font-weight:bold;")
 
 
 class SettingsTab(QWidget):

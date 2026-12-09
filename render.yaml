@@ -15,6 +15,10 @@ services:
         generateValue: true
       - key: ENV
         value: production
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: MTEAS_ADMIN_PASSWORD
+        generateValue: true   # read it in the Render dashboard (Environment tab)
 
 databases:
   - name: mteas-db
