@@ -14,7 +14,7 @@ Set a value to 0 to disable that limit.
 """
 from __future__ import annotations
 
-import os
+from backend.settings import get_settings, rate_limit
 import time
 from collections import defaultdict, deque
 
@@ -28,7 +28,7 @@ _last_sweep = 0.0
 def _client_ip(request: Request) -> str:
     peer = request.client.host if request.client else "unknown"
     try:
-        hops = int(os.getenv("MTEAS_TRUSTED_PROXY_HOPS", "1"))
+        hops = get_settings().trusted_proxy_hops
     except ValueError:
         hops = 1
     fwd = request.headers.get("x-forwarded-for")
@@ -53,7 +53,7 @@ def _sweep(now: float) -> None:
 def limit(bucket: str, env_var: str, default: int):
     """FastAPI dependency factory: `Depends(limit("login", "MTEAS_RL_LOGIN", 10))`."""
     async def _dep(request: Request) -> None:
-        max_hits = int(os.getenv(env_var, default))
+        max_hits = rate_limit(env_var, default)
         if max_hits <= 0:
             return
         now = time.monotonic()

@@ -6,7 +6,6 @@ WebSocket clients whose role matches the emergency category.
 """
 from __future__ import annotations
 
-import os
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
@@ -18,13 +17,14 @@ from backend.database import get_db, Event, Household
 from backend.routes.ws import manager
 from backend.routes.admin import write_log
 from backend.ratelimit import limit
+from backend.settings import get_settings
 from pydantic import BaseModel
 
 router = APIRouter()
 
 # Dev only: accept events from devices with no registered household token.
 # The event is stored without a household (no location on the map).
-ALLOW_UNREGISTERED = os.getenv("MTEAS_ALLOW_UNREGISTERED_DEVICES", "").lower() in ("1", "true", "yes")
+ALLOW_UNREGISTERED = get_settings().allow_unregistered_devices
 
 # Category → which responder roles to notify
 _CATEGORY_ROLES: dict[str, list[str]] = {

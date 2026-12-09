@@ -13,13 +13,13 @@ startup and again every PRUNE_EVERY inserts.
 from __future__ import annotations
 
 import asyncio
-import os
 from datetime import datetime, timezone
 from typing import Optional
 
 from sqlalchemy import delete, select
 
 from backend import database
+from backend.settings import get_settings
 
 MEMORY_LIMIT = 500        # ring-buffer size (fallback)
 RETURN_LIMIT = 500        # max rows returned by GET /api/admin/logs
@@ -38,8 +38,8 @@ _since_prune = 0
 
 def retention() -> int:
     try:
-        return max(1, int(os.environ.get("MTEAS_LOG_RETENTION", "5000")))
-    except ValueError:
+        return get_settings().log_retention
+    except ValueError:    # a bad value is reported at startup; never break logging over it
         return 5000
 
 

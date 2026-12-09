@@ -203,7 +203,7 @@ A seed household is also created: **"Test Home (Rwanda)"** : device token `dev_k
 
 | Variable | Required | Description |
 |---|---|---|
-| `DATABASE_URL` | Yes | PostgreSQL connection string (`postgresql+asyncpg://...`) |
+| `DATABASE_URL` | Yes | PostgreSQL connection string (`postgresql+asyncpg://...`). Required when `ENV=production` (the app refuses to start without it); in development it falls back to a passwordless local `postgres@localhost/mteas`, so put your real URL in `.env` |
 | `MTEAS_JWT_SECRET` | Yes | Secret key for signing JWT tokens |
 | `ENV` | No | `development` (default) or `production`. In production the backend refuses to start without `MTEAS_JWT_SECRET` |
 | `MTEAS_CORS_ORIGINS` | No | Comma-separated extra browser origins allowed by CORS (the Vercel domain and, outside production, `localhost:5173` are always allowed) |

@@ -5,7 +5,6 @@ Devices call it about once a minute; a dispatch also counts as "seen".
 """
 from __future__ import annotations
 
-import os
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -15,13 +14,14 @@ from sqlalchemy.future import select
 
 from backend.database import get_db, Household
 from backend.ratelimit import limit
+from backend.settings import get_settings
 
 router = APIRouter()
 
 
 def online_window_seconds() -> int:
     """A device counts as online if seen within this many seconds (default 3 heartbeats)."""
-    return int(os.getenv("MTEAS_DEVICE_ONLINE_SECONDS", "180"))
+    return get_settings().device_online_seconds
 
 
 def device_status(last_seen: datetime | None, now: datetime | None = None) -> dict:
