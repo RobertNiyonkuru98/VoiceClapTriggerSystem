@@ -36,7 +36,8 @@ from mteas.emergency_system import EmergencySystem
 from mteas.event_logger import EventLogger
 from mteas.alert_manager import AlertManager
 from mteas.dispatch import build_dispatch, format_dispatch
-from mteas.clap_detector import block_energy, detect_claps
+from mteas.clap_detector import block_energy
+from mteas.listener import Listener, PyAudioStream
 from mteas import dispatcher as dispatcher_mod
 from mteas.voice import Voice
 
@@ -45,10 +46,6 @@ STATE_COLORS = {
     "IDLE": "#2e7d32", "KEYWORD": "#1565c0", "CLAP_VERIFY": "#ef6c00",
     "MODIFIER": "#6a1b9a", "COUNTDOWN": "#c62828",
 }
-
-
-def keyword_recognized(phrase: Optional[str], keyword: str) -> bool:
-    return bool(phrase) and keyword in (phrase or "")
 
 
 class EngineWorker(QThread):
@@ -143,17 +140,22 @@ class CalibrateThread(QThread):
 class ListenerThread(QThread):
     """ALWAYS-ON listener (the product's intended behaviour).
 
-    Once started it keeps the mic open in a loop:
-      listen keyword -> on match, capture claps -> (optional) modifier ->
-      engine drives countdown -> repeat. The GUI feeds off the same engine
-    signals, so the responder console updates live with zero clicking.
+    Thin Qt adapter over mteas.listener.Listener -- the single implementation
+    of keyword -> claps -> (optional) modifier shared with the headless Pi
+    node. The Listener's blocking loop runs inside QThread.run(); its
+    callbacks fire on this thread and are turned into Qt signals, which is how
+    data reaches the GUI thread.
+
+    stream_factory / recognizer / clock are injectable for tests; the defaults
+    are PyAudio and the Google recognizer.
     """
     micLevel = pyqtSignal(float)
     status = pyqtSignal(str)
     clapProgress = pyqtSignal(str)   # live clap count during capture window
     error = pyqtSignal(str)
 
-    def __init__(self, config: Configuration, system: EmergencySystem, voice: "Voice"):
+    def __init__(self, config: Configuration, system: EmergencySystem, voice: "Voice",
+                 stream_factory=None, recognizer=None, clock=None):
         super().__init__()
         self.config = config
         self.system = system
@@ -162,166 +164,38 @@ class ListenerThread(QThread):
         # countdown/alert narration there) produced garbled/overlapping audio
         # during testing. One engine, one serialized queue, for the whole GUI.
         self.voice = voice
-        self._running = False
+        kwargs = {}
+        if recognizer is not None:
+            kwargs["recognizer"] = recognizer
+        if clock is not None:
+            kwargs["clock"] = clock
+        self._listener = Listener(
+            config, system, voice,
+            stream_factory=self._wrap_stream_factory(stream_factory or (lambda: PyAudioStream(config))),
+            on_status=self.status.emit,
+            on_mic_level=self.micLevel.emit,
+            on_clap_progress=self.clapProgress.emit,
+            **kwargs,
+        )
+
+    def _wrap_stream_factory(self, factory):
+        # Old behaviour: if the mic cannot be opened, report it via `error`
+        # and stop (rather than the headless node's endless retry, which
+        # would pop a modal dialog every 5 seconds).
+        def open_stream():
+            try:
+                return factory()
+            except Exception as ex:
+                self.error.emit(str(ex))
+                self._listener._running = False
+                raise
+        return open_stream
 
     def stop_listening(self):
-        self._running = False
+        self._listener._running = False
 
     def run(self):
-        import pyaudio
-        try:
-            cfg = self.config
-            p = pyaudio.PyAudio()
-            if cfg.auto_calibrate_on_start:
-                # Recalibrate from 1s of room noise. NOTE: this silently
-                # overwrites whatever threshold was set in Settings (manually
-                # or via the explicit Calibrate button) -- surfacing the
-                # resulting number here and letting it be turned off (Settings
-                # -> "Auto-calibrate on start") is what makes that visible/
-                # controllable instead of the threshold seeming to randomly
-                # reset itself every session.
-                amb = p.open(format=pyaudio.paInt16, channels=1,
-                            rate=cfg.mic_sample_rate, input=True,
-                            frames_per_buffer=cfg.mic_block_size)
-                ambient = []
-                t0 = time.time()
-                while time.time() - t0 < 1.0:
-                    ambient.append(block_energy(amb.read(cfg.mic_block_size)))
-                amb.stop_stream(); amb.close()
-                thr = self.system.clap.calibrate(ambient)
-                cfg.threshold = thr
-                self.status.emit(f"Calibrated threshold: {thr} — Listening always-on (say the keyword)...")
-            else:
-                # No fresh ambient sample -- but still push the current
-                # Settings value into the live detector. Without this, a
-                # manually-adjusted-and-saved threshold only takes effect on
-                # the next app restart (the detector's threshold is otherwise
-                # only ever set at EngineWorker construction or by Calibrate).
-                self.system.clap.threshold = cfg.threshold
-                self.status.emit(f"Using saved threshold: {cfg.threshold} — Listening always-on (say the keyword)...")
-            self._running = True
-            stream = p.open(format=pyaudio.paInt16, channels=1,
-                            rate=cfg.mic_sample_rate, input=True,
-                            frames_per_buffer=cfg.mic_block_size)
-            bd = cfg.mic_block_size / cfg.mic_sample_rate
-            while self._running:
-                # --- keyword window ---
-                frames = []
-                start = time.time()
-                while time.time() - start < cfg.modifier_window_seconds and self._running:
-                    data = stream.read(cfg.mic_block_size)
-                    e = block_energy(data)
-                    frames.append(data)
-                    self.micLevel.emit(e)
-                phrase = self._recognize(frames, cfg)
-                if keyword_recognized(phrase, cfg.keyword):
-                    self.status.emit(f"Heard '{phrase}' — clap now")
-                    self.voice.speak(f"Keyword heard. Begin the {cfg.clap_pattern} clap sequence.")
-                    self.system.inject_keyword(phrase)
-                    self.voice.wait()   # let prompt finish before clap window opens
-                    # --- clap capture (meter fed live; gate on the required
-                    # pattern, matching EmergencySystem's own pass/fail rule --
-                    # a partial count like 1-of-2 must fail here too, or this
-                    # thread keeps narrating success while the engine has
-                    # already silently reset to IDLE via the clap_fail path
-                    # below (EngineWorker.system.on(...) -> DashboardTab
-                    # already speaks the clap_fail message; don't double it) ---
-                    count = self._capture_claps(stream, cfg, bd)
-                    if count < cfg.clap_pattern:
-                        self.status.emit(
-                            f"Only {count}/{cfg.clap_pattern} claps detected — say the keyword and try again."
-                        )
-                        continue
-                    self.voice.speak(f"You clapped {count} times.")
-                    self.status.emit(f"Claps: {count} — modifier next (optional)")
-                    # --- optional modifier ---
-                    if self.system.state == "MODIFIER":
-                        self.voice.wait()   # let clap count finish before modifier prompt
-                        self.voice.speak("Speak the modifier word now, or stay silent.")
-                        self.voice.wait()   # CRITICAL: wait for prompt to FINISH before
-                        # opening the capture window — without this, Google Speech sees
-                        # the TTS prompt audio instead of the user's voice
-                        self._capture_modifier(stream, cfg, bd)
-                    # countdown runs on the engine tick (GUI timer drives it)
-                # loop continues listening
-            stream.stop_stream(); stream.close(); p.terminate()
-            self.status.emit("Stopped listening.")
-        except Exception as ex:
-            self.error.emit(str(ex))
-
-    def _recognize(self, frames, cfg):
-        import speech_recognition as sr
-        if not frames:
-            return ""
-        try:
-            ad = sr.AudioData(b"".join(frames), cfg.mic_sample_rate, 2)
-            return sr.Recognizer().recognize_google(ad).lower()
-        except Exception:
-            return ""
-
-    def _capture_claps(self, stream, cfg, bd):
-        # Brief flush (3 blocks ≈ 70 ms) to clear the TTS echo edge.
-        # PyAudio's overflow mechanism already drops frames buffered during
-        # voice.wait(), so a long purge is unnecessary and eats clap time.
-        for _ in range(3):
-            try:
-                stream.read(cfg.mic_block_size, exception_on_overflow=False)
-            except Exception:
-                break
-        energies = []
-        required = cfg.clap_pattern
-        last_count = -1
-        start = time.time()
-        while time.time() - start < cfg.clap_window_seconds and self._running:
-            data = stream.read(cfg.mic_block_size)
-            e = block_energy(data)
-            energies.append(e)
-            self.micLevel.emit(e)
-            # Running live count — O(n) on a short list, safe every block
-            elapsed = time.time() - start
-            remaining = max(0.0, cfg.clap_window_seconds - elapsed)
-            current, _ = detect_claps(energies, bd, self.system.clap.threshold)
-            if current != last_count:
-                last_count = current
-                self.clapProgress.emit(
-                    f"{current} clap(s) detected — need {required} — "
-                    f"{remaining:.0f}s left"
-                )
-            elif len(energies) % 8 == 0:
-                self.status.emit(
-                    f"Clap window: {last_count}/{required} claps — {remaining:.0f}s left"
-                )
-        count, _ = self.system.clap.analyze(energies, bd)
-        self.system.inject_claps(count)
-        return count
-
-    def _capture_modifier(self, stream, cfg, bd):
-        # Flush speaker echo from the modifier prompt (TTS just finished)
-        for _ in range(4):
-            try:
-                stream.read(cfg.mic_block_size, exception_on_overflow=False)
-            except Exception:
-                break
-        frames = []
-        start = time.time()
-        while time.time() - start < cfg.modifier_window_seconds and self._running:
-            frames.append(stream.read(cfg.mic_block_size))
-            if len(frames) % 6 == 0:
-                remaining = max(0.0, cfg.modifier_window_seconds - (time.time() - start))
-                self.status.emit(f"Listening for modifier word… {remaining:.0f}s remaining")
-        mod = None
-        try:
-            import speech_recognition as sr
-            mad = sr.AudioData(b"".join(frames), cfg.mic_sample_rate, 2)
-            mod = sr.Recognizer().recognize_google(mad).lower()
-            self.status.emit(f"Modifier heard: '{mod}'")
-            self.voice.speak(f"Modifier received: {mod}.")
-        except Exception:
-            # Silence or unrecognised — mod stays None (optional per FR 3.1)
-            self.status.emit("No modifier heard — proceeding to countdown")
-        # Always advance the state machine (CRITICAL: system stays stuck if skipped)
-        if self.system.state == "MODIFIER":
-            self.system.inject_modifier(mod)
+        self._listener.run()
 
 
 class DashboardTab(QWidget):
