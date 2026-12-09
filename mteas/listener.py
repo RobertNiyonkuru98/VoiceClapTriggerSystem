@@ -1,0 +1,220 @@
+"""Qt-free always-on listener (keyword -> claps -> optional modifier).
+
+This is the headless twin of `ListenerThread` in gui/app.py, used by the
+Raspberry Pi node. It only *feeds* the EmergencySystem (inject_*); it does not
+run the countdown - the caller ticks `system.tick_countdown()` once a second.
+
+Everything that touches hardware or the network is injectable so the whole
+state machine can be tested with a fake microphone:
+    stream_factory() -> object with read(n, exception_on_overflow=False) -> bytes
+                        and close()
+    recognizer(frames, sample_rate) -> lower-case phrase or ""
+    clock() -> seconds (a fake clock lets tests run instantly)
+"""
+from __future__ import annotations
+
+import threading
+import time
+from contextlib import nullcontext
+from typing import Callable, List, Optional
+
+from .clap_detector import block_energy, detect_claps
+from .configuration import Configuration
+from .emergency_system import EmergencySystem, STATE_MODIFIER
+
+
+def keyword_recognized(phrase: Optional[str], keyword: str) -> bool:
+    return bool(phrase) and keyword in (phrase or "")
+
+
+def google_recognizer(frames: List[bytes], sample_rate: int) -> str:
+    """Default recognizer (needs internet + the SpeechRecognition package)."""
+    if not frames:
+        return ""
+    try:
+        import speech_recognition as sr
+        audio = sr.AudioData(b"".join(frames), sample_rate, 2)
+        return sr.Recognizer().recognize_google(audio).lower()
+    except Exception:
+        return ""
+
+
+class PyAudioStream:
+    """Thin wrapper so the Listener only needs read()/close()."""
+
+    def __init__(self, cfg: Configuration, device_index: Optional[int] = None):
+        import pyaudio
+        self._pa = pyaudio.PyAudio()
+        self._stream = self._pa.open(
+            format=pyaudio.paInt16, channels=1, rate=cfg.mic_sample_rate,
+            input=True, frames_per_buffer=cfg.mic_block_size,
+            input_device_index=device_index)
+
+    def read(self, n: int, exception_on_overflow: bool = True) -> bytes:
+        return self._stream.read(n, exception_on_overflow=exception_on_overflow)
+
+    def close(self) -> None:
+        try:
+            self._stream.stop_stream()
+            self._stream.close()
+        finally:
+            self._pa.terminate()
+
+
+class Listener:
+    def __init__(
+        self,
+        config: Configuration,
+        system: EmergencySystem,
+        voice,
+        *,
+        stream_factory: Optional[Callable[[], object]] = None,
+        recognizer: Callable[[List[bytes], int], str] = google_recognizer,
+        on_status: Callable[[str], None] = lambda msg: None,
+        on_mic_level: Callable[[float], None] = lambda e: None,
+        clock: Callable[[], float] = time.time,
+        lock: Optional[threading.RLock] = None,
+    ):
+        self.config = config
+        self.system = system
+        self.voice = voice
+        self.stream_factory = stream_factory or (lambda: PyAudioStream(config))
+        self.recognizer = recognizer
+        self.on_status = on_status
+        self.on_mic_level = on_mic_level
+        self.clock = clock
+        self._lock = lock or nullcontext()
+        self._running = False
+        self._thread: Optional[threading.Thread] = None
+
+    # ------------------------------------------------------------------ run
+    def start(self) -> None:
+        self._running = True
+        self._thread = threading.Thread(target=self.run, name="mteas-listener", daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._running = False
+        if self._thread:
+            self._thread.join(timeout=10)
+
+    def run(self) -> None:
+        """Blocking loop. Re-opens the mic if it disappears (NFR5.3)."""
+        self._running = True
+        while self._running:
+            stream = None
+            try:
+                stream = self.stream_factory()
+                self.calibrate(stream)
+                while self._running:
+                    self.run_cycle(stream)
+            except Exception as exc:
+                self.system.logger.log_error(f"listener: {exc}")
+                self.on_status(f"Listener error: {exc} - retrying in 5s")
+                with self._lock:
+                    self.system.reset()
+                self._sleep(5.0)
+            finally:
+                if stream is not None:
+                    try:
+                        stream.close()
+                    except Exception:
+                        pass
+        self.on_status("Stopped listening.")
+
+    def _sleep(self, seconds: float) -> None:
+        end = time.time() + seconds
+        while self._running and time.time() < end:
+            time.sleep(0.1)
+
+    # ------------------------------------------------------------ calibrate
+    def calibrate(self, stream) -> None:
+        cfg = self.config
+        if cfg.auto_calibrate_on_start:
+            ambient = []
+            t0 = self.clock()
+            while self.clock() - t0 < 1.0:
+                ambient.append(block_energy(stream.read(cfg.mic_block_size)))
+            thr = self.system.clap.calibrate(ambient)
+            cfg.threshold = thr
+            self.on_status(f"Calibrated threshold: {thr} - listening (say the keyword)")
+        else:
+            self.system.clap.threshold = cfg.threshold
+            self.on_status(f"Using saved threshold: {cfg.threshold} - listening (say the keyword)")
+
+    # ---------------------------------------------------------------- cycle
+    def run_cycle(self, stream) -> None:
+        """One pass: keyword window -> (claps -> modifier). Returns when done."""
+        cfg = self.config
+        bd = cfg.mic_block_size / cfg.mic_sample_rate
+
+        frames: List[bytes] = []
+        start = self.clock()
+        while self.clock() - start < cfg.modifier_window_seconds and self._running:
+            data = stream.read(cfg.mic_block_size)
+            self.on_mic_level(block_energy(data))
+            frames.append(data)
+        phrase = self.recognizer(frames, cfg.mic_sample_rate)
+        if not keyword_recognized(phrase, cfg.keyword):
+            return
+
+        self.on_status(f"Heard '{phrase}' - clap now")
+        self.voice.speak(f"Keyword heard. Begin the {cfg.clap_pattern} clap sequence.")
+        with self._lock:
+            self.system.inject_keyword(phrase)
+        self.voice.wait()
+
+        count = self._capture_claps(stream, cfg, bd)
+        if count < cfg.clap_pattern:
+            self.on_status(f"Only {count}/{cfg.clap_pattern} claps detected - say the keyword and try again.")
+            return
+        self.voice.speak(f"You clapped {count} times.")
+        self.on_status(f"Claps: {count} - modifier next (optional)")
+
+        if self.system.state == STATE_MODIFIER:
+            self.voice.wait()
+            self.voice.speak("Speak the modifier word now, or stay silent.")
+            self.voice.wait()  # else the recognizer hears our own TTS prompt
+            self._capture_modifier(stream, cfg)
+
+    def _flush(self, stream, cfg, blocks: int) -> None:
+        for _ in range(blocks):
+            try:
+                stream.read(cfg.mic_block_size, exception_on_overflow=False)
+            except Exception:
+                break
+
+    def _capture_claps(self, stream, cfg, bd) -> int:
+        self._flush(stream, cfg, 3)  # clear the TTS echo edge
+        energies: List[float] = []
+        last = -1
+        start = self.clock()
+        while self.clock() - start < cfg.clap_window_seconds and self._running:
+            e = block_energy(stream.read(cfg.mic_block_size))
+            energies.append(e)
+            self.on_mic_level(e)
+            current, _ = detect_claps(energies, bd, self.system.clap.threshold)
+            if current != last:
+                last = current
+                self.on_status(f"{current} clap(s) detected - need {cfg.clap_pattern}")
+        count, _ = self.system.clap.analyze(energies, bd)
+        with self._lock:
+            self.system.inject_claps(count)
+        return count
+
+    def _capture_modifier(self, stream, cfg) -> None:
+        self._flush(stream, cfg, 4)
+        frames: List[bytes] = []
+        start = self.clock()
+        while self.clock() - start < cfg.modifier_window_seconds and self._running:
+            frames.append(stream.read(cfg.mic_block_size))
+        mod = self.recognizer(frames, cfg.mic_sample_rate) or None
+        if mod:
+            self.on_status(f"Modifier heard: '{mod}'")
+            self.voice.speak(f"Modifier received: {mod}.")
+        else:
+            self.on_status("No modifier heard - proceeding to countdown")
+        # Always advance the state machine, or it stays stuck in MODIFIER.
+        with self._lock:
+            if self.system.state == STATE_MODIFIER:
+                self.system.inject_modifier(mod)
