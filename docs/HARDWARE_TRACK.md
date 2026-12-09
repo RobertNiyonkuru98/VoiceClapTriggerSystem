@@ -1,0 +1,312 @@
+# MTEAS Hardware Track — build guide
+
+A step-by-step path from "simulated in a browser" to "a real wall device that triggers the
+MTEAS backend". Do the stages **in order**; each one works on its own and teaches the next.
+
+> **Honesty note:** the code in stages HW-0 and HW-1 follows the project's existing, tested
+> logic, but I have **not run it on real hardware**. Treat it as a starting point; tell me what
+> breaks and we fix it together. Part numbers and pin choices are suggestions — check the
+> datasheet of the exact board you buy before powering anything.
+
+---
+
+## 0. What the device must do (from the SRS)
+
+```
+ always-listening mic
+   -> keyword ("jesus")            [Pi / laptop only: speech recognition]
+   -> N claps in a time window     [all stages]
+   -> optional modifier word       [Pi / laptop only]
+   -> countdown (CANCEL button)    [all stages]
+   -> HTTPS POST /api/dispatch     [Pi, ESP32 with WiFi]
+```
+
+Keyword/modifier recognition needs real speech recognition, which a microcontroller cannot do
+well. So the plan is:
+
+| Stage | Hardware | Language | What it proves |
+|---|---|---|---|
+| **HW-0** | Arduino Uno in TinkerCAD (simulated) | C/C++ | clap-pattern + countdown + cancel logic |
+| **HW-1** | Raspberry Pi (the real "wall device") | Python | the **full** trigger chain + backend POST |
+| **HW-2** | ESP32-S3 + I2S mic | C (ESP-IDF) | embedded clap detector over WiFi |
+| **HW-3** | Custom PCB (KiCad) | — | a manufacturable board |
+
+## The contract every device must follow
+
+The backend only needs this (see `backend/routes/dispatch.py`):
+
+```http
+POST {backend_url}/api/dispatch
+Content-Type: application/json
+
+{
+  "keyword": "jesus",
+  "clap_count": 2,
+  "category": "fire",            // fire | health | danger | police
+  "modifier_phrase": "fire",     // optional
+  "outcome": "activated",        // or "cancelled"
+  "dispatch_text": "Fire reported at ...",
+  "device_id": "dev_xxxxxxxxxxxx" // the household's device_token
+}
+```
+
+* `device_id` **must** be a real `device_token` (create a household in the admin portal or via
+  `/signup/household`). Unknown tokens get **HTTP 401**.
+* Local testing only: start the backend with `MTEAS_ALLOW_UNREGISTERED_DEVICES=1` to allow any id.
+* Limit: 30 requests/min per IP (HTTP 429 beyond that).
+* Default category map (same as the desktop app): 1 clap → danger, 2 → health, 3 → fire.
+
+Test your device without hardware first:
+```bash
+curl -X POST http://localhost:8000/api/dispatch -H 'content-type: application/json' \
+  -d '{"keyword":"jesus","clap_count":2,"category":"fire","outcome":"activated","device_id":"dev_kigali_123"}'
+```
+
+---
+
+## HW-0 — TinkerCAD Arduino (no purchase needed)
+
+**Goal:** learn the clap-pattern state machine in C before touching real audio.
+
+### Setup (tinkercad.com → Circuits → Create → Circuit)
+1. Add an **Arduino Uno R3**.
+2. **Microphone caveat:** I don't believe TinkerCAD has a real microphone/sound-sensor part.
+   Check the component panel by searching "sound" / "microphone". If there is none, use a
+   **potentiometer** on `A0` as a fake "loudness" knob (turn it up fast = clap), or a
+   **pushbutton** on `D3` as a "clap button". The logic below works with either.
+3. Add: red LED + 220 Ω on `D8` (alert), yellow LED + 220 Ω on `D9` (listening),
+   piezo buzzer on `D10`, **cancel** pushbutton on `D2` (other leg to GND, we use `INPUT_PULLUP`).
+4. Open the **Code** tab → **Text** and paste:
+
+```cpp
+// MTEAS HW-0: clap pattern -> countdown -> alert, with CANCEL.
+const int MIC_PIN = A0;          // pot or sound sensor
+const int CANCEL_PIN = 2;
+const int LED_LISTEN = 9, LED_ALERT = 8, BUZZER = 10;
+
+const int  THRESHOLD   = 600;    // 0..1023, raise/lower to taste
+const int  NEEDED_CLAPS = 2;
+const unsigned long CLAP_GAP_MS   = 120;   // ignore echoes right after a clap
+const unsigned long CLAP_WINDOW_MS = 2500; // all claps must land inside this
+const int  COUNTDOWN_S = 8;
+
+enum State { IDLE, COLLECTING, COUNTDOWN, ALERT_SENT };
+State state = IDLE;
+int claps = 0;
+unsigned long windowStart = 0, lastClap = 0, cdStart = 0;
+
+void setup() {
+  pinMode(CANCEL_PIN, INPUT_PULLUP);
+  pinMode(LED_LISTEN, OUTPUT); pinMode(LED_ALERT, OUTPUT); pinMode(BUZZER, OUTPUT);
+  Serial.begin(9600);
+  Serial.println("MTEAS HW-0 ready");
+}
+
+bool clapHeard() {                       // rising edge above threshold + refractory time
+  static bool above = false;
+  bool now = analogRead(MIC_PIN) > THRESHOLD;
+  bool hit = now && !above && (millis() - lastClap > CLAP_GAP_MS);
+  above = now;
+  if (hit) lastClap = millis();
+  return hit;
+}
+
+void loop() {
+  unsigned long t = millis();
+  digitalWrite(LED_LISTEN, state == IDLE || state == COLLECTING);
+
+  switch (state) {
+    case IDLE:
+      if (clapHeard()) { claps = 1; windowStart = t; state = COLLECTING; Serial.println("clap 1"); }
+      break;
+
+    case COLLECTING:
+      if (clapHeard()) { claps++; Serial.print("clap "); Serial.println(claps); }
+      if (t - windowStart > CLAP_WINDOW_MS) {
+        if (claps == NEEDED_CLAPS) { cdStart = t; state = COUNTDOWN; Serial.println("COUNTDOWN"); }
+        else { Serial.print("pattern mismatch, got "); Serial.println(claps); state = IDLE; }
+      }
+      break;
+
+    case COUNTDOWN: {
+      int left = COUNTDOWN_S - (t - cdStart) / 1000;
+      if (digitalRead(CANCEL_PIN) == LOW) {            // pressed
+        Serial.println("CANCELLED"); noTone(BUZZER); state = IDLE; break;
+      }
+      tone(BUZZER, 1000, 50);                           // beep each loop slice
+      digitalWrite(LED_ALERT, (t / 250) % 2);           // blink
+      if (left <= 0) { state = ALERT_SENT; }
+      break;
+    }
+
+    case ALERT_SENT:
+      digitalWrite(LED_ALERT, HIGH);
+      Serial.println("ALERT -> would POST /api/dispatch here");
+      delay(3000);
+      digitalWrite(LED_ALERT, LOW); state = IDLE;
+      break;
+  }
+}
+```
+5. **Start Simulation**, open the Serial Monitor, turn the pot up twice quickly. You should see
+   `clap 1`, `clap 2`, `COUNTDOWN`, then `ALERT`. Press the button during the countdown → `CANCELLED`.
+
+**Exercises (do these, they are the real learning):**
+* Make the number of claps select the category (1 = danger, 2 = health, 3 = fire) and print it.
+* Replace `delay(3000)` with a non-blocking timer.
+* Change the threshold detection to use a moving average of the last 8 samples. Why does it help?
+
+**Done when:** pattern, mismatch, countdown, and cancel all behave correctly in the simulator.
+
+---
+
+## HW-1 — Raspberry Pi wall node (the real IoT device)
+
+This reuses the project's `mteas/` engine (state machine, clap detector, keyword detector,
+modifier processor) on a headless Pi. **This is the SRS "IoT wall device".**
+
+### Parts (≈ US$80–120)
+| Part | Notes |
+|---|---|
+| Raspberry Pi 4 or 5 (2 GB+) or Pi Zero 2 W | Zero 2 W works but is slower for speech |
+| microSD 16 GB+, 5 V power supply | official PSU recommended |
+| USB microphone **or** I2S MEMS mic | USB mic is the easy start |
+| Small speaker (3.5 mm or USB) | for spoken countdown (TTS) |
+| 1 momentary pushbutton + 2 jumper wires | **CANCEL** on a GPIO pin |
+| optional: red LED + 330 Ω | visual alert |
+
+### Steps
+1. **Flash the OS:** use *Raspberry Pi Imager* → "Raspberry Pi OS Lite (64-bit)". In the
+   imager's settings set hostname (`mteas-wall`), enable SSH, set WiFi, set a user/password.
+2. **SSH in:** `ssh <user>@mteas-wall.local`
+3. **Test the mic:**
+   ```bash
+   arecord -l                         # find your mic's card number
+   arecord -D plughw:1,0 -f cd -d 5 test.wav && aplay test.wav
+   ```
+   If you can hear yourself, the audio path works.
+4. **Install & get the code:**
+   ```bash
+   sudo apt update && sudo apt install -y python3-venv python3-pip portaudio19-dev flac espeak-ng git
+   git clone https://github.com/RobertNiyonkuru98/VoiceClapTriggerSystem.git && cd VoiceClapTriggerSystem
+   python3 -m venv .venv && source .venv/bin/activate
+   pip install -r requirements.txt pyaudio numpy SpeechRecognition pyttsx3 requests gpiozero
+   python -m unittest discover -s tests          # the engine tests should pass on the Pi too
+   ```
+5. **Create a household** in the admin portal and copy its `device_token`.
+6. **The missing piece (a coding task — ask me):** today the live-mic loop lives inside the
+   desktop GUI (`ListenerThread` in `gui/app.py`, built on Qt). For the Pi we extract it into a
+   Qt-free `mteas/listener.py` plus a tiny `pi/node.py` that: loads config, runs the listener,
+   speaks the countdown, watches a GPIO button for CANCEL, POSTs to the backend and logs failures.
+   Say **"build the Pi node"** and I'll write and test that against the local backend.
+7. **Run it at boot** (systemd), once `pi/node.py` exists:
+   ```ini
+   # /etc/systemd/system/mteas.service
+   [Unit]
+   Description=MTEAS wall node
+   After=network-online.target sound.target
+   Wants=network-online.target
+
+   [Service]
+   User=<your-user>
+   WorkingDirectory=/home/<your-user>/VoiceClapTriggerSystem
+   ExecStart=/home/<your-user>/VoiceClapTriggerSystem/.venv/bin/python pi/node.py
+   Restart=always
+   RestartSec=5
+
+   [Install]
+   WantedBy=multi-user.target
+   ```
+   `sudo systemctl enable --now mteas && journalctl -u mteas -f`
+
+**Gotchas:** the Google speech engine needs internet (`vosk` is the offline option);
+set the mic threshold by calibrating in a quiet room; use `plughw:` device names, not `hw:`.
+
+**Done when:** you say the keyword, clap twice, say "fire", and a responder browser shows the
+alert — with no laptop involved.
+
+---
+
+## HW-2 — ESP32-S3 firmware in C (low-level track)
+
+**Goal:** the clap detector running on a microcontroller, sending to the backend over WiFi.
+Keyword recognition is *not* attempted here; the ESP32 triggers on claps alone (or forwards
+audio to the Pi — advanced).
+
+### Parts (≈ US$15–25)
+* ESP32-S3 dev board (DevKitC-1 style)
+* **INMP441** I2S MEMS microphone breakout
+* pushbutton (cancel), LED + resistor, optional MAX98357A I2S amp + small speaker
+
+### Wiring (suggested pins; any free GPIOs work — keep them consistent with your code)
+| INMP441 | ESP32-S3 |
+|---|---|
+| VDD | 3V3 |
+| GND | GND |
+| L/R | GND (selects left channel) |
+| SCK (BCLK) | GPIO 4 |
+| WS (LRCL) | GPIO 5 |
+| SD (data) | GPIO 6 |
+
+Cancel button: GPIO 7 → GND (internal pull-up). Alert LED: GPIO 8.
+
+### Steps
+1. Install **ESP-IDF** (docs.espressif.com → ESP-IDF Programming Guide → "Get Started" for
+   the ESP32-S3). Build and flash the `hello_world` example first.
+2. Read the I2S **standard-mode driver** docs (`i2s_std`) and the `i2s_basic` examples in the
+   ESP-IDF tree under `examples/peripherals/i2s/`.
+3. Capture audio: configure RX, 16 kHz, 32-bit slot (the INMP441 delivers 24-bit data
+   left-aligned in 32 bits — shift right by 8 or 14 to get usable samples).
+4. Port the detector. The Python original is `mteas/clap_detector.py`: compute block energy
+   (RMS or peak), compare to a threshold calibrated from ambient noise, apply a refractory
+   period, count peaks in the window. The HW-0 sketch is the same idea.
+5. Add WiFi + HTTPS client (`esp_http_client`) and POST the JSON contract above. Store the
+   `device_token` and WiFi credentials in NVS, **not** in source.
+6. FreeRTOS layout: one task for I2S capture/detection, one for the state machine/countdown,
+   one for networking (queue between them).
+
+**Done when:** two claps → countdown LED/beep → cancel works → event appears in the responder UI.
+
+---
+
+## HW-3 — Custom PCB (KiCad), stretch goal
+
+Design a board around what you proved in HW-2:
+
+* ESP32-S3-WROOM-1 module + USB-C (programming/power)
+* INMP441 mic footprint, MAX98357A amp, cancel button, status LEDs
+* Power: LiPo + TP4056 charger **with protection** (DW01 + FS8205 or an integrated charger/
+  protection part) and a 3.3 V LDO/buck rated for ESP32 WiFi bursts (≥ 500 mA)
+* **4G/SMS fallback (SIM7600 etc.)** is possible but has ~2 A current peaks and needs its own
+  power design, antenna and carrier SIM. Do it as a *second* revision, not the first.
+
+Workflow: schematic → ERC → footprints → layout → DRC → Gerbers → order a small batch
+(JLCPCB/PCBWay). Order **5 boards**, expect to find at least one mistake, and plan a rev B.
+
+---
+
+## Reading list (search these titles — I'm not pasting URLs I can't verify)
+
+* **Arduino:** the official "Arduino Language Reference" and the `analogRead`, `millis`
+  and "Blink Without Delay" tutorials (arduino.cc) — the last one is the key idea behind HW-0.
+* **TinkerCAD:** Autodesk's "Tinkercad Circuits" getting-started lessons.
+* **Raspberry Pi:** raspberrypi.com → Documentation → "Getting started" and the `gpiozero` docs.
+* **Audio on Linux:** ALSA basics (`arecord`/`aplay`), and the PyAudio documentation.
+* **ESP32-S3:** Espressif "ESP-IDF Programming Guide" (I2S, FreeRTOS, `esp_http_client`, NVS).
+* **Embedded C:** *Making Embedded Systems* by Elecia White (book) — best single book for this track.
+* **Signal basics:** search "RMS energy onset detection claps" for the idea behind the detector.
+* **KiCad:** KiCad's official "Getting Started in KiCad" guide, then Phil's Lab on YouTube
+  (ESP32 / STM32 board-design series).
+
+## Progress checklist
+
+- [ ] HW-0: simulator prints clap 1/2, COUNTDOWN, ALERT; CANCEL works
+- [ ] HW-0 exercise: clap count → category
+- [ ] HW-1: Pi boots, mic records, engine tests pass on the Pi
+- [ ] HW-1: `pi/node.py` built (ask Claude) and an alert reaches the responder UI
+- [ ] HW-1: runs at boot via systemd
+- [ ] HW-2: ESP32 `hello_world` flashed; I2S samples read
+- [ ] HW-2: clap detector in C; POST to backend works
+- [ ] HW-3: schematic passes ERC; board passes DRC; Gerbers exported
+
+When you finish or get stuck on any item, tell me which one and paste what you see.
