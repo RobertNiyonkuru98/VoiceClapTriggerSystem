@@ -94,7 +94,7 @@ export default function App() {
             </ProtectedRoute>
           }
         >
-          <Route index element={<LiveFeed user={user} />} />
+          <Route index element={<LiveFeed user={user} setUser={setUser} />} />
           <Route path="history" element={<IncidentHistory user={user} />} />
           <Route path="profile" element={<ResponderProfile user={user} />} />
         </Route>
