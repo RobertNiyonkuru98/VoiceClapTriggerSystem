@@ -114,22 +114,21 @@ def _seed_plan() -> tuple[list[tuple[str, str, str]], bool]:
     return users, demo
 
 
+def _run_migrations(sync_conn) -> None:
+    """Bring the schema to the latest Alembic revision (sync; run via run_sync)."""
+    from pathlib import Path
+    from alembic import command
+    from alembic.config import Config
+    cfg = Config()
+    cfg.set_main_option("script_location", str(Path(__file__).parent / "migrations"))
+    cfg.attributes["connection"] = sync_conn
+    command.upgrade(cfg, "head")
+
+
 async def init_db() -> None:
-    """Create schema and seed users on first run."""
+    """Apply migrations, then seed users/households on first run."""
     async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-        # Additive migration: create_all() won't alter an already-existing
-        # table, so add newly-introduced nullable columns manually.
-        from sqlalchemy import text
-        await conn.execute(text(
-            "ALTER TABLE events ADD COLUMN IF NOT EXISTS modifier_phrase VARCHAR"
-        ))
-        await conn.execute(text(
-            "ALTER TABLE events ADD COLUMN IF NOT EXISTS responder_notes VARCHAR"
-        ))
-        await conn.execute(text(
-            "ALTER TABLE households ADD COLUMN IF NOT EXISTS last_seen TIMESTAMPTZ"
-        ))
+        await conn.run_sync(_run_migrations)
 
     async with async_session() as db:
         from sqlalchemy import select, func
