@@ -70,6 +70,22 @@ class BackendClient:
             msg += " - saved offline, will retry"
         return False, msg, True
 
+    def heartbeat(self) -> Result:
+        """Tell the backend this device is alive (shown as Online in the admin console)."""
+        req = urllib.request.Request(
+            f"{self.base_url}/api/devices/heartbeat", method="POST",
+            data=json.dumps({"device_id": self.device_token}).encode(),
+            headers={"Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout_s):
+                return True, "ok", False
+        except urllib.error.HTTPError as e:
+            if e.code == 401:
+                return False, "REJECTED - unknown device token", False
+            return False, f"HTTP {e.code}", True
+        except Exception as e:
+            return False, f"unreachable ({type(e).__name__})", True
+
     # --------------------------------------------------------------- spool
     def _spool(self, payload: dict) -> None:
         if not self.spool_path:
