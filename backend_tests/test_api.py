@@ -73,6 +73,11 @@ def test_health(client):
     assert client.get("/").json()["status"] == "running"
 
 
+def test_health_reports_deployed_commit(client, monkeypatch):
+    monkeypatch.setenv("RENDER_GIT_COMMIT", "abc123")
+    assert client.get("/").json()["commit"] == "abc123"
+
+
 def test_login_rejects_bad_password(client):
     r = client.post("/api/auth/login", data={"username": "admin", "password": "nope"})
     assert r.status_code == 401

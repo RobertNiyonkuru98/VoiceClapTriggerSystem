@@ -17,6 +17,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from backend import syslog
 from backend.database import init_db
+from backend.settings import get_settings, validate_startup
 from backend.routes.dispatch import router as dispatch_router
 from backend.routes.events import router as events_router
 from backend.routes.auth import router as auth_router
@@ -27,6 +28,7 @@ from backend.routes.devices import router as devices_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    validate_startup()
     await init_db()
     await syslog.start()
     print("[MTEAS] Database initialised. Backend ready.")
@@ -49,11 +51,11 @@ app = FastAPI(
 
 def _cors_origins() -> list[str]:
     """Allowed browser origins. Extra origins via MTEAS_CORS_ORIGINS (comma-separated)."""
-    extra = [o.strip().rstrip("/") for o in os.getenv("MTEAS_CORS_ORIGINS", "").split(",") if o.strip()]
+    cfg = get_settings()
     origins = ["https://voice-clap-trigger-system.vercel.app"]
-    if os.getenv("ENV") != "production":
+    if not cfg.is_production:
         origins += ["http://localhost:5173", "http://127.0.0.1:5173"]
-    return origins + extra
+    return origins + cfg.cors_origins_extra
 
 
 app.add_middleware(
@@ -74,4 +76,7 @@ app.include_router(devices_router,  prefix="/api",       tags=["Devices"])
 
 @app.get("/", tags=["Health"])
 async def health():
-    return {"service": "MTEAS Backend", "version": "1.0.0", "status": "running"}
+    # `commit` lets the deploy workflow confirm the NEW version is the one answering
+    # (Render sets RENDER_GIT_COMMIT; it is null when running locally).
+    return {"service": "MTEAS Backend", "version": "1.0.0", "status": "running",
+            "commit": os.environ.get("RENDER_GIT_COMMIT")}
