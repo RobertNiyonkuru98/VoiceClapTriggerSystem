@@ -1,0 +1,23 @@
+# Install once:  pip install pre-commit && pre-commit install
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: [--maxkb=1024]
+      - id: detect-private-key
+      # (no whitespace/EOL fixers: the repo mixes CRLF and LF, they would rewrite whole files)
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.8.6
+    hooks:
+      - id: ruff
+        args: [--select, 'E9,F63,F7,F82']   # same rule set as CI
+        files: '^(backend|backend_tests|mteas|pi|tests)/'
+  - repo: local
+    hooks:
+      - id: no-compiled-or-log-files
+        name: block .pyc / logs / .env
+        entry: "Do not commit compiled files, logs or .env"
+        language: fail
+        files: '(\.pyc$|\.log$|(^|/)\.env$)'
