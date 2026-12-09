@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import uuid
 import threading
 import time
 import urllib.error
@@ -75,6 +76,9 @@ class BackendClient:
         payload = {**payload, "device_id": self.device_token or "local"}
         # Stamp the time of the alert itself, so a re-sent spooled alert is not mistaken for a new one.
         payload.setdefault("timestamp", datetime.now(timezone.utc).isoformat())
+        # Idempotency key: a retry or a spool replay of this alert carries the same id,
+        # so the server can recognise it and not raise a second emergency.
+        payload.setdefault("client_event_id", uuid.uuid4().hex)
         result: Result = (False, "not attempted", True)
         for attempt in range(self.retries):
             ok, msg, retryable, code = self._post_raw(payload)

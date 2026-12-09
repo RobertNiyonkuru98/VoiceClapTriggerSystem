@@ -54,6 +54,22 @@ class BackendClientTests(unittest.TestCase):
         self.assertEqual(Handler.received[0]["device_id"], "dev_abc")
         self.assertIn("timestamp", Handler.received[0])
 
+    def test_retry_and_spool_replay_reuse_the_same_event_id(self):
+        Handler.script = [503, 503, 503, 503, 503, 503]
+        self.client.send({"keyword": "jesus", "outcome": "activated"})
+        spooled = [json.loads(l) for l in open(self.spool) if l.strip()]
+        self.assertEqual(len(spooled), 1)
+        self.assertTrue(spooled[0]["client_event_id"])
+        Handler.script = []
+        self.client.flush_spool()
+        self.assertEqual(Handler.received[-1]["client_event_id"], spooled[0]["client_event_id"])
+
+    def test_two_different_alerts_get_different_ids(self):
+        self.client.send({"keyword": "a", "outcome": "activated"})
+        self.client.send({"keyword": "b", "outcome": "activated"})
+        ids = {r["client_event_id"] for r in Handler.received[-2:]}
+        self.assertEqual(len(ids), 2)
+
     def test_401_is_not_retried_but_activated_alert_is_spooled(self):
         Handler.script = [401]
         ok, msg, retryable = self.client.send({"keyword": "x", "outcome": "activated"})
