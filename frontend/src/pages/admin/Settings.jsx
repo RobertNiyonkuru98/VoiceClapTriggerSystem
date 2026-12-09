@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
-import { Users, Plus, ShieldCheck, ShieldOff, Terminal, Settings2, Trash2, Database, X } from 'lucide-react';
+import { Users, Plus, ShieldCheck, ShieldOff, Settings2, Trash2, Database, X } from 'lucide-react';
 
 // ── Helper ──────────────────────────────────────────────────────────────────
 const ROLE_LABELS = {
