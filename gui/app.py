@@ -418,7 +418,9 @@ class DashboardTab(QWidget):
         lay.addWidget(self.countdown_lbl)
 
         self.cancel_btn = QPushButton("CANCEL EMERGENCY")
-        self.cancel_btn.setStyleSheet("background:#c62828;color:white;font-size:20px;padding:14px;")
+        self.cancel_btn.setStyleSheet(
+            "QPushButton{background:#c62828;color:white;font-size:20px;padding:14px;}"
+            "QPushButton:disabled{background:#cfcfcf;color:#8a8a8a;}")
         self.cancel_btn.setEnabled(False)
         self.cancel_btn.clicked.connect(self._cancel)
         lay.addWidget(self.cancel_btn)
