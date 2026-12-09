@@ -210,7 +210,11 @@ modifier processor) on a headless Pi. **This is the SRS "IoT wall device".**
      env vars `MTEAS_BACKEND_URL` / `MTEAS_DEVICE_TOKEN` also work.
    * **If WiFi drops**, an activated alert is retried 3 times, then saved to `mteas_spool.jsonl`
      (with its original timestamp) and re-sent automatically every 30 s. A wrong token (401) is
-     reported at once and is not retried.
+     reported at once and not retried, but an activated alert is still kept in the spool and re-sent
+     every 30 s (so fixing the token or re-registering the household delivers it). Only payloads the
+     backend calls invalid (400/422) are dropped. The spool keeps at most 200 alerts (oldest dropped,
+     logged); unreadable lines are moved to `mteas_spool.jsonl.corrupt`. If the node is stopped
+     (SIGTERM) during a countdown, that alert is sent immediately rather than lost.
 8. **Run it at boot** (systemd):
    ```ini
    # /etc/systemd/system/mteas.service
@@ -287,6 +291,8 @@ Cancel button: GPIO 7 → GND (internal pull-up). Alert LED: GPIO 8.
    ```
    It calibrates for 1 s, then logs `clap heard`, `N claps -> <category> emergency in 8 s`, the countdown,
    `CANCELLED` (button on GPIO 7) or `ALERT`. The 24-bit INMP441 samples are shifted `>> 16` to int16.
+   If the mic stops responding the countdown still runs (timing becomes approximate) and CANCEL still works;
+   a dead mic at boot makes the node log an error and reboot after about 50 failed reads.
    **`esp32_clap/main/main.c` has not been compiled on real ESP-IDF yet** (only syntax-checked against
    stubs) - expect small fixes; report the compiler output and we fix it together.
 4. **Stage 2 (next):** Wi-Fi + HTTPS `POST /api/dispatch` with `esp_http_client` (use the certificate
