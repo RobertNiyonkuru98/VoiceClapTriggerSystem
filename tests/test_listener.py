@@ -107,6 +107,23 @@ class ListenerTests(unittest.TestCase):
         listener.calibrate(stream)
         self.assertEqual(system.clap.threshold, listener.config.threshold)
 
+    def test_clap_progress_callback_gets_progress_and_status_does_not(self):
+        listener, system, stream, _ = make(claps_at=(0.3, 1.0))
+        status, progress = [], []
+        listener.on_status = status.append
+        listener.on_clap_progress = progress.append
+        listener.run_cycle(stream)
+        self.assertTrue(progress)
+        self.assertRegex(progress[-1], r"^2 clap\(s\) detected - need 2 - \d+s left$")
+        self.assertFalse([m for m in status if "clap(s) detected" in m])
+
+    def test_clap_progress_defaults_to_on_status(self):
+        listener, system, stream, _ = make(claps_at=(0.3, 1.0))
+        status = []
+        listener.on_status = status.append
+        listener.run_cycle(stream)
+        self.assertIn("2 clap(s) detected - need 2", status)
+
 
 if __name__ == "__main__":
     unittest.main()
