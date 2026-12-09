@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
 import { Users, Plus, ShieldCheck, ShieldOff, Settings2, Trash2, Database, X } from 'lucide-react';
+import { useToast } from '../../components/ToastContext';
 
 // ── Helper ──────────────────────────────────────────────────────────────────
 const ROLE_LABELS = {
@@ -33,6 +34,7 @@ function AccountsSection() {
   const [form, setForm] = useState({ username: '', password: '', role: 'health_responder' });
   const [creating, setCreating] = useState(false);
   const [msg, setMsg] = useState('');
+  const toast = useToast();
 
   const fetchUsers = () => {
     axios.get('/api/admin/users').then(r => setUsers(r.data)).finally(() => setLoading(false));
@@ -55,8 +57,12 @@ function AccountsSection() {
   };
 
   const toggleActive = async (id) => {
-    await axios.patch(`/api/admin/users/${id}`);
-    fetchUsers();
+    try {
+      await axios.patch(`/api/admin/users/${id}`);
+      fetchUsers();
+    } catch (err) {
+      toast.error(err.response?.data?.detail || 'Failed to update account');
+    }
   };
 
   return (

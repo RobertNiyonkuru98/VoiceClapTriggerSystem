@@ -2,9 +2,11 @@ import { useState } from 'react';
 import axios from 'axios';
 import { UserPlus, Siren, ArrowLeft } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { useToast } from '../components/ToastContext';
 
 export default function Signup() {
   const navigate = useNavigate();
+  const toast = useToast();
   const [form, setForm] = useState({ username: '', password: '', role: 'health_responder' });
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
@@ -18,7 +20,10 @@ export default function Signup() {
     try {
       const res = await axios.post('/api/auth/signup/responder', form);
       if (res.data?.status === 'pending') setPending(true);
-      else navigate('/login');
+      else {
+        toast.success('Account created. You can now sign in.');
+        navigate('/login');
+      }
     } catch (err) {
       setError(err.response?.data?.detail || 'Signup failed');
     } finally {

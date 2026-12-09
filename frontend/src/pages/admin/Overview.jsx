@@ -2,6 +2,29 @@ import { useState, useEffect } from 'react';
 import axios from 'axios';
 import { Activity, ShieldAlert, CheckCircle, MapPin, Info, Clock, Navigation, TrendingUp, Users } from 'lucide-react';
 import BaseMap from '../../components/BaseMap';
+import { useToast } from '../../components/ToastContext';
+
+// Single source of truth for category colours: used by the chart bars and legend.
+const ALERT_CATEGORIES = [
+  { key: 'fire', label: 'Fire', color: 'var(--fire-color)' },
+  { key: 'health', label: 'Healthcare', color: 'var(--health-color)' },
+  { key: 'police', label: 'Police / Danger', color: 'var(--police-color)' },
+];
+const DEFAULT_ALERT_COLOR = 'var(--police-color)';
+const getAlertColor = (category) => ALERT_CATEGORIES.find(c => c.key === category)?.color ?? DEFAULT_ALERT_COLOR;
+
+function ChartLegend() {
+  return (
+    <ul aria-label="Chart legend" style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', listStyle: 'none', padding: 0, margin: '0.75rem 0 0', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+      {ALERT_CATEGORIES.map(c => (
+        <li key={c.key} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <span aria-hidden="true" style={{ width: 10, height: 10, borderRadius: 2, background: c.color, display: 'inline-block' }} />
+          {c.label}
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 // Dependency-free stacked bar chart (inline SVG) of per-day alert counts.
 function TrendChart({ series, getColor }) {
@@ -46,36 +69,33 @@ export default function Overview() {
   const [selectedIncident, setSelectedIncident] = useState(null);
   const [trend, setTrend] = useState(null);
   const [workload, setWorkload] = useState(null);
+  const toast = useToast();
 
   useEffect(() => {
+    let warned = false;
+    const onLoadError = () => {
+      if (!warned) { warned = true; toast.error('Some dashboard data failed to load'); }
+    };
     // Fetch stats
     axios.get('/api/events/stats')
       .then(res => setStats(res.data))
-      .catch(console.error);
+      .catch(onLoadError);
 
     // Fetch active alerts for map
     axios.get('/api/events?outcome=activated&limit=50')
       .then(res => setActiveAlerts(res.data))
-      .catch(console.error);
+      .catch(onLoadError);
 
     axios.get('/api/admin/analytics/trend?days=14')
       .then(res => setTrend(res.data))
-      .catch(console.error);
+      .catch(onLoadError);
 
     axios.get('/api/admin/analytics/workload')
       .then(res => setWorkload(res.data))
-      .catch(console.error);
-  }, []);
+      .catch(onLoadError);
+  }, []); // eslint-disable-line
 
   const fmtSecs = (v) => (v != null ? `${v}s` : '—');
-
-  const getAlertColor = (category) => {
-    switch(category) {
-      case 'fire': return 'var(--fire-color)';
-      case 'health': return 'var(--health-color)';
-      default: return 'var(--police-color)';
-    }
-  };
 
   return (
     <div className="animate-slide-in">
@@ -134,6 +154,7 @@ export default function Overview() {
             <TrendingUp size={18} color="var(--brand-color)" /> Alerts per Day (last {trend?.days ?? 14} days)
           </h3>
           <TrendChart series={trend?.series} getColor={getAlertColor} />
+          <ChartLegend />
         </div>
 
         <div className="card" style={{ flex: '1 1 380px' }}>

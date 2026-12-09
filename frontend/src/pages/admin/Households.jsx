@@ -2,6 +2,9 @@ import { useState, useEffect } from 'react';
 import axios from 'axios';
 import { PlusCircle, Home, Pencil, Trash2, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import Pagination from '../../components/Pagination';
+import usePagination from '../../components/usePagination';
+import { useToast } from '../../components/ToastContext';
 
 function EditHouseholdModal({ household, onClose, onSaved }) {
   const [form, setForm] = useState({
@@ -62,6 +65,8 @@ export default function Households() {
   const [editing, setEditing] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
   const navigate = useNavigate();
+  const toast = useToast();
+  const { pageItems, paginationProps } = usePagination(households);
 
   const fetchHouseholds = () => {
     axios.get('/api/admin/households')
@@ -84,9 +89,10 @@ export default function Households() {
     setDeletingId(id);
     try {
       await axios.delete(`/api/admin/households/${id}`);
+      toast.success('Household removed');
       fetchHouseholds();
     } catch (err) {
-      alert(err.response?.data?.detail || 'Failed to delete household');
+      toast.error(err.response?.data?.detail || 'Failed to delete household');
     } finally {
       setDeletingId(null);
     }
@@ -134,7 +140,7 @@ export default function Households() {
                   </td>
                 </tr>
               ) : (
-                households.map(h => (
+                pageItems.map(h => (
                   <tr key={h.id}>
                     <td style={{ fontWeight: 500 }}>{h.owner_name}</td>
                     <td style={{ color: 'var(--text-muted)' }}>{h.address}</td>
@@ -171,13 +177,14 @@ export default function Households() {
             </tbody>
           </table>
         </div>
+        <Pagination {...paginationProps} />
       </div>
 
       {editing && (
         <EditHouseholdModal
           household={editing}
           onClose={() => setEditing(null)}
-          onSaved={() => { setEditing(null); fetchHouseholds(); }}
+          onSaved={() => { setEditing(null); toast.success('Household updated'); fetchHouseholds(); }}
         />
       )}
     </div>

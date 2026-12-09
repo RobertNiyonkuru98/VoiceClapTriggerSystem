@@ -1,6 +1,9 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
 import { Terminal, RefreshCcw, AlertTriangle, Info, AlertCircle } from 'lucide-react';
+import Pagination from '../../components/Pagination';
+import usePagination from '../../components/usePagination';
+import { useToast } from '../../components/ToastContext';
 
 const SEVERITY_CONFIG = {
   INFO:  { color: '#10b981', Icon: Info },
@@ -12,13 +15,15 @@ export default function SystemLogs() {
   const [logs, setLogs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [severity, setSeverity] = useState('');
+  const toast = useToast();
+  const { pageItems, paginationProps, resetPage } = usePagination(logs);
 
   const fetchLogs = () => {
     setLoading(true);
     const params = severity ? `?severity=${severity}` : '';
     axios.get(`/api/admin/logs${params}`)
       .then(r => setLogs(r.data))
-      .catch(() => setLogs([]))
+      .catch(err => { setLogs([]); toast.error(err.response?.data?.detail || 'Failed to load system logs'); })
       .finally(() => setLoading(false));
   };
 
@@ -43,7 +48,7 @@ export default function SystemLogs() {
         {['', 'INFO', 'WARN', 'ERROR'].map(s => (
           <button
             key={s}
-            onClick={() => setSeverity(s)}
+            onClick={() => { setSeverity(s); resetPage(); }}
             style={{
               padding: '0.4rem 1rem', borderRadius: 8, border: '1px solid var(--border-color)',
               cursor: 'pointer', fontFamily: 'Outfit, sans-serif', fontSize: '0.85rem', fontWeight: 600,
@@ -63,7 +68,7 @@ export default function SystemLogs() {
         ) : logs.length === 0 ? (
           <div style={{ padding: '2rem', color: 'var(--text-muted)', textAlign: 'center' }}>No log entries found.</div>
         ) : (
-          logs.map((log, i) => {
+          pageItems.map((log, i) => {
             const cfg = SEVERITY_CONFIG[log.severity] || SEVERITY_CONFIG.INFO;
             return (
               <div
@@ -71,7 +76,7 @@ export default function SystemLogs() {
                 style={{
                   display: 'flex', alignItems: 'flex-start', gap: '1rem',
                   padding: '0.85rem 1.25rem',
-                  borderBottom: i < logs.length - 1 ? '1px solid var(--border-color)' : 'none',
+                  borderBottom: i < pageItems.length - 1 ? '1px solid var(--border-color)' : 'none',
                   borderLeft: `3px solid ${cfg.color}`,
                   background: i % 2 === 0 ? 'transparent' : 'rgba(255,255,255,0.01)',
                   transition: 'background 0.2s',
@@ -103,6 +108,7 @@ export default function SystemLogs() {
             );
           })
         )}
+        <Pagination {...paginationProps} />
       </div>
     </div>
   );
