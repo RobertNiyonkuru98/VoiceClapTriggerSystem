@@ -15,6 +15,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from backend import syslog
 from backend.database import init_db
 from backend.routes.dispatch import router as dispatch_router
 from backend.routes.events import router as events_router
@@ -27,8 +28,12 @@ from backend.routes.devices import router as devices_router
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await init_db()
+    await syslog.start()
     print("[MTEAS] Database initialised. Backend ready.")
-    yield
+    try:
+        yield
+    finally:
+        await syslog.stop()
 
 
 app = FastAPI(

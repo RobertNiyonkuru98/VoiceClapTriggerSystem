@@ -71,6 +71,17 @@ class Event(Base):
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
 
 
+class SystemLog(Base):
+    """Persistent admin 'System Logs' (written by backend.syslog; capped by MTEAS_LOG_RETENTION)."""
+    __tablename__ = "system_logs"
+
+    id = Column(Integer, primary_key=True)
+    ts = Column(DateTime(timezone=True), nullable=False, index=True)
+    level = Column(String, nullable=False)
+    source = Column(String, nullable=False)
+    message = Column(String, nullable=False)
+
+
 def _hash_password(password: str) -> str:
     salt = secrets.token_bytes(16)
     key = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, 260_000)
