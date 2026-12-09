@@ -2,13 +2,18 @@
 
 A safety device must not lose an alert because WiFi blinked. Policy:
   * network error / HTTP 5xx / 429  -> retry with backoff, then spool to disk
-  * HTTP 4xx (e.g. 401 bad token)   -> do NOT retry or spool (it will never work)
-  * spooled alerts are re-sent by `flush_spool()` (the node calls it periodically)
+  * HTTP 400/422 (payload invalid)  -> do NOT retry or spool (it will never work)
+  * HTTP 401/403/404 on an `activated` alert -> spooled (the token may be fixed
+    or the household re-registered later; a real emergency is never discarded)
+  * spooled alerts are re-sent by `flush_spool()` (the node calls it periodically);
+    only 400/422 are dropped there. The spool is capped (oldest dropped, logged),
+    rewritten atomically, and unparsable lines go to `<spool>.corrupt`.
 Only stdlib is used, so it runs anywhere (Pi, CI).
 """
 from __future__ import annotations
 
 import json
+import logging
 import os
 import threading
 import time
@@ -20,11 +25,18 @@ from typing import Callable, Optional, Tuple
 # (ok, message, retryable)
 Result = Tuple[bool, str, bool]
 
+log = logging.getLogger("mteas.backend_client")
+
+SPOOL_MAX_ENTRIES = 200
+# Statuses meaning "this payload can never be accepted": safe to drop.
+_PERMANENT_REJECT = (400, 422)
+
 
 class BackendClient:
     def __init__(self, base_url: str, device_token: str, spool_path: Optional[str] = None,
                  retries: int = 3, backoff_s: float = 1.0, timeout_s: float = 10.0,
-                 sleep: Callable[[float], None] = time.sleep):
+                 sleep: Callable[[float], None] = time.sleep,
+                 spool_max: int = SPOOL_MAX_ENTRIES):
         self.base_url = base_url.rstrip("/")
         self.device_token = device_token
         self.spool_path = spool_path
@@ -32,10 +44,16 @@ class BackendClient:
         self.backoff_s = backoff_s
         self.timeout_s = timeout_s
         self._sleep = sleep
+        self.spool_max = spool_max
         self._spool_lock = threading.Lock()
+        self._flush_lock = threading.Lock()
 
     # ---------------------------------------------------------------- send
     def _post_once(self, payload: dict) -> Result:
+        return self._post_raw(payload)[:3]
+
+    def _post_raw(self, payload: dict) -> Tuple[bool, str, bool, Optional[int]]:
+        """(ok, message, retryable, http_status or None)."""
         body = json.dumps(payload).encode()
         req = urllib.request.Request(
             f"{self.base_url}/api/dispatch", data=body, method="POST",
@@ -43,14 +61,14 @@ class BackendClient:
         try:
             with urllib.request.urlopen(req, timeout=self.timeout_s) as r:
                 data = json.loads(r.read() or b"{}")
-                return True, f"delivered (event #{data.get('id', '?')})", False
+                return True, f"delivered (event #{data.get('id', '?')})", False, 200
         except urllib.error.HTTPError as e:
             if e.code == 401:
-                return False, "REJECTED - unknown device token", False
+                return False, "REJECTED - unknown device token", False, 401
             retryable = e.code >= 500 or e.code == 429
-            return False, f"HTTP {e.code}", retryable
+            return False, f"HTTP {e.code}", retryable, e.code
         except Exception as e:  # DNS, refused, timeout...
-            return False, f"unreachable ({type(e).__name__})", True
+            return False, f"unreachable ({type(e).__name__})", True, None
 
     def send(self, payload: dict) -> Result:
         """Deliver `payload` (device_id is filled in). Spools on retryable failure."""
@@ -59,9 +77,17 @@ class BackendClient:
         payload.setdefault("timestamp", datetime.now(timezone.utc).isoformat())
         result: Result = (False, "not attempted", True)
         for attempt in range(self.retries):
-            result = self._post_once(payload)
-            if result[0] or not result[2]:
+            ok, msg, retryable, code = self._post_raw(payload)
+            result = (ok, msg, retryable)
+            if ok:
                 return result
+            if not retryable:
+                # 401 (and friends) may be fixed later: keep a real emergency.
+                # 400/422 can never succeed: do not spool.
+                if code not in _PERMANENT_REJECT and payload.get("outcome") == "activated":
+                    self._spool(payload)
+                    msg += " - saved offline, will retry"
+                return False, msg, False
             if attempt < self.retries - 1:
                 self._sleep(self.backoff_s * (2 ** attempt))
         ok, msg, _ = result
@@ -87,34 +113,88 @@ class BackendClient:
             return False, f"unreachable ({type(e).__name__})", True
 
     # --------------------------------------------------------------- spool
+    def _read_spool_locked(self) -> list:
+        """Parse the spool; unparsable lines are quarantined, never raised."""
+        items, bad = [], []
+        if not self.spool_path or not os.path.exists(self.spool_path):
+            return items
+        with open(self.spool_path, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                if not line.strip():
+                    continue
+                try:
+                    obj = json.loads(line)
+                    if not isinstance(obj, dict):
+                        raise ValueError("not an object")
+                    items.append(obj)
+                except ValueError:
+                    bad.append(line if line.endswith("\n") else line + "\n")
+        if bad:
+            log.error("spool: %d unparsable line(s) moved to %s.corrupt", len(bad), self.spool_path)
+            try:
+                with open(self.spool_path + ".corrupt", "a", encoding="utf-8") as f:
+                    f.writelines(bad)
+            except OSError as exc:
+                log.error("spool: cannot write .corrupt file: %s", exc)
+            self._write_spool_locked(items)      # drop them from the live spool
+        return items
+
+    def _write_spool_locked(self, items: list) -> None:
+        """Atomic rewrite: temp file + fsync + os.replace (a crash keeps the old file)."""
+        if len(items) > self.spool_max:
+            log.error("spool full (%d): dropping %d oldest alert(s)", self.spool_max,
+                      len(items) - self.spool_max)
+            items = items[-self.spool_max:]
+        tmp = self.spool_path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            for p in items:
+                f.write(json.dumps(p) + "\n")
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, self.spool_path)
+
     def _spool(self, payload: dict) -> None:
         if not self.spool_path:
             return
-        with self._spool_lock, open(self.spool_path, "a", encoding="utf-8") as f:
-            f.write(json.dumps(payload) + "\n")
+        with self._spool_lock:
+            self._write_spool_locked(self._read_spool_locked() + [payload])
 
     def pending(self) -> int:
         if not self.spool_path or not os.path.exists(self.spool_path):
             return 0
-        with self._spool_lock, open(self.spool_path, encoding="utf-8") as f:
-            return sum(1 for line in f if line.strip())
+        with self._spool_lock:
+            return len(self._read_spool_locked())
 
     def flush_spool(self) -> int:
-        """Try to re-send spooled alerts once each; returns how many were delivered."""
+        """Try to re-send spooled alerts once each; returns how many were delivered.
+
+        Network calls happen outside the lock so a fresh alert is never blocked.
+        Only 400/422 are dropped; everything else (5xx, 429, 401/403/404, network)
+        stays for the next attempt.
+        """
         if not self.spool_path or not os.path.exists(self.spool_path):
             return 0
-        with self._spool_lock:
-            with open(self.spool_path, encoding="utf-8") as f:
-                items = [json.loads(line) for line in f if line.strip()]
-            keep, sent = [], 0
-            for p in items:
-                ok, _msg, retryable = self._post_once(p)
+        if not self._flush_lock.acquire(blocking=False):
+            return 0                                  # another flush is running
+        try:
+            with self._spool_lock:
+                snapshot = self._read_spool_locked()
+            sent, done = 0, []                        # done: delivered or permanently rejected
+            for p in snapshot:
+                ok, _msg, _retryable, code = self._post_raw(p)
                 if ok:
                     sent += 1
-                elif retryable:
-                    keep.append(p)
-                # non-retryable (4xx): drop, it can never be delivered
-            with open(self.spool_path, "w", encoding="utf-8") as f:
-                for p in keep:
-                    f.write(json.dumps(p) + "\n")
-        return sent
+                    done.append(p)
+                elif code in _PERMANENT_REJECT:
+                    log.error("spool: dropping alert rejected with HTTP %s", code)
+                    done.append(p)
+            if done:
+                with self._spool_lock:
+                    current = self._read_spool_locked()   # includes anything spooled meanwhile
+                    for p in done:
+                        if p in current:
+                            current.remove(p)
+                    self._write_spool_locked(current)
+            return sent
+        finally:
+            self._flush_lock.release()

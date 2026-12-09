@@ -54,14 +54,84 @@ class BackendClientTests(unittest.TestCase):
         self.assertEqual(Handler.received[0]["device_id"], "dev_abc")
         self.assertIn("timestamp", Handler.received[0])
 
-    def test_401_is_not_retried_or_spooled(self):
+    def test_401_is_not_retried_but_activated_alert_is_spooled(self):
         Handler.script = [401]
         ok, msg, retryable = self.client.send({"keyword": "x", "outcome": "activated"})
         self.assertFalse(ok)
         self.assertFalse(retryable)
         self.assertIn("REJECTED", msg)
         self.assertEqual(len(Handler.received), 1)
+        self.assertEqual(self.client.pending(), 1)
+
+    def test_401_cancelled_and_422_activated_are_not_spooled(self):
+        Handler.script = [401, 422]
+        self.client.send({"keyword": "x", "outcome": "cancelled"})
+        self.client.send({"keyword": "x", "outcome": "activated"})
         self.assertEqual(self.client.pending(), 0)
+
+    def _write_spool(self, *lines):
+        with open(self.spool, "w", encoding="utf-8") as f:
+            f.write("".join(lines))
+
+    def test_corrupt_line_is_quarantined_and_good_ones_still_sent(self):
+        good = json.dumps({"keyword": "x", "outcome": "activated", "device_id": "dev_abc"})
+        self._write_spool(good + "\n", '{"keyword": "tor', "\n", good + "\n")
+        self.assertEqual(self.client.flush_spool(), 2)   # must not raise
+        self.assertEqual(self.client.pending(), 0)
+        with open(self.spool + ".corrupt", encoding="utf-8") as f:
+            self.assertIn('{"keyword": "tor', f.read())
+        os.remove(self.spool + ".corrupt")
+
+    def test_pending_survives_corrupt_line(self):
+        self._write_spool("garbage\n")
+        self.assertEqual(self.client.pending(), 0)
+        os.remove(self.spool + ".corrupt")
+
+    def test_spool_rewrite_is_atomic_via_replace(self):
+        import unittest.mock as m
+        self.client._spool({"outcome": "activated", "n": 1})
+        with m.patch("mteas.backend_client.os.replace", side_effect=OSError("boom")):
+            with self.assertRaises(OSError):
+                self.client._spool({"outcome": "activated", "n": 2})
+        # the failed rewrite left the previous spool intact (not truncated)
+        self.assertEqual(self.client.pending(), 1)
+        if os.path.exists(self.spool + ".tmp"):
+            os.remove(self.spool + ".tmp")
+
+    def test_flush_keeps_401_403_404_429_5xx(self):
+        for code in (401, 403, 404, 429, 500):
+            self.client._spool({"outcome": "activated", "code": code})
+        Handler.script = [401, 403, 404, 429, 500]
+        self.assertEqual(self.client.flush_spool(), 0)
+        self.assertEqual(self.client.pending(), 5)
+
+    def test_flush_drops_400_and_422_only(self):
+        for n in range(3):
+            self.client._spool({"outcome": "activated", "n": n})
+        Handler.script = [422, 400, 503]
+        self.assertEqual(self.client.flush_spool(), 0)
+        self.assertEqual(self.client.pending(), 1)
+
+    def test_spool_is_capped_dropping_oldest(self):
+        c = BackendClient(self.url, "dev_abc", spool_path=self.spool, spool_max=3,
+                          retries=1, sleep=lambda s: None)
+        for n in range(5):
+            c._spool({"outcome": "activated", "n": n})
+        with open(self.spool, encoding="utf-8") as f:
+            self.assertEqual([json.loads(l)["n"] for l in f], [2, 3, 4])
+
+    def test_alert_spooled_during_flush_is_kept(self):
+        self.client._spool({"outcome": "activated", "n": 0})
+        orig = self.client._post_raw
+
+        def slow(p):
+            if p.get("n") == 0:          # while "on the network", a new alert arrives
+                self.client._spool({"outcome": "activated", "n": 1})
+            return orig(p)
+        self.client._post_raw = slow
+        self.assertEqual(self.client.flush_spool(), 1)
+        with open(self.spool, encoding="utf-8") as f:
+            self.assertEqual([json.loads(l)["n"] for l in f], [1])
 
     def test_5xx_retries_then_succeeds(self):
         Handler.script = [503, 503, 200]
