@@ -117,6 +117,16 @@ class Node:
             if sent:
                 log.info("re-sent %d spooled alert(s)", sent)
 
+    def _heartbeat(self) -> None:
+        was_ok = None
+        while True:
+            ok, msg, _ = self.client.heartbeat()
+            if ok != was_ok:                      # log only on change, not every minute
+                (log.info if ok else log.warning)("heartbeat: %s", msg)
+                was_ok = ok
+            if self.stop_event.wait(60.0):
+                return
+
     def _setup_gpio(self, cancel_pin: int | None, led_pin: int | None) -> None:
         try:
             from gpiozero import LED, Button
@@ -141,6 +151,8 @@ class Node:
             self._setup_gpio(cancel_pin, led_pin)
         threading.Thread(target=self._ticker, daemon=True).start()
         threading.Thread(target=self._spool_flusher, daemon=True).start()
+        if not simulate:
+            threading.Thread(target=self._heartbeat, daemon=True).start()
         if sys.stdin and sys.stdin.isatty():
             threading.Thread(target=self._stdin_cancel, daemon=True).start()
 

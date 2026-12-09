@@ -50,6 +50,7 @@ class Household(Base):
     phone = Column(String, nullable=False)
     device_token = Column(String, unique=True, index=True, nullable=False)
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+    last_seen = Column(DateTime(timezone=True), nullable=True)   # last heartbeat/dispatch from the device
 
 class Event(Base):
     __tablename__ = "events"
@@ -125,6 +126,9 @@ async def init_db() -> None:
         ))
         await conn.execute(text(
             "ALTER TABLE events ADD COLUMN IF NOT EXISTS responder_notes VARCHAR"
+        ))
+        await conn.execute(text(
+            "ALTER TABLE households ADD COLUMN IF NOT EXISTS last_seen TIMESTAMPTZ"
         ))
 
     async with async_session() as db:

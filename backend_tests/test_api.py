@@ -133,6 +133,43 @@ def test_cancelled_alert_does_not_broadcast(client):
         assert wf.receive_json()["outcome"] == "activated"
 
 
+# --- device heartbeat -------------------------------------------------------
+
+def test_heartbeat_rejects_unknown_device(client):
+    assert client.post("/api/devices/heartbeat", json={"device_id": "bogus"}).status_code == 401
+
+
+def test_heartbeat_marks_device_online_in_admin_list(client, admin):
+    ratelimit.reset()
+    # a fresh household that has never been seen
+    h = client.post("/api/auth/signup/household", json={
+        "owner_name": "HB Test", "address": "Somewhere", "lat": -1.9, "lng": 30.0, "phone": "+250"}).json()
+    row = next(x for x in client.get("/api/admin/households", headers=admin).json()
+               if x["owner_name"] == "HB Test")
+    assert row["status"] == "never" and row["last_seen"] is None
+
+    assert client.post("/api/devices/heartbeat", json={"device_id": h["device_token"]}).status_code == 200
+    row = next(x for x in client.get("/api/admin/households", headers=admin).json()
+               if x["owner_name"] == "HB Test")
+    assert row["status"] == "online" and row["seconds_since_seen"] < 5
+
+
+def test_dispatch_also_counts_as_seen(client, admin):
+    ratelimit.reset()
+    _dispatch(client)
+    row = next(x for x in client.get("/api/admin/households", headers=admin).json()
+               if x["device_token"] == DEV_TOKEN)
+    assert row["status"] == "online"
+
+
+def test_device_goes_offline_after_window(client, admin, monkeypatch):
+    monkeypatch.setenv("MTEAS_DEVICE_ONLINE_SECONDS", "0")
+    import time as _t; _t.sleep(1.1)
+    row = next(x for x in client.get("/api/admin/households", headers=admin).json()
+               if x["device_token"] == DEV_TOKEN)
+    assert row["status"] == "offline"
+
+
 # --- signup hardening -------------------------------------------------------
 
 def _signup(client, username, role="fire_responder", password="longenough1"):

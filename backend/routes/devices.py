@@ -1,0 +1,54 @@
+"""Device heartbeat - lets the admin console show which wall devices are online.
+
+POST /api/devices/heartbeat  {"device_id": "<device_token>"}
+Devices call it about once a minute; a dispatch also counts as "seen".
+"""
+from __future__ import annotations
+
+import os
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.future import select
+
+from backend.database import get_db, Household
+from backend.ratelimit import limit
+
+router = APIRouter()
+
+
+def online_window_seconds() -> int:
+    """A device counts as online if seen within this many seconds (default 3 heartbeats)."""
+    return int(os.getenv("MTEAS_DEVICE_ONLINE_SECONDS", "180"))
+
+
+def device_status(last_seen: datetime | None, now: datetime | None = None) -> dict:
+    now = now or datetime.now(timezone.utc)
+    if last_seen is None:
+        return {"last_seen": None, "seconds_since_seen": None, "status": "never"}
+    if last_seen.tzinfo is None:
+        last_seen = last_seen.replace(tzinfo=timezone.utc)
+    age = max(0, int((now - last_seen).total_seconds()))
+    return {
+        "last_seen": last_seen.isoformat(),
+        "seconds_since_seen": age,
+        "status": "online" if age <= online_window_seconds() else "offline",
+    }
+
+
+class Heartbeat(BaseModel):
+    device_id: str
+
+
+@router.post("/devices/heartbeat", summary="Device keep-alive",
+             dependencies=[Depends(limit("heartbeat", "MTEAS_RL_HEARTBEAT", 60))])
+async def heartbeat(body: Heartbeat, db: AsyncSession = Depends(get_db)):
+    result = await db.execute(select(Household).where(Household.device_token == body.device_id))
+    household = result.scalars().first()
+    if not household:
+        raise HTTPException(status_code=401, detail="Unknown device token")
+    household.last_seen = datetime.now(timezone.utc)
+    await db.commit()
+    return {"status": "ok", "server_time": household.last_seen.isoformat()}

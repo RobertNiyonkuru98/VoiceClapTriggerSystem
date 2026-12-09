@@ -61,6 +61,9 @@ async def receive_dispatch(payload: DispatchPayload, db: AsyncSession = Depends(
         write_log("WARN", "dispatch", f"Rejected dispatch from unregistered device '{payload.device_id}'")
         raise HTTPException(status_code=401, detail="Unknown device token")
 
+    if household:
+        household.last_seen = datetime.now(timezone.utc)   # an alert also proves the device is alive
+
     event = Event(
         timestamp=ts,
         keyword=payload.keyword,

@@ -79,6 +79,16 @@ class BackendClientTests(unittest.TestCase):
         self.assertEqual(self.client.pending(), 0)
         self.assertEqual(Handler.received[-1]["timestamp"], Handler.received[0]["timestamp"])
 
+    def test_heartbeat_ok_and_rejected(self):
+        ok, _, _ = self.client.heartbeat()
+        self.assertTrue(ok)
+        self.assertEqual(Handler.received[-1], {"device_id": "dev_abc"})
+        Handler.script = [401]
+        ok, msg, retryable = self.client.heartbeat()
+        self.assertFalse(ok)
+        self.assertFalse(retryable)
+        self.assertIn("REJECTED", msg)
+
     def test_cancelled_events_are_not_spooled(self):
         Handler.script = [500, 500, 500]
         self.client.send({"keyword": "x", "outcome": "cancelled"})
