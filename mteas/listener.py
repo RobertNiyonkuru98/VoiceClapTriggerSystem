@@ -21,7 +21,8 @@ from typing import Callable, List, Optional
 
 from .clap_detector import block_energy, detect_claps
 from .configuration import Configuration
-from .emergency_system import EmergencySystem, STATE_MODIFIER
+from .emergency_system import (EmergencySystem, STATE_CLAP, STATE_IDLE,
+                               STATE_MODIFIER)
 
 
 def keyword_recognized(phrase: Optional[str], keyword: str) -> bool:
@@ -153,6 +154,15 @@ class Listener:
         cfg = self.config
         bd = cfg.mic_block_size / cfg.mic_sample_rate
 
+        # While a countdown runs the listener must not feed the engine: a stale
+        # keyword/clap/modifier would restart or extend it. Just keep draining
+        # the mic (one block, which also paces the loop) and come back.
+        with self._lock:
+            counting_down = self.system.alert.is_active()
+        if counting_down:
+            self._flush(stream, cfg, 1)
+            return
+
         frames: List[bytes] = []
         start = self.clock()
         while self.clock() - start < cfg.modifier_window_seconds and self._running:
@@ -165,22 +175,37 @@ class Listener:
 
         self.on_status(f"Heard '{phrase}' - clap now")
         self.voice.speak(f"Keyword heard. Begin the {cfg.clap_pattern} clap sequence.")
-        with self._lock:
-            self.system.inject_keyword(phrase)
+        if not self._inject(STATE_IDLE, self.system.inject_keyword, phrase):
+            return
         self.voice.wait()
 
         count = self._capture_claps(stream, cfg, bd)
+        if count is None:        # engine was cancelled/reset/restarted meanwhile
+            return
         if count < cfg.clap_pattern:
             self.on_status(f"Only {count}/{cfg.clap_pattern} claps detected - say the keyword and try again.")
             return
         self.voice.speak(f"You clapped {count} times.")
         self.on_status(f"Claps: {count} - modifier next (optional)")
 
-        if self.system.state == STATE_MODIFIER:
+        with self._lock:
+            in_modifier = self.system.state == STATE_MODIFIER
+        if in_modifier:
             self.voice.wait()
             self.voice.speak("Speak the modifier word now, or stay silent.")
             self.voice.wait()  # else the recognizer hears our own TTS prompt
             self._capture_modifier(stream, cfg)
+
+    def _inject(self, expected_state: str, fn, *args) -> bool:
+        """Call an inject_* method only if the engine is still in `expected_state`
+        and no countdown is running (checked atomically under the lock). A cancel,
+        reset or alert that happened while we were capturing makes this a no-op."""
+        with self._lock:
+            if self.system.state != expected_state or self.system.alert.is_active():
+                self.on_status("Engine state changed while listening - discarding this attempt.")
+                return False
+            fn(*args)
+            return True
 
     def _flush(self, stream, cfg, blocks: int) -> None:
         for _ in range(blocks):
@@ -189,7 +214,7 @@ class Listener:
             except Exception:
                 break
 
-    def _capture_claps(self, stream, cfg, bd) -> int:
+    def _capture_claps(self, stream, cfg, bd) -> Optional[int]:
         self._flush(stream, cfg, 3)  # clear the TTS echo edge
         energies: List[float] = []
         last = -1
@@ -208,8 +233,8 @@ class Listener:
                 else:
                     self.on_status(msg)
         count, _ = self.system.clap.analyze(energies, bd)
-        with self._lock:
-            self.system.inject_claps(count)
+        if not self._inject(STATE_CLAP, self.system.inject_claps, count):
+            return None
         return count
 
     def _capture_modifier(self, stream, cfg) -> None:
@@ -225,6 +250,4 @@ class Listener:
         else:
             self.on_status("No modifier heard - proceeding to countdown")
         # Always advance the state machine, or it stays stuck in MODIFIER.
-        with self._lock:
-            if self.system.state == STATE_MODIFIER:
-                self.system.inject_modifier(mod)
+        self._inject(STATE_MODIFIER, self.system.inject_modifier, mod)

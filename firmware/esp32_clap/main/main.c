@@ -14,12 +14,14 @@
  * NOTE: written against ESP-IDF v5.x (driver/i2s_std.h). Not yet compiled on
  * hardware by the author of this file: expect to fix small things.
  */
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 
 #include "driver/gpio.h"
 #include "driver/i2s_std.h"
 #include "esp_log.h"
+#include "esp_system.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
@@ -42,6 +44,7 @@ static const char *TAG = "mteas";
 #define CLAP_WINDOW_S    5.0f
 #define MIN_CLAPS        2
 #define COUNTDOWN_S      8
+#define CALIB_MAX_FAILS  50                        /* consecutive read errors -> reboot */
 
 static i2s_chan_handle_t rx_chan;
 
@@ -111,9 +114,19 @@ static float calibrate(void)
 {
     float ambient[CALIB_BLOCKS];
     int n = 0;
+    int fails = 0;
     while (n < CALIB_BLOCKS) {
         float e = read_block_energy();
-        if (e >= 0.0f) ambient[n++] = e;
+        if (e >= 0.0f) {
+            ambient[n++] = e;
+            fails = 0;
+        } else if (++fails >= CALIB_MAX_FAILS) {
+            /* dead / unplugged mic: do not hang forever, let the watchdog-style reboot retry */
+            ESP_LOGE(TAG, "microphone not responding (%d read errors) - restarting", fails);
+            esp_restart();
+        } else {
+            vTaskDelay(pdMS_TO_TICKS(32));         /* don't spin if the driver fails instantly */
+        }
     }
     int thr = mc_suggest_threshold(ambient, CALIB_BLOCKS);
     ESP_LOGI(TAG, "calibrated: clap threshold = %d", thr);
@@ -133,7 +146,15 @@ void app_main(void)
     int alert_led_blocks = 0;
     for (;;) {
         float e = read_block_energy();
-        if (e < 0.0f) continue;
+        if (e < 0.0f) {
+            /* Mic fault: keep the node alive. Feed a zero-energy block so a running
+             * countdown still advances (alert still fires) and CANCEL below is still
+             * polled. Timing is approximate while faulted: each failed read counts as
+             * one 32 ms block (we pace with a delay), though a read that timed out
+             * after 1 s makes the countdown run slower than real time. */
+            e = 0.0f;
+            vTaskDelay(pdMS_TO_TICKS(32));
+        }
 
         mc_event_t ev = mc_fsm_push(&fsm, e);
         if (cancel_pressed()) {
@@ -152,6 +173,7 @@ void app_main(void)
             ESP_LOGW(TAG, "%d claps -> %s emergency in %d s - press CANCEL to abort",
                      fsm.claps, mc_category_name(fsm.category), fsm.remaining);
             gpio_set_level(PIN_LED, 1);
+            alert_led_blocks = 0;               /* cancel any pending "LED off" from a previous alert */
             break;
         case MC_EV_COUNTDOWN_TICK:
             ESP_LOGI(TAG, "%d...", fsm.remaining);
@@ -169,6 +191,9 @@ void app_main(void)
             break;
         }
 
-        if (alert_led_blocks > 0 && --alert_led_blocks == 0) gpio_set_level(PIN_LED, 0);
+        /* LED-off timer: only while idle, so a new countdown's LED is never switched off */
+        if (alert_led_blocks > 0 && --alert_led_blocks == 0 && fsm.state == MC_IDLE) {
+            gpio_set_level(PIN_LED, 0);
+        }
     }
 }

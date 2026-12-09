@@ -48,6 +48,8 @@ class Node:
         self.system.on(self._on_event)
         self.listener: Listener | None = None
         self._posts: list[threading.Thread] = []
+        self.flush_interval = 30.0
+        self.heartbeat_interval = 60.0
 
     # ------------------------------------------------------------- events
     def _on_event(self, name: str, data: dict) -> None:
@@ -112,19 +114,25 @@ class Node:
                     self.system.tick_countdown()
 
     def _spool_flusher(self) -> None:
-        while not self.stop_event.wait(30.0):
-            sent = self.client.flush_spool()
-            if sent:
-                log.info("re-sent %d spooled alert(s)", sent)
+        while not self.stop_event.wait(self.flush_interval):
+            try:                      # a bad spool/network must never kill this thread
+                sent = self.client.flush_spool()
+                if sent:
+                    log.info("re-sent %d spooled alert(s)", sent)
+            except Exception:
+                log.exception("spool flush failed - will retry")
 
     def _heartbeat(self) -> None:
         was_ok = None
         while True:
-            ok, msg, _ = self.client.heartbeat()
-            if ok != was_ok:                      # log only on change, not every minute
-                (log.info if ok else log.warning)("heartbeat: %s", msg)
-                was_ok = ok
-            if self.stop_event.wait(60.0):
+            try:
+                ok, msg, _ = self.client.heartbeat()
+                if ok != was_ok:                  # log only on change, not every minute
+                    (log.info if ok else log.warning)("heartbeat: %s", msg)
+                    was_ok = ok
+            except Exception:
+                log.exception("heartbeat failed - will retry")
+            if self.stop_event.wait(self.heartbeat_interval):
                 return
 
     def _setup_gpio(self, cancel_pin: int | None, led_pin: int | None) -> None:
@@ -134,12 +142,32 @@ class Node:
             log.warning("gpiozero not available - no GPIO cancel button")
             return
         if cancel_pin is not None:
-            btn = Button(cancel_pin, pull_up=True, bounce_time=0.05)
-            btn.when_pressed = self.cancel
-            self._btn = btn
-            log.info("CANCEL button on GPIO %d", cancel_pin)
+            try:
+                btn = Button(cancel_pin, pull_up=True, bounce_time=0.05)
+                btn.when_pressed = self.cancel
+                self._btn = btn
+                log.info("CANCEL button on GPIO %d", cancel_pin)
+            except Exception as exc:       # gpiozero present but no usable pin factory
+                log.warning("GPIO unavailable (%s) - no GPIO cancel button, "
+                            "press Enter in the terminal to cancel", exc)
+                return
         if led_pin is not None:
-            self.led = LED(led_pin)
+            try:
+                self.led = LED(led_pin)
+            except Exception as exc:
+                log.warning("GPIO LED unavailable (%s) - continuing without it", exc)
+
+    def flush_pending_alert(self) -> bool:
+        """On shutdown: a countdown in progress is treated as a real alert (safety
+        first - the person may be unable to cancel). It is sent, or spooled by the
+        client if the network is down. Returns True if an alert was raised."""
+        with self.lock:
+            if not self.system.alert.is_active():
+                return False
+            log.warning("Shutting down during a countdown - sending the alert now")
+            self.system.alert.cancel()          # stop the ticker from also firing it
+            self.system._trigger_alert()        # emits 'alert' -> _post (send or spool)
+            return True
 
     def _stdin_cancel(self) -> None:
         for _ in sys.stdin:           # Enter = cancel (works over SSH, handy for testing)
@@ -164,6 +192,7 @@ class Node:
                 self.system.inject_modifier("fire")
             while self.system.alert.is_active() and not self.stop_event.is_set():
                 time.sleep(0.2)
+            self.flush_pending_alert()
             self.drain()
             return
 
@@ -174,6 +203,7 @@ class Node:
                  self.cfg.keyword, self.cfg.clap_pattern, self.client.base_url)
         self.stop_event.wait()
         self.listener.stop()
+        self.flush_pending_alert()
         self.drain()
 
 

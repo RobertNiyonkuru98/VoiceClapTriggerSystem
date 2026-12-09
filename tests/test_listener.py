@@ -124,6 +124,52 @@ class ListenerTests(unittest.TestCase):
         listener.run_cycle(stream)
         self.assertIn("2 clap(s) detected - need 2", status)
 
+    def test_reset_mid_clap_capture_does_not_start_countdown(self):
+        # e.g. CANCEL / an alert's reset() lands while the listener is capturing claps
+        listener, system, stream, clock = make(claps_at=(0.3, 1.0))
+        orig_read = stream.read
+        fired = []
+
+        def read(n, exception_on_overflow=True):
+            if system.state == "CLAP_VERIFY" and clock.t > 1.5 and not fired:
+                fired.append(1)
+                system.reset()
+            return orig_read(n, exception_on_overflow)
+        stream.read = read
+        listener.run_cycle(stream)
+        self.assertTrue(fired)
+        self.assertEqual(system.state, "IDLE")
+        self.assertFalse(system.alert.is_active())
+
+    def test_countdown_started_elsewhere_mid_capture_is_not_restarted(self):
+        listener, system, stream, clock = make(claps_at=(0.3, 1.0))
+        orig_read = stream.read
+        fired = []
+
+        def read(n, exception_on_overflow=True):
+            if system.state == "CLAP_VERIFY" and clock.t > 1.5 and not fired:
+                fired.append(1)
+                system.inject_modifier("health")
+                system.tick_countdown()
+            return orig_read(n, exception_on_overflow)
+        stream.read = read
+        listener.run_cycle(stream)
+        self.assertEqual(system._pending_category, "health")
+        self.assertEqual(system.alert.remaining, 4)       # untouched: no second begin()
+
+    def test_keyword_and_claps_during_active_countdown_do_not_restart_it(self):
+        listener, system, stream, _ = make(claps_at=(0.3, 1.0))
+        system.inject_keyword("jesus")
+        system.inject_claps(2)
+        system.inject_modifier("health")
+        system.tick_countdown()
+        system.tick_countdown()
+        self.assertEqual(system.alert.remaining, 3)
+        listener.run_cycle(stream)
+        self.assertEqual(system.alert.remaining, 3)
+        self.assertEqual(system._pending_category, "health")
+        self.assertEqual(system.state, "COUNTDOWN")
+
 
 if __name__ == "__main__":
     unittest.main()
