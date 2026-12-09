@@ -97,6 +97,29 @@ def test_dispatch_accepts_registered_device(client):
     assert r.status_code == 200 and r.json()["status"] == "received"
 
 
+def test_duplicate_alert_is_stored_and_broadcast_once(client, fire):
+    with _ws(client, fire) as ws:
+        a = _dispatch(client, category="fire", client_event_id="dup-1")
+        b = _dispatch(client, category="fire", client_event_id="dup-1")
+        assert a.json()["status"] == "received"
+        assert b.status_code == 200 and b.json()["status"] == "duplicate"
+        assert b.json()["id"] == a.json()["id"]
+        first = ws.receive_json()
+        assert first["id"] == a.json()["id"]
+        _dispatch(client, category="fire", client_event_id="dup-2")   # a later, different alert
+        assert ws.receive_json()["id"] != first["id"]                 # nothing was queued for the duplicate
+
+
+def test_old_alert_is_flagged_stale_but_still_delivered(client, fire):
+    from datetime import datetime, timedelta, timezone
+    old = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+    with _ws(client, fire) as ws:
+        _dispatch(client, category="fire", timestamp=old, client_event_id="old-1")
+        assert ws.receive_json()["stale"] is True
+        _dispatch(client, category="fire", client_event_id="fresh-1")
+        assert ws.receive_json()["stale"] is False
+
+
 def _ws(client, headers):
     """Open an authenticated responder WebSocket (context manager)."""
     import contextlib

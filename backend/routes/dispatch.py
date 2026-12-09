@@ -18,7 +18,8 @@ from backend.routes.ws import manager
 from backend.routes.admin import write_log
 from backend.ratelimit import limit
 from backend.settings import get_settings
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+from sqlalchemy.exc import IntegrityError
 
 router = APIRouter()
 
@@ -44,9 +45,13 @@ class DispatchPayload(BaseModel):
     dispatch_text: Optional[str] = None
     device_id:     str = "local"
     timestamp:     Optional[str] = None
+    client_event_id: Optional[str] = Field(default=None, max_length=64)
 
 
 MAX_FUTURE_SKEW = timedelta(hours=24)
+# An alert older than this when it reaches us (offline spool replay) is still shown,
+# but flagged so responders don't mistake it for something happening right now.
+STALE_ALERT_SECONDS = get_settings().stale_alert_seconds
 
 
 def normalize_timestamp(raw: Optional[str]) -> str:
@@ -88,7 +93,16 @@ async def receive_dispatch(payload: DispatchPayload, db: AsyncSession = Depends(
     if household:
         household.last_seen = datetime.now(timezone.utc)   # an alert also proves the device is alive
 
+    if payload.client_event_id:
+        dup = (await db.execute(select(Event).where(
+            Event.device_id == payload.device_id,
+            Event.client_event_id == payload.client_event_id))).scalars().first()
+        if dup:
+            await db.commit()   # keep the last_seen update
+            return {"id": dup.id, "status": "duplicate", "timestamp": dup.timestamp}
+
     event = Event(
+        client_event_id=payload.client_event_id,
         timestamp=ts,
         keyword=payload.keyword,
         clap_count=payload.clap_count,
@@ -100,7 +114,16 @@ async def receive_dispatch(payload: DispatchPayload, db: AsyncSession = Depends(
         household_id=household.id if household else None
     )
     db.add(event)
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:   # two copies of the same alert raced past the check above
+        await db.rollback()
+        dup = (await db.execute(select(Event).where(
+            Event.device_id == payload.device_id,
+            Event.client_event_id == payload.client_event_id))).scalars().first()
+        if dup:
+            return {"id": dup.id, "status": "duplicate", "timestamp": dup.timestamp}
+        raise
     await db.refresh(event)
     event_id = event.id
     write_log("INFO", "dispatch", f"Event #{event_id} received from device {payload.device_id} — outcome: {payload.outcome}, category: {payload.category or 'general'}")
@@ -121,6 +144,7 @@ async def receive_dispatch(payload: DispatchPayload, db: AsyncSession = Depends(
             "modifier_phrase": payload.modifier_phrase,
             "outcome":      payload.outcome,
             "dispatch_text": payload.dispatch_text,
+            "stale": (datetime.now(timezone.utc) - datetime.fromisoformat(ts)).total_seconds() > STALE_ALERT_SECONDS,
             "location": None
         }
         

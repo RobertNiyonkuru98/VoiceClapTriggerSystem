@@ -68,7 +68,7 @@ def test_fresh_database_gets_full_schema_and_matches_models():
             return version, await conn.run_sync(drift)
 
     version, diff = _run(check)
-    assert version == "0002"
+    assert version == "0003"
     # If this fails you changed a model without writing a migration:
     #   alembic revision --autogenerate -m "what changed"
     assert diff == [], f"models and migrations have drifted: {diff}"

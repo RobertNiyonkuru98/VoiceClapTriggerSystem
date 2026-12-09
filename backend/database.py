@@ -6,7 +6,7 @@ import secrets
 from typing import AsyncGenerator
 from datetime import datetime, timezone
 
-from sqlalchemy import Column, Integer, String, Float, ForeignKey, DateTime
+from sqlalchemy import Column, Integer, String, Float, ForeignKey, DateTime, Index
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 from sqlalchemy.orm import declarative_base
 from dotenv import load_dotenv
@@ -65,6 +65,12 @@ class Event(Base):
     responded_at = Column(String)
     responder_notes = Column(String)
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+    # Device-generated key so a retried/replayed alert is stored and broadcast only once.
+    client_event_id = Column(String, nullable=True)
+
+    __table_args__ = (
+        Index("uq_events_device_client_event", "device_id", "client_event_id", unique=True),
+    )
 
 
 class SystemLog(Base):
