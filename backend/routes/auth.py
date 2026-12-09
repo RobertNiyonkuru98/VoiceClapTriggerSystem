@@ -5,7 +5,6 @@ GET  /api/auth/me      returns the currently authenticated user's info
 """
 from __future__ import annotations
 
-import os
 import secrets
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
@@ -16,6 +15,7 @@ from pydantic import BaseModel
 from backend.auth import create_access_token, get_current_user, get_optional_user
 from backend.database import get_db, verify_password, _hash_password, User, Household
 from backend.routes.admin import write_log
+from backend.settings import get_settings
 from backend.ratelimit import limit
 
 router = APIRouter()
@@ -52,11 +52,13 @@ RESPONDER_ROLES = {"health_responder", "police_responder", "fire_responder"}
 
 def _signup_needs_approval() -> bool:
     """In production new responders wait for admin approval (Settings > Accounts)."""
-    return os.getenv("ENV") == "production" and os.getenv("MTEAS_SIGNUP_AUTO_APPROVE", "").lower() not in ("1", "true", "yes")
+    cfg = get_settings()
+    return cfg.is_production and not cfg.signup_auto_approve
 
 
 def _household_signup_needs_admin() -> bool:
-    return os.getenv("ENV") == "production" and os.getenv("MTEAS_OPEN_HOUSEHOLD_SIGNUP", "").lower() not in ("1", "true", "yes")
+    cfg = get_settings()
+    return cfg.is_production and not cfg.open_household_signup
 
 
 class ResponderSignup(BaseModel):
