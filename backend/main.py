@@ -74,4 +74,7 @@ app.include_router(devices_router,  prefix="/api",       tags=["Devices"])
 
 @app.get("/", tags=["Health"])
 async def health():
-    return {"service": "MTEAS Backend", "version": "1.0.0", "status": "running"}
+    # `commit` lets the deploy workflow confirm the NEW version is the one answering
+    # (Render sets RENDER_GIT_COMMIT; it is null when running locally).
+    return {"service": "MTEAS Backend", "version": "1.0.0", "status": "running",
+            "commit": os.environ.get("RENDER_GIT_COMMIT")}
