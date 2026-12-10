@@ -1,12 +1,10 @@
-================================================================================
-SRS ADDENDUM DRAFT  --  Multi-Actor Web Platform (FR 7-9)
-Purpose: the current SRS (PDF) only models the household device. The system now
-also has a Responder web portal and an Administrator web portal, plus a backend
-API + real-time channel. This addendum extends the SRS to cover them.
-How to use: save as  docs/SRS_ADDENDUM.md  in the repo (README already references
-it), AND mirror the sections below into the PDF (product scope, user classes,
-external interfaces, requirements) so the document matches the delivered product.
-================================================================================
+# SRS Addendum — Multi-Actor Web Platform (FR 7–9)
+
+The original SRS models the household device only. This addendum extends it to
+cover the delivered multi-actor system: the Emergency Responder portal, the
+System Administrator portal, and the backend integration / real-time /
+persistence layer. Mirror these sections into the PDF SRS so the document
+matches the delivered product.
 
 ## 1.4 (extension) Product Scope -- multi-actor web platform
 
@@ -111,6 +109,3 @@ flowchart):
     -> Admin overview refresh.
  3. State diagram: incident lifecycle  activated -> acknowledged -> resolved
     (plus cancelled), with the 409 conflict edge.
-================================================================================
-END OF ADDENDUM
-================================================================================

@@ -1,6 +1,6 @@
 # MTEAS progress
 
-Last updated 2026-12-09. Legend: ✅ done and merged · 🔀 pushed, PR not merged yet · 🔧 yours to do · ⏳ waiting on hardware · ⬜ not started.
+Last updated 2026-12-10. Legend: ✅ done and merged · 🔀 pushed, PR not merged yet · 🔧 yours to do · ⏳ waiting on hardware · ⬜ not started.
 
 ## Phase 0 - Demo-ready
 | Item | Status | Notes |
@@ -9,7 +9,7 @@ Last updated 2026-12-09. Legend: ✅ done and merged · 🔀 pushed, PR not merg
 | Vercel `VITE_API_URL` / `VITE_WS_URL` | 🔧 | Verify in the Vercel dashboard |
 | CORS allowlist, JWT secret guard | ✅ | |
 | End-to-end smoke test | ✅ | API, browser UI, headless desktop app |
-| SRS addendum | 🔧 | `docs/SRS_ADDENDUM.md`: trim draft header, mirror into the PDF |
+| SRS addendum | 🔧 | `docs/SRS_ADDENDUM.md`: draft header/footer trimmed; still ⏳ mirror the sections into the PDF |
 
 ## Phase 1 - Hygiene and CI
 | Item | Status | Notes |
