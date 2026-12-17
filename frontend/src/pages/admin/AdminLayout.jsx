@@ -64,7 +64,7 @@ export default function AdminLayout({ user, setUser }) {
           <div style={{ marginTop: 'auto', paddingTop: '1rem', borderTop: '1px solid var(--border-color)' }}>
             <button
               onClick={handleLogout}
-              style={{ ...NAV_STYLE_BASE, background: 'transparent', color: '#ef4444' }}
+              style={{ ...NAV_STYLE_BASE, background: 'transparent', color: 'var(--color-accent)' }}
             >
               <LogOut size={18} /> Logout
             </button>

@@ -38,7 +38,7 @@ export default function Login({ setUser }) {
         </div>
         <h2 style={{ marginBottom: '1.5rem', textAlign: 'center' }}>Responder / Admin Login</h2>
         
-        {error && <div className="alert-card alert-fire" style={{ padding: '1rem', marginBottom: '1rem', background: 'rgba(239, 68, 68, 0.1)' }}>{error}</div>}
+        {error && <div className="alert-card alert-fire" style={{ padding: '1rem', marginBottom: '1rem', background: 'var(--color-accent-wash)' }}>{error}</div>}
         
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
           <div>

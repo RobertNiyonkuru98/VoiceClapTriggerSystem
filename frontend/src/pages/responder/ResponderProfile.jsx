@@ -23,7 +23,7 @@ export default function ResponderProfile({ user }) {
           <div style={{ 
             width: 80, height: 80, borderRadius: '50%', background: 'var(--brand-color)', 
             display: 'flex', alignItems: 'center', justifyContent: 'center', 
-            fontSize: '2rem', fontWeight: 700, color: '#111827', marginBottom: '1rem' 
+            fontSize: '2rem', fontWeight: 700, color: 'var(--color-tile)', marginBottom: '1rem' 
           }}>
             {user.username.charAt(0).toUpperCase()}
           </div>
@@ -41,9 +41,9 @@ export default function ResponderProfile({ user }) {
               className="btn" 
               style={{ 
                 padding: '4px 12px', fontSize: '0.8rem', fontWeight: 600,
-                background: onDuty ? 'rgba(16,185,129,0.1)' : 'rgba(239,68,68,0.1)',
-                color: onDuty ? '#10b981' : '#ef4444',
-                border: `1px solid ${onDuty ? 'rgba(16,185,129,0.3)' : 'rgba(239,68,68,0.3)'}`
+                background: onDuty ? 'var(--color-action-tint)' : 'var(--color-accent-wash)',
+                color: onDuty ? 'var(--color-action)' : 'var(--color-accent)',
+                border: `1px solid ${onDuty ? 'var(--color-action-line)' : 'var(--color-accent-line)'}`
               }}
             >
               {onDuty ? 'ON DUTY' : 'OFF DUTY'}

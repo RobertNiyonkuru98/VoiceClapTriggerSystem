@@ -6,9 +6,9 @@ import usePagination from '../../components/usePagination';
 import { useToast } from '../../components/ToastContext';
 
 const SEVERITY_CONFIG = {
-  INFO:  { color: '#10b981', Icon: Info },
-  WARN:  { color: '#eab308', Icon: AlertTriangle },
-  ERROR: { color: '#ef4444', Icon: AlertCircle },
+  INFO:  { color: 'var(--color-action)', Icon: Info },
+  WARN:  { color: 'var(--color-amber)', Icon: AlertTriangle },
+  ERROR: { color: 'var(--color-accent)', Icon: AlertCircle },
 };
 
 export default function SystemLogs() {
@@ -53,7 +53,7 @@ export default function SystemLogs() {
               padding: '0.4rem 1rem', borderRadius: 8, border: '1px solid var(--border-color)',
               cursor: 'pointer', fontFamily: 'Outfit, sans-serif', fontSize: '0.85rem', fontWeight: 600,
               background: severity === s ? 'var(--brand-color)' : 'transparent',
-              color: severity === s ? '#111827' : 'var(--text-muted)',
+              color: severity === s ? 'var(--color-tile)' : 'var(--text-muted)',
               transition: 'all 0.2s ease',
             }}
           >
@@ -78,7 +78,7 @@ export default function SystemLogs() {
                   padding: '0.85rem 1.25rem',
                   borderBottom: i < pageItems.length - 1 ? '1px solid var(--border-color)' : 'none',
                   borderLeft: `3px solid ${cfg.color}`,
-                  background: i % 2 === 0 ? 'transparent' : 'rgba(255,255,255,0.01)',
+                  background: i % 2 === 0 ? 'transparent' : 'var(--color-tint)',
                   transition: 'background 0.2s',
                 }}
               >
@@ -91,7 +91,7 @@ export default function SystemLogs() {
                     <span style={{ fontWeight: 700, fontSize: '0.78rem', textTransform: 'uppercase', letterSpacing: '0.06em', color: cfg.color }}>
                       {log.severity}
                     </span>
-                    <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontFamily: 'monospace', background: 'rgba(255,255,255,0.04)', padding: '1px 7px', borderRadius: 4 }}>
+                    <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontFamily: 'monospace', background: 'var(--color-tint)', padding: '1px 7px', borderRadius: 4 }}>
                       {log.source}
                     </span>
                   </div>

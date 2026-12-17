@@ -56,6 +56,16 @@
   --fire-color: var(--color-accent);
   --health-color: var(--color-action);
   --police-color: var(--color-amber);
+  /* Derived tints (same base colours, only transparency/mix changes) */
+  --color-accent-wash: color-mix(in srgb, var(--color-accent) 10%, transparent);
+  --color-accent-line: color-mix(in srgb, var(--color-accent) 35%, transparent);
+  --color-action-tint: color-mix(in srgb, var(--color-action) 10%, transparent);
+  --color-action-line: color-mix(in srgb, var(--color-action) 30%, transparent);
+  --color-amber-wash: color-mix(in srgb, var(--color-amber) 12%, transparent);
+  --color-amber-deep: color-mix(in srgb, var(--color-amber) 70%, var(--color-ink));
+  --color-tint: color-mix(in srgb, var(--color-ink) 4%, transparent);
+  --color-scrim: color-mix(in srgb, var(--color-ink) 55%, transparent);
+
   --fire-glow: rgba(180, 85, 45, 0.14);
   --health-glow: rgba(31, 93, 76, 0.14);
   --police-glow: rgba(138, 106, 31, 0.14);

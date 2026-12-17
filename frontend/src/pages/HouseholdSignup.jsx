@@ -81,7 +81,7 @@ export default function HouseholdSignup() {
         <div className="card" style={{ width: '100%', maxWidth: '500px', textAlign: 'center' }}>
           <h2 style={{ color: 'var(--health-color)', marginBottom: '1rem' }}>Registration Successful</h2>
           <p>Household for <b>{result.owner_name}</b> has been registered.</p>
-          <div style={{ background: 'rgba(255,255,255,0.05)', padding: '1rem', borderRadius: '6px', margin: '1.5rem 0' }}>
+          <div style={{ background: 'var(--color-tint)', padding: '1rem', borderRadius: '6px', margin: '1.5rem 0' }}>
             <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', marginBottom: '0.5rem' }}>Device Registration Token:</p>
             <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'center' }}>
               <code style={{ color: 'var(--brand-color)', fontSize: '1.1rem' }}>{result.device_token}</code>
@@ -118,7 +118,7 @@ export default function HouseholdSignup() {
           <Home /> Register Household Device
         </h2>
         
-        {error && <div className="alert-card alert-fire" style={{ padding: '1rem', marginBottom: '1rem', background: 'rgba(239, 68, 68, 0.1)' }}>{error}</div>}
+        {error && <div className="alert-card alert-fire" style={{ padding: '1rem', marginBottom: '1rem', background: 'var(--color-accent-wash)' }}>{error}</div>}
         
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
           

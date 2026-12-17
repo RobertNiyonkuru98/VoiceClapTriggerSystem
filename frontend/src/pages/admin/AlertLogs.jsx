@@ -67,7 +67,7 @@ export default function AlertLogs() {
       </div>
 
       <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-        <div style={{ padding: '1rem 1.5rem', borderBottom: '1px solid var(--border-color)', background: 'rgba(255,255,255,0.02)', display: 'flex', gap: '1rem', alignItems: 'center' }}>
+        <div style={{ padding: '1rem 1.5rem', borderBottom: '1px solid var(--border-color)', background: 'var(--color-tint)', display: 'flex', gap: '1rem', alignItems: 'center' }}>
           <Filter size={18} color="var(--text-muted)" />
           <select 
             className="input-field" 

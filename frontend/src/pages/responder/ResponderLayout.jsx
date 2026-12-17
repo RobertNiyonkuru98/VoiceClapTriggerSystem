@@ -66,7 +66,7 @@ export default function ResponderLayout({ user, setUser }) {
           <SideLink to="/responder/profile" icon={User}>My Profile</SideLink>
           
           <div style={{ marginTop: 'auto', paddingTop: '1rem', borderTop: '1px solid var(--border-color)' }}>
-            <button onClick={handleLogout} style={{ ...NAV_STYLE, background: 'transparent', color: '#ef4444' }}>
+            <button onClick={handleLogout} style={{ ...NAV_STYLE, background: 'transparent', color: 'var(--color-accent)' }}>
               <LogOut size={18} /> Logout
             </button>
             <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', textAlign: 'center', marginTop: '0.75rem', opacity: 0.6 }}>
