@@ -4,3 +4,6 @@ pyaudio
 SpeechRecognition
 pyttsx3
 gpiozero
+
+# Optional local web-UI bridge (pi/ui_server.py, --ui-port)
+websockets>=13

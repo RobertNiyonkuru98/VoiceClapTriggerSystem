@@ -220,6 +220,8 @@ def main(argv=None) -> int:
     ap.add_argument("--simulate", action="store_true", help="no mic: run one scripted emergency and exit")
     ap.add_argument("--spool", default="mteas_spool.jsonl", help="file for alerts that could not be sent")
     ap.add_argument("--log-file", default="emergency_events.log")
+    ap.add_argument("--ui-port", type=int, default=0,
+                    help="serve the local web-UI bridge on ws://127.0.0.1:PORT/ws (0 = off; suggested 8770)")
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
@@ -240,7 +242,20 @@ def main(argv=None) -> int:
     node = Node(store, client, voice, args.log_file)
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: node.stop_event.set())
-    node.run(cancel_pin=args.cancel_pin, led_pin=args.led_pin, use_gpio=not args.no_gpio, simulate=args.simulate)
+    ui = None
+    if args.ui_port:
+        try:
+            from pi.ui_server import UiBridge, UiServer
+            ui = UiServer(UiBridge(node, config_path=args.config), port=args.ui_port)
+            ui.start()
+        except Exception as exc:          # the UI is optional: never stop the safety node
+            log.error("UI bridge not started: %s", exc)
+            ui = None
+    try:
+        node.run(cancel_pin=args.cancel_pin, led_pin=args.led_pin, use_gpio=not args.no_gpio, simulate=args.simulate)
+    finally:
+        if ui:
+            ui.stop()
     return 0
 
 
