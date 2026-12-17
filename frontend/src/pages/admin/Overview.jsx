@@ -1,6 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
-import { Activity, ShieldAlert, CheckCircle, MapPin, Info, Clock, Navigation, TrendingUp, Users } from 'lucide-react';
+import { MapPin, Navigation, TrendingUp, Users, X } from 'lucide-react';
 import BaseMap from '../../components/BaseMap';
 import { useToast } from '../../components/ToastContext';
 
@@ -70,6 +70,16 @@ export default function Overview() {
   const [trend, setTrend] = useState(null);
   const [workload, setWorkload] = useState(null);
   const toast = useToast();
+  const closeRef = useRef(null);
+
+  // Move focus into the incident drawer when it opens; Escape closes it.
+  useEffect(() => {
+    if (!selectedIncident) return undefined;
+    closeRef.current?.focus();
+    const onKey = (e) => { if (e.key === 'Escape') setSelectedIncident(null); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selectedIncident]);
 
   useEffect(() => {
     let warned = false;
@@ -96,70 +106,59 @@ export default function Overview() {
   }, []); // eslint-disable-line
 
   const fmtSecs = (v) => (v != null ? `${v}s` : '—');
+  const pending = stats?.pending || 0;
+
+  const facts = [
+    { label: 'Active / pending', value: pending, color: pending > 0 ? 'var(--color-amber)' : undefined },
+    { label: 'Responded', value: stats?.responded || 0 },
+    { label: 'Incidents logged', value: stats?.total || 0 },
+    { label: 'Avg. response', value: fmtSecs(stats?.avg_response_seconds), note: 'SRS target ≤ 8s' },
+  ];
+
+  const mapMarkers = activeAlerts.filter(a => a.location).map(a => ({
+    id: a.id,
+    lat: a.location.lat,
+    lng: a.location.lng,
+    type: a.category,
+    label: `Incident #${a.id}`,
+    sublabel: a.location.owner_name,
+    meta: {
+      Address: a.location.address,
+      Phone: a.location.phone,
+      'Clap Count': a.clap_count,
+      Dispatched: new Date(a.created_at).toLocaleTimeString()
+    }
+  }));
 
   return (
     <div className="animate-slide-in">
-      <h1 style={{ marginBottom: '2rem' }}>System Overview</h1>
-      
-      {/* Metric Cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '1.5rem', marginBottom: '2rem' }}>
-        <div className="card" style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-          <div style={{ padding: '1rem', background: 'rgba(239, 68, 68, 0.1)', borderRadius: '12px', color: 'var(--fire-color)' }}>
-            <Activity size={28} />
-          </div>
-          <div>
-            <div style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>Active / Pending Alerts</div>
-            <div style={{ fontSize: '1.8rem', fontWeight: 700 }}>{stats?.pending || 0}</div>
-          </div>
-        </div>
+      <div className="eyebrow">Overview</div>
+      <h1 style={{ margin: '4px 0 var(--space-6)' }}>Operations</h1>
 
-        <div className="card" style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-          <div style={{ padding: '1rem', background: 'rgba(16, 185, 129, 0.1)', borderRadius: '12px', color: 'var(--health-color)' }}>
-            <CheckCircle size={28} />
+      {/* Facts strip */}
+      <div className="card" style={{ display: 'flex', flexWrap: 'wrap', marginBottom: 'var(--space-7)', padding: 0 }}>
+        {facts.map((f, i) => (
+          <div key={f.label} style={{ flex: '1 1 160px', padding: 'var(--space-6) var(--space-7)', borderLeft: i === 0 ? 'none' : '1px solid var(--color-rule)' }}>
+            <div className="eyebrow">{f.label}</div>
+            <div style={{ fontFamily: 'var(--font-display)', fontSize: 26, lineHeight: 1.2, color: f.color || 'var(--color-ink)' }}>{f.value}</div>
+            {f.note && <div className="mono" style={{ fontSize: 10, color: 'var(--color-muted)' }}>{f.note}</div>}
           </div>
-          <div>
-            <div style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>Responded Events</div>
-            <div style={{ fontSize: '1.8rem', fontWeight: 700 }}>{stats?.responded || 0}</div>
-          </div>
-        </div>
-
-        <div className="card" style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-          <div style={{ padding: '1rem', background: 'rgba(234, 179, 8, 0.1)', borderRadius: '12px', color: 'var(--brand-color)' }}>
-            <ShieldAlert size={28} />
-          </div>
-          <div>
-            <div style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>Total Incidents Logged</div>
-            <div style={{ fontSize: '1.8rem', fontWeight: 700 }}>{stats?.total || 0}</div>
-          </div>
-        </div>
-
-        <div className="card" style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-          <div style={{ padding: '1rem', background: 'rgba(59, 130, 246, 0.1)', borderRadius: '12px', color: 'var(--police-color)' }}>
-            <Clock size={28} />
-          </div>
-          <div>
-            <div style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>Avg. Response Time</div>
-            <div style={{ fontSize: '1.8rem', fontWeight: 700 }}>
-              {stats?.avg_response_seconds != null ? `${stats.avg_response_seconds}s` : '—'}
-            </div>
-            <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>SRS target: ≤ 8s</div>
-          </div>
-        </div>
+        ))}
       </div>
 
       {/* Analytics: 14-day trend + responder workload */}
-      <div style={{ display: 'flex', gap: '1.5rem', flexWrap: 'wrap', marginTop: '2rem' }}>
+      <div style={{ display: 'flex', gap: 'var(--space-7)', flexWrap: 'wrap', marginBottom: 'var(--space-7)' }}>
         <div className="card" style={{ flex: '1 1 380px' }}>
-          <h3 style={{ marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '1.1rem' }}>
-            <TrendingUp size={18} color="var(--brand-color)" /> Alerts per Day (last {trend?.days ?? 14} days)
+          <h3 style={{ marginBottom: 'var(--space-5)', display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: 19 }}>
+            <TrendingUp size={18} color="var(--color-action)" /> Alerts per Day (last {trend?.days ?? 14} days)
           </h3>
           <TrendChart series={trend?.series} getColor={getAlertColor} />
           <ChartLegend />
         </div>
 
         <div className="card" style={{ flex: '1 1 380px' }}>
-          <h3 style={{ marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '1.1rem' }}>
-            <Users size={18} color="var(--brand-color)" /> Responder Workload
+          <h3 style={{ marginBottom: 'var(--space-5)', display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: 19 }}>
+            <Users size={18} color="var(--color-action)" /> Responder Workload
           </h3>
           {workload && workload.length > 0 ? (
             <table className="data-table">
@@ -178,100 +177,87 @@ export default function Overview() {
                     <td>{w.responder}</td>
                     <td>{w.acknowledged}</td>
                     <td>{w.resolved}</td>
-                    <td>{fmtSecs(w.median_response_seconds)}</td>
-                    <td>{fmtSecs(w.mean_response_seconds)}</td>
+                    <td className="mono">{fmtSecs(w.median_response_seconds)}</td>
+                    <td className="mono">{fmtSecs(w.mean_response_seconds)}</td>
                   </tr>
                 ))}
               </tbody>
+              <caption style={{ captionSide: 'bottom', textAlign: 'left', paddingTop: 'var(--space-3)', fontSize: 10, color: 'var(--color-muted)' }}>
+                End of · {workload.length} of {workload.length}
+              </caption>
             </table>
           ) : (
-            <div style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>
+            <div style={{ color: 'var(--color-muted)', fontSize: 12 }}>
               {workload ? 'No acknowledged alerts yet.' : 'Loading…'}
             </div>
           )}
         </div>
       </div>
 
-      {/* Global Map & Legend Layout */}
-      <div style={{ display: 'flex', gap: '1.5rem', height: '400px' }}>
-        
-        {/* Left Panel: The Map */}
-        <div className="card" style={{ padding: 0, overflow: 'hidden', flex: 2, display: 'flex', flexDirection: 'column' }}>
-          <div style={{ padding: '1rem 1.5rem', borderBottom: '1px solid var(--border-color)', background: 'rgba(255,255,255,0.02)' }}>
-            <h3 style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '1.1rem' }}>
-              <MapPin size={18} color="var(--brand-color)" /> Active Incident Geolocation
-            </h3>
-          </div>
-          <div style={{ flex: 1, position: 'relative' }}>
-            <BaseMap 
-              markers={activeAlerts.filter(a => a.location).map(a => ({
-                id: a.id,
-                lat: a.location.lat,
-                lng: a.location.lng,
-                type: a.category,
-                label: `Incident #${a.id}`,
-                sublabel: a.location.owner_name,
-                meta: {
-                  Address: a.location.address,
-                  Phone: a.location.phone,
-                  'Clap Count': a.clap_count,
-                  Dispatched: new Date(a.created_at).toLocaleTimeString()
-                }
-              }))}
-              heatmapPoints={activeAlerts.filter(a => a.location).map(a => [a.location.lat, a.location.lng, 1.0])}
-              triangulate={true}
-              onMarkerClick={(m) => setSelectedIncident(activeAlerts.find(a => a.id === m.id))}
-            />
-          </div>
+      {/* Framed map card; the incident context opens as a slide-over drawer */}
+      <div className="card" style={{ padding: 0, overflow: 'hidden', position: 'relative', height: 380, display: 'flex', flexDirection: 'column' }}>
+        <div style={{ padding: 'var(--space-5) var(--space-7)', borderBottom: '1px solid var(--color-rule)', background: 'var(--color-tint)' }}>
+          <h3 style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: 19 }}>
+            <MapPin size={18} color="var(--color-action)" /> Active Incident Geolocation
+          </h3>
+          <div style={{ fontSize: 11, color: 'var(--color-muted)', marginTop: 2 }}>Select a marker to open the incident details.</div>
+        </div>
+        <div style={{ flex: 1, position: 'relative' }}>
+          <BaseMap
+            markers={mapMarkers}
+            heatmapPoints={mapMarkers.map(m => [m.lat, m.lng, 1.0])}
+            triangulate={true}
+            onMarkerClick={(m) => setSelectedIncident(activeAlerts.find(a => a.id === m.id))}
+          />
+          {mapMarkers.length === 0 && (
+            <div style={{ position: 'absolute', left: 'var(--space-6)', bottom: 'var(--space-6)', zIndex: 500, padding: 'var(--space-3) var(--space-5)', background: 'var(--color-tile)', border: '1px solid var(--color-rule)', borderRadius: 'var(--radius-control)', fontSize: 11, color: 'var(--color-muted)' }}>
+              No active incidents with a location.
+            </div>
+          )}
         </div>
 
-        {/* Right Panel: Selected Details */}
-        <div className="card" style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
-          <h3 style={{ marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '1.1rem' }}>
-            <Info size={18} color="var(--brand-color)"/> Incident Dispatch Context
-          </h3>
-          
-          <div style={{ flex: 1, overflowY: 'auto' }}>
-            {selectedIncident ? (
-              <div className="animate-slide-in">
-                <h4 style={{ color: getAlertColor(selectedIncident.category), textTransform: 'uppercase', marginBottom: '0.5rem' }}>
-                  {selectedIncident.category} DISPATCH
+        {selectedIncident && (
+          <aside aria-label="Incident dispatch context" className="animate-slide-in"
+            style={{ position: 'absolute', top: 0, right: 0, bottom: 0, width: 320, maxWidth: '100%', zIndex: 1000, background: 'var(--color-tile)', borderLeft: '1px solid var(--color-rule)', padding: 'var(--space-6)', overflowY: 'auto' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 'var(--space-4)' }}>
+              <div>
+                <div className="eyebrow">Incident #{selectedIncident.id}</div>
+                <h4 style={{ color: getAlertColor(selectedIncident.category), textTransform: 'uppercase', fontSize: 19 }}>
+                  {selectedIncident.category} dispatch
                 </h4>
-                <div style={{ fontSize: '0.9rem', color: 'var(--text-main)', marginBottom: '0.5rem' }}>
-                  <strong>Resident:</strong> {selectedIncident.location?.owner_name || 'Unknown'}
-                </div>
-                <div style={{ fontSize: '0.9rem', color: 'var(--text-main)', marginBottom: '0.5rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
-                  <span><strong>Address:</strong> {selectedIncident.location?.address || 'Coordinates only'}</span>
-                  {selectedIncident.location && (
-                    <a
-                      href={`https://www.google.com/maps/dir/?api=1&destination=${selectedIncident.location.lat},${selectedIncident.location.lng}`}
-                      target="_blank" rel="noopener noreferrer"
-                      style={{ display: 'flex', alignItems: 'center', gap: 4, color: 'var(--brand-color)', fontSize: '0.8rem', whiteSpace: 'nowrap' }}
-                    >
-                      <Navigation size={13} /> Directions
-                    </a>
-                  )}
-                </div>
-                <div style={{ fontSize: '0.9rem', color: 'var(--text-main)', marginBottom: '0.5rem' }}>
-                  <strong>Phone:</strong> {selectedIncident.location?.phone || 'N/A'}
-                </div>
-                {selectedIncident.modifier_phrase && (
-                  <div style={{ fontSize: '0.9rem', color: 'var(--text-main)', marginBottom: '0.5rem' }}>
-                    <strong>Reported:</strong> "{selectedIncident.modifier_phrase}"
-                  </div>
-                )}
-                <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: '1rem', fontStyle: 'italic', padding: '1rem', background: 'rgba(255,255,255,0.02)', borderRadius: 8, border: '1px solid var(--border-color)' }}>
-                  {selectedIncident.dispatch_text || `Emergency keyword triggered: "${selectedIncident.keyword}"`}
-                </div>
               </div>
-            ) : (
-              <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)', textAlign: 'center', fontSize: '0.9rem', padding: '1rem' }}>
-                Select a marker on the map to view detailed incident context and household information.
+              <button type="button" ref={closeRef} className="btn btn-outline" aria-label="Close incident details" onClick={() => setSelectedIncident(null)} style={{ padding: '4px 8px' }}>
+                <X size={14} />
+              </button>
+            </div>
+            <div style={{ fontSize: 12, marginBottom: 'var(--space-3)' }}>
+              <strong>Resident:</strong> {selectedIncident.location?.owner_name || 'Unknown'}
+            </div>
+            <div style={{ fontSize: 12, marginBottom: 'var(--space-3)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
+              <span><strong>Address:</strong> {selectedIncident.location?.address || 'Coordinates only'}</span>
+              {selectedIncident.location && (
+                <a
+                  href={`https://www.google.com/maps/dir/?api=1&destination=${selectedIncident.location.lat},${selectedIncident.location.lng}`}
+                  target="_blank" rel="noopener noreferrer"
+                  style={{ display: 'flex', alignItems: 'center', gap: 4, color: 'var(--color-action)', fontSize: 11, whiteSpace: 'nowrap' }}
+                >
+                  <Navigation size={13} /> Directions
+                </a>
+              )}
+            </div>
+            <div style={{ fontSize: 12, marginBottom: 'var(--space-3)' }}>
+              <strong>Phone:</strong> <span className="mono">{selectedIncident.location?.phone || 'N/A'}</span>
+            </div>
+            {selectedIncident.modifier_phrase && (
+              <div style={{ fontSize: 12, marginBottom: 'var(--space-3)' }}>
+                <strong>Reported:</strong> "{selectedIncident.modifier_phrase}"
               </div>
             )}
-          </div>
-        </div>
-
+            <div style={{ fontSize: 11, color: 'var(--color-muted)', marginTop: 'var(--space-5)', fontStyle: 'italic', padding: 'var(--space-5)', background: 'var(--color-tint)', borderRadius: 'var(--radius-control)', border: '1px solid var(--color-rule)' }}>
+              {selectedIncident.dispatch_text || `Emergency keyword triggered: "${selectedIncident.keyword}"`}
+            </div>
+          </aside>
+        )}
       </div>
     </div>
   );

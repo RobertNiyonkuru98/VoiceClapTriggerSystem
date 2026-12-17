@@ -5,9 +5,9 @@ import { ToastContext } from './ToastContext';
 const DISMISS_MS = 4000;
 
 const KINDS = {
-  success: { color: '#10b981', Icon: CheckCircle },
-  error: { color: '#ef4444', Icon: AlertCircle },
-  info: { color: '#eab308', Icon: Info },
+  success: { color: 'var(--color-action)', Icon: CheckCircle },
+  error: { color: 'var(--color-accent)', Icon: AlertCircle },
+  info: { color: 'var(--color-muted)', Icon: Info },
 };
 
 // Dependency-free toast system: stacked bottom-right, auto-dismiss, dismissable.
@@ -48,7 +48,7 @@ export default function ToastProvider({ children }) {
               key={t.id}
               role={t.kind === 'error' ? 'alert' : 'status'}
               className="animate-slide-in"
-              style={{ display: 'flex', alignItems: 'flex-start', gap: '0.6rem', padding: '0.75rem 0.9rem', borderRadius: 10, background: 'var(--bg-card, #1f2937)', border: '1px solid var(--border-color)', borderLeft: `4px solid ${color}`, boxShadow: '0 8px 24px rgba(0,0,0,0.4)', fontSize: '0.9rem', color: 'var(--text-main)' }}
+              style={{ display: 'flex', alignItems: 'flex-start', gap: '0.6rem', padding: '0.75rem 0.9rem', borderRadius: 10, background: 'var(--color-tile)', border: '1px solid var(--border-color)', borderLeft: `4px solid ${color}`, boxShadow: '0 8px 24px var(--color-scrim)', fontSize: '0.9rem', color: 'var(--text-main)' }}
             >
               <Icon size={18} color={color} style={{ flexShrink: 0, marginTop: 1 }} />
               <span style={{ flex: 1, wordBreak: 'break-word' }}>{t.message}</span>

@@ -15,13 +15,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { MapPin, X } from 'lucide-react';
 
-// --- Color config per marker type ------------------------------------------
+// --- Color config per marker type (E-Vuze field-console tokens) ------------
 const MARKER_COLORS = {
-  fire:      '#ef4444',
-  health:    '#10b981',
-  police:    '#3b82f6',
-  household: '#eab308',
-  user:      '#a855f7',
+  fire:      '#B4552D',   // clay = live alert
+  health:    '#1F5D4C',   // action green
+  police:    '#8A6A1F',   // amber
+  household: '#5B6670',   // muted
+  user:      '#123A31',   // deep panel
 };
 
 const MARKER_LABELS = {
@@ -127,9 +127,9 @@ export default function BaseMap({
           scrollWheelZoom: true,
         });
 
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-          attribution: '© <a href="https://openstreetmap.org">OpenStreetMap</a>',
-          maxZoom: 19,
+        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
+          attribution: 'Tiles © Esri — Esri, DeLorme, NAVTEQ',
+          maxZoom: 16,
         }).addTo(map);
 
         L.control.zoom({ position: 'bottomright' }).addTo(map);
@@ -193,7 +193,7 @@ export default function BaseMap({
         for (let j = i + 1; j < spread.length; j++) {
           const line = L.polyline(
             [[spread[i].lat, spread[i].lng], [spread[j].lat, spread[j].lng]],
-            { color: '#eab308', weight: 1.5, opacity: 0.45, dashArray: '6 6' }
+            { color: '#8A6A1F', weight: 1.5, opacity: 0.45, dashArray: '6 6' }
           ).addTo(map);
           linesRef.current.push(line);
         }
@@ -204,7 +204,7 @@ export default function BaseMap({
     if (heatmapPoints.length > 0 && window.L?.heatLayer) {
       heatRef.current = window.L.heatLayer(heatmapPoints, {
         radius: 30, blur: 20, maxZoom: 14,
-        gradient: { 0.2: '#3b82f6', 0.5: '#eab308', 0.8: '#ef4444', 1.0: '#7f1d1d' },
+        gradient: { 0.2: '#1F5D4C', 0.5: '#8A6A1F', 0.8: '#B4552D', 1.0: '#123A31' },
       }).addTo(map);
     }
 
@@ -212,8 +212,8 @@ export default function BaseMap({
     if (userLocation) {
       const pulseHtml = `
         <div style="position:relative;width:20px;height:20px;">
-          <div style="position:absolute;inset:0;border-radius:50%;background:#a855f7;opacity:0.2;animation:userPulse 1.8s infinite;"></div>
-          <div style="position:absolute;inset:4px;border-radius:50%;background:#a855f7;border:2.5px solid white;box-shadow:0 2px 8px rgba(0,0,0,0.4);"></div>
+          <div style="position:absolute;inset:0;border-radius:50%;background:#123A31;opacity:0.2;animation:userPulse 1.8s infinite;"></div>
+          <div style="position:absolute;inset:4px;border-radius:50%;background:#123A31;border:2.5px solid white;box-shadow:0 2px 8px rgba(0,0,0,0.4);"></div>
         </div>`;
       userDotRef.current = L.marker(userLocation, {
         icon: L.divIcon({ html: pulseHtml, className: '', iconSize: [20, 20], iconAnchor: [10, 10] }),
@@ -280,7 +280,7 @@ export default function BaseMap({
         }
         .leaflet-attribution-flag { display: none !important; }
         .leaflet-control-attribution {
-          background: rgba(15,17,21,0.7) !important;
+          background: rgba(255,253,249,0.85) !important;
           color: var(--text-muted) !important;
           font-size: 10px !important;
           backdrop-filter: blur(4px) !important;
@@ -300,14 +300,14 @@ export default function BaseMap({
 
       {/* Incident count badge */}
       {ready && markers.length > 0 && (
-        <div style={{ position: 'absolute', top: 12, left: 12, zIndex: 1000, background: 'var(--brand-color)', color: '#111827', padding: '4px 12px', borderRadius: 20, fontWeight: 700, fontSize: '0.8rem', pointerEvents: 'none', boxShadow: '0 2px 8px rgba(0,0,0,0.3)' }}>
+        <div style={{ position: 'absolute', top: 12, left: 12, zIndex: 1000, background: 'var(--color-action)', color: 'var(--color-tile)', padding: '4px 12px', borderRadius: 20, fontWeight: 700, fontSize: '0.8rem', pointerEvents: 'none', boxShadow: '0 2px 8px rgba(0,0,0,0.15)' }}>
           {markers.length} {markers.length === 1 ? 'Location' : 'Locations'}
         </div>
       )}
 
       {/* Legend */}
       {ready && visibleTypes.length > 0 && (
-        <div style={{ position: 'absolute', bottom: 40, left: 12, zIndex: 1000, background: 'rgba(15,17,21,0.88)', backdropFilter: 'blur(12px)', border: '1px solid var(--border-color)', borderRadius: 10, padding: '10px 14px', minWidth: 150, boxShadow: 'var(--glass-shadow)' }}>
+        <div style={{ position: 'absolute', bottom: 40, left: 12, zIndex: 1000, background: 'var(--color-tile)', backdropFilter: 'blur(12px)', border: '1px solid var(--color-rule)', borderRadius: 10, padding: '10px 14px', minWidth: 150, boxShadow: 'var(--glass-shadow)' }}>
           <div style={{ fontSize: '0.75rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)', letterSpacing: '0.08em', marginBottom: 8 }}>Legend</div>
           {visibleTypes.map(type => (
             <div key={type} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 5, fontSize: '0.82rem' }}>
@@ -332,9 +332,9 @@ export default function BaseMap({
             <div style={{ background: MARKER_COLORS[popup.type] || 'var(--brand-color)', padding: '12px 14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <div>
                 <div style={{ fontWeight: 700, color: '#fff', fontSize: '0.95rem' }}>{popup.label}</div>
-                <div style={{ fontSize: '0.78rem', color: 'rgba(255,255,255,0.7)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{MARKER_LABELS[popup.type] || popup.type}</div>
+                <div style={{ fontSize: '0.78rem', color: 'rgba(255,255,255,0.92)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{MARKER_LABELS[popup.type] || popup.type}</div>
               </div>
-              <button onClick={() => setPopup(null)} style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,0.8)', cursor: 'pointer', padding: 4 }}>
+              <button onClick={() => setPopup(null)} aria-label="Close popup" style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,0.8)', cursor: 'pointer', padding: 4 }}>
                 <X size={18} />
               </button>
             </div>

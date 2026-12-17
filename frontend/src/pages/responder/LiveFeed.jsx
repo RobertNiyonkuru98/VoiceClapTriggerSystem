@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
-import { Clock, ShieldAlert, CheckCircle, Activity, BellRing, Navigation, FileText } from 'lucide-react';
+import { CheckCircle, BellRing, Navigation, FileText } from 'lucide-react';
 import BaseMap from '../../components/BaseMap';
 
 // --- Sound Alarm Helper ----------------------------------------------------
@@ -54,7 +54,7 @@ function waitBadge(createdAt, now) {
   const mins = Math.floor(elapsed / 60);
   const secs = elapsed % 60;
   const label = mins > 0 ? `${mins}m ${secs}s` : `${secs}s`;
-  const color = elapsed >= 180 ? '#ef4444' : elapsed >= 60 ? '#eab308' : '#10b981';
+  const color = elapsed >= 180 ? 'var(--color-accent)' : elapsed >= 60 ? 'var(--color-amber)' : 'var(--color-action)';
   return { label, color };
 }
 
@@ -72,7 +72,7 @@ function DelayedBadge({ alert }) {
   if (!alert.stale) return null;
   const when = new Date(alert.timestamp || alert.created_at);
   return (
-    <span title="This alert reached the system late" style={{ fontSize: '0.7rem', fontWeight: 700, padding: '2px 8px', borderRadius: 999, background: 'rgba(234,179,8,0.15)', color: '#eab308', border: '1px solid rgba(234,179,8,0.4)', whiteSpace: 'nowrap' }}>
+    <span title="This alert reached the system late" style={{ fontSize: '0.7rem', fontWeight: 700, padding: '2px 8px', borderRadius: 999, background: 'rgba(138,106,31,0.1)', color: 'var(--color-amber)', border: '1px solid rgba(138,106,31,0.35)', whiteSpace: 'nowrap' }}>
       DELAYED ALERT - occurred {when.toLocaleString()}
     </span>
   );
@@ -86,6 +86,17 @@ function directionsUrl(location) {
   return `https://www.google.com/maps/dir/?api=1&destination=${location.lat},${location.lng}`;
 }
 
+function Fact({ label, value, mono }) {
+  return (
+    <div>
+      <div className="eyebrow">{label}</div>
+      <div className={mono ? 'mono' : undefined} style={{ fontSize: mono ? 11 : 12, color: 'var(--color-ink)' }}>
+        {value || '—'}
+      </div>
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------------------
 
 export default function LiveFeed({ user, setUser }) {
@@ -96,6 +107,8 @@ export default function LiveFeed({ user, setUser }) {
   const [notesDraft, setNotesDraft] = useState({});
   const [conflictMsg, setConflictMsg] = useState('');
   const [connState, setConnState] = useState('ok'); // 'ok' | 'lost' | 'expired'
+  const [selectedId, setSelectedId] = useState(null);
+  const [lastUpdate, setLastUpdate] = useState(() => Date.now());
   const flashInterval = useRef(null);
   const mutedRef = useRef(readMuted());
   const [muted, setMuted] = useState(mutedRef.current);
@@ -169,6 +182,7 @@ export default function LiveFeed({ user, setUser }) {
       mine.onerror = () => {};
       mine.onmessage = (event) => {
         const data = JSON.parse(event.data);
+        setLastUpdate(Date.now());
         if (data.type === 'auth_ok') {
           const wasDown = attempt > 0;
           attempt = 0;
@@ -208,6 +222,7 @@ export default function LiveFeed({ user, setUser }) {
           .filter(a => a.category === rolePrefix || (a.category === 'police' && rolePrefix === 'police'))
           .map(a => markStale(a));
         setAlerts(myAlerts);
+        setLastUpdate(Date.now());
         // If there are unacknowledged alerts, trigger alarm
         if (myAlerts.some(a => a.outcome !== 'acknowledged')) {
           triggerAlarm(myAlerts[0]);
@@ -292,207 +307,274 @@ export default function LiveFeed({ user, setUser }) {
   };
 
   // --- Layout --------------------------------------------------------------
-  // Oldest-first: the longer an alert has waited, the higher its priority.
+  // Queue priority: unacknowledged first, oldest first (the longer an alert has
+  // waited, the higher its priority). Acknowledged follow.
   const unacknowledged = alerts
     .filter(a => a.outcome !== 'acknowledged')
     .sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
   const active = alerts.filter(a => a.outcome === 'acknowledged');
+  const queue = [...unacknowledged, ...active];
+
+  const selected =
+    alerts.find(a => a.id === selectedId) || unacknowledged[0] || active[0] || null;
+  const selectedIsUnacked = selected && selected.outcome !== 'acknowledged';
+  const selectedAllDone = selected ? sopSteps.every(s => selected.sop?.[s.key]) : false;
+  const selectedDir = selected ? directionsUrl(selected.location) : null;
+  const freshCount = unacknowledged.length;
+
+  const connChip =
+    connState === 'expired'
+      ? { cls: 'chip chip-off', label: 'Session expired' }
+      : connState === 'lost'
+        ? { cls: 'chip chip-warn', label: 'Reconnecting' }
+        : { cls: 'chip chip-live', label: 'Live' };
 
   return (
-    <div className={`animate-slide-in ${alarmActive ? 'alarm-pulse-bg' : ''}`} style={{ height: 'calc(100vh - 120px)', display: 'flex', flexDirection: 'column' }}>
-      {alarmActive && (
-        <style>{`
-          .alarm-pulse-bg { animation: pulseRed 1.5s infinite; }
-          @keyframes pulseRed { 0%, 100% { box-shadow: inset 0 0 0px 4px rgba(239,68,68,0); } 50% { box-shadow: inset 0 0 0px 4px rgba(239,68,68,0.8); } }
-        `}</style>
-      )}
+    <div className="animate-slide-in" style={{ height: 'calc(100vh - 120px)', display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
 
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.5rem', flexShrink: 0 }}>
-        <h1 style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: alarmActive ? '#ef4444' : 'var(--text-main)' }}>
-          <Activity size={24} /> CAD Terminal
-        </h1>
-        {alarmActive && (
-          <button className="btn btn-primary" onClick={() => { setMute(true); silenceAlarm(); }} style={{ background: '#ef4444', color: '#fff', border: 'none', animation: 'pulse 1.5s infinite' }}>
-            <BellRing size={16}/> Silence Alarm
-          </button>
-        )}
-        {!alarmActive && muted && (
-          <button className="btn btn-outline" onClick={() => setMute(false)}>
-            <BellRing size={16}/> Alarm muted - unmute
-          </button>
-        )}
+      {/* Header: eyebrow, title, facts strip, connection chip */}
+      <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 'var(--space-4)', flexShrink: 0 }}>
+        <div>
+          <div className="eyebrow">Dispatch · {user.role.replace('_', ' ')}</div>
+          <h1 style={{ margin: 0 }}>CAD Terminal</h1>
+          <div style={{ display: 'flex', gap: 'var(--space-5)', marginTop: 'var(--space-2)', fontSize: 11, color: 'var(--color-muted)' }}>
+            <span>{freshCount} incoming</span>
+            <span>{active.length} active</span>
+            <span className="mono">updated {new Date(lastUpdate).toLocaleTimeString()}</span>
+          </div>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)' }}>
+          <span className={connChip.cls} role="status">
+            <span className="dot" style={{ background: 'currentColor' }} />
+            {connChip.label}
+          </span>
+          {alarmActive && (
+            <button className="btn btn-primary" onClick={() => { setMute(true); silenceAlarm(); }}>
+              <BellRing size={16} /> Silence alarm
+            </button>
+          )}
+          {!alarmActive && muted && (
+            <button className="btn btn-outline" onClick={() => setMute(false)}>
+              <BellRing size={16} /> Alarm muted — unmute
+            </button>
+          )}
+        </div>
       </div>
 
-      {connState !== 'ok' && (
-        <div role="alert" style={{ marginBottom: '1rem', padding: '0.75rem 1rem', borderRadius: 8, background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.4)', color: '#ef4444', fontSize: '0.9rem', fontWeight: 600, flexShrink: 0 }}>
-          {connState === 'expired' ? 'Session expired - sign in again' : 'Live connection lost - reconnecting...'}
-        </div>
-      )}
+      {/* Alarm banner: full-width on any new unacked alert */}
+      {alarmActive && (() => {
+        const target = unacknowledged[0] || active[0] || null;
+        return (
+          <div
+            role="alert"
+            style={{
+              display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--space-4)',
+              padding: 'var(--space-3) var(--space-5)', flexShrink: 0,
+              borderRadius: 'var(--radius-tile)', border: '1px solid rgba(180,85,45,0.45)',
+              borderLeft: '4px solid var(--color-accent)', background: 'rgba(180,85,45,0.08)',
+            }}
+          >
+            <div style={{ fontWeight: 600 }}>
+              <span style={{ color: 'var(--color-accent)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                {target?.category || 'general'}
+              </span>
+              {' — '}
+              {target?.location?.address || 'Unknown location'}
+            </div>
+            {target && (
+              <button className="btn btn-primary" onClick={() => setSelectedId(target.id)}>
+                View
+              </button>
+            )}
+          </div>
+        );
+      })()}
 
       {conflictMsg && (
-        <div style={{ marginBottom: '1rem', padding: '0.75rem 1rem', borderRadius: 8, background: 'rgba(234,179,8,0.1)', border: '1px solid rgba(234,179,8,0.3)', color: '#eab308', fontSize: '0.9rem', flexShrink: 0 }}>
+        <div role="alert" style={{ flexShrink: 0, padding: 'var(--space-3) var(--space-4)', borderRadius: 'var(--radius-control)', background: 'rgba(138,106,31,0.08)', border: '1px solid rgba(138,106,31,0.35)', color: 'var(--color-amber)', fontSize: 12, fontWeight: 600 }}>
           {conflictMsg}
         </div>
       )}
 
-      <div style={{ display: 'flex', gap: '1.5rem', flex: 1, minHeight: 0 }}>
+      {/* Workbench: queue 320 · active incident fluid · SOP 260 */}
+      <div className="wb-grid">
 
-        {/* Left: Map */}
-        <div className="card" style={{ flex: 1.5, padding: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-          <BaseMap
-            markers={alerts.filter(a => a.location).map(a => ({
-              id: a.id,
-              lat: a.location.lat,
-              lng: a.location.lng,
-              type: a.category,
-              label: `Dispatch #${a.id}`,
-              sublabel: a.location.address,
-              meta: { Phone: a.location.phone, Time: new Date(a.created_at).toLocaleTimeString() }
-            }))}
-            triangulate={true}
-          />
-        </div>
-
-        {/* Right: Dispatch Queues */}
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '1.5rem', overflowY: 'auto', minHeight: 0 }}>
-
-          {/* Top: Incoming (Unacknowledged), oldest-first priority order */}
-          <div className="card" style={{ flex: unacknowledged.length > 0 ? '1 1 0' : '0 0 auto', display: 'flex', flexDirection: 'column', minHeight: 0, border: unacknowledged.length > 0 ? '1px solid #ef4444' : '1px solid var(--border-color)' }}>
-            <h3 style={{ fontSize: '1rem', color: unacknowledged.length > 0 ? '#ef4444' : 'var(--text-muted)', marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.5rem', flexShrink: 0 }}>
-              <ShieldAlert size={18} /> Incoming Queue ({unacknowledged.length})
-            </h3>
-            <div style={{ flex: 1, overflowY: 'auto', minHeight: 0 }}>
-              {unacknowledged.length === 0 ? (
-                <div style={{ color: 'var(--text-muted)', fontSize: '0.9rem', textAlign: 'center', padding: '1rem' }}>No incoming alerts.</div>
-              ) : (
-                unacknowledged.map(alert => {
-                  const badge = waitBadge(alert.created_at, now);
-                  const dirUrl = directionsUrl(alert.location);
-                  return (
-                    <div key={alert.id} style={{ padding: '1rem', background: 'rgba(239,68,68,0.1)', borderRadius: 8, marginBottom: '0.5rem' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
-                        <strong style={{ color: '#ef4444', textTransform: 'uppercase' }}>Dispatch #{alert.id}</strong>
-                        <span style={{ fontSize: '0.75rem', fontWeight: 700, padding: '2px 8px', borderRadius: 999, background: `${badge.color}22`, color: badge.color }}>
-                          waiting {badge.label}
-                        </span>
-                      </div>
-                      {alert.stale && <div style={{ marginBottom: '0.5rem' }}><DelayedBadge alert={alert} /></div>}
-                      <div style={{ fontSize: '0.9rem', marginBottom: '0.5rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
-                        <span><strong>Address:</strong> {alert.location?.address || 'Unknown'}</span>
-                        {dirUrl && (
-                          <a href={dirUrl} target="_blank" rel="noopener noreferrer" style={{ display: 'flex', alignItems: 'center', gap: 4, color: 'var(--blue, #3b82f6)', fontSize: '0.8rem', whiteSpace: 'nowrap' }}>
-                            <Navigation size={13} /> Directions
-                          </a>
-                        )}
-                      </div>
-                      {alert.modifier_phrase && (
-                        <div style={{ fontSize: '0.9rem', marginBottom: '1rem', padding: '0.5rem 0.75rem', background: 'rgba(239,68,68,0.15)', borderRadius: 6 }}>
-                          <strong>Reported:</strong> "{alert.modifier_phrase}"
-                        </div>
-                      )}
-                      <button className="btn btn-primary" onClick={() => handleAcknowledge(alert.id)} style={{ width: '100%', justifyContent: 'center' }}>
-                        Acknowledge Incident
-                      </button>
-                    </div>
-                  );
-                })
-              )}
-            </div>
+        {/* Queue */}
+        <section className="panel">
+          <div className="panel-head">
+            <span className="eyebrow">Queue ({queue.length})</span>
           </div>
-
-          {/* Bottom: Active (Acknowledged) */}
-          <div className="card" style={{ flex: '2 1 0', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-            <h3 style={{ fontSize: '1rem', marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.5rem', flexShrink: 0 }}>
-              <CheckCircle size={18} color="var(--brand-color)" /> Active / Responding ({active.length})
-            </h3>
-            <div style={{ flex: 1, overflowY: 'auto', minHeight: 0 }}>
-              {active.length === 0 ? (
-                <div style={{ color: 'var(--text-muted)', fontSize: '0.9rem', textAlign: 'center', padding: '1rem' }}>No active incidents.</div>
-              ) : (
-                active.map(alert => {
-                  const dirUrl = directionsUrl(alert.location);
-                  const allDone = sopSteps.every(s => alert.sop?.[s.key]);
-                  return (
-                    <div key={alert.id} style={{ padding: '1rem', background: 'rgba(255,255,255,0.03)', border: '1px solid var(--border-color)', borderRadius: 8, marginBottom: '1rem' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
-                        <strong style={{ color: 'var(--brand-color)' }}>Incident #{alert.id}</strong>
-                        <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}><Clock size={12} style={{ display:'inline', marginBottom:-2 }}/> {new Date(alert.created_at).toLocaleTimeString()}</span>
-                      </div>
-                      {alert.stale && <div style={{ marginBottom: '0.5rem' }}><DelayedBadge alert={alert} /></div>}
-
-                      {alert.responder_name && (
-                        <div style={{ fontSize: '0.8rem', marginBottom: '0.5rem', color: alert.responder_name === user.username ? 'var(--brand-color)' : 'var(--text-muted)' }}>
-                          Acknowledged by: <strong>{alert.responder_name}{alert.responder_name === user.username ? ' (you)' : ''}</strong>
-                        </div>
-                      )}
-
-                      <div style={{ fontSize: '0.9rem', marginBottom: '0.25rem' }}><strong>Resident:</strong> {alert.location?.owner_name}</div>
-                      <div style={{ fontSize: '0.9rem', marginBottom: '0.25rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
-                        <span><strong>Address:</strong> {alert.location?.address}</span>
-                        {dirUrl && (
-                          <a href={dirUrl} target="_blank" rel="noopener noreferrer" style={{ display: 'flex', alignItems: 'center', gap: 4, color: 'var(--blue, #3b82f6)', fontSize: '0.8rem', whiteSpace: 'nowrap' }}>
-                            <Navigation size={13} /> Directions
-                          </a>
-                        )}
-                      </div>
-                      <div style={{ fontSize: '0.9rem', marginBottom: '1rem' }}><strong>Phone:</strong> {alert.location?.phone}</div>
-
-                      {alert.modifier_phrase && (
-                        <div style={{ fontSize: '0.85rem', marginBottom: '0.5rem' }}>
-                          <strong style={{ color: 'var(--text-muted)' }}>Reported:</strong> "{alert.modifier_phrase}"
-                        </div>
-                      )}
-                      <div style={{ padding: '0.75rem', background: 'rgba(0,0,0,0.3)', borderRadius: 6, marginBottom: '1rem', fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-                        <strong>Dispatch Notes:</strong> {alert.dispatch_text || `Trigger: "${alert.keyword}" (${alert.clap_count} claps)`}
-                      </div>
-
-                      <div style={{ marginBottom: '1rem' }}>
-                        <strong style={{ fontSize: '0.85rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Standard Operating Procedure</strong>
-                        {sopSteps.map((step, i) => {
-                          const prevDone = i === 0 || alert.sop?.[sopSteps[i - 1].key];
-                          return (
-                            <label key={step.key} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '0.4rem', cursor: 'pointer', fontSize: '0.9rem' }}>
-                              <input
-                                type="checkbox"
-                                checked={alert.sop?.[step.key] || false}
-                                onChange={() => handleToggleSop(alert.id, step.key)}
-                                disabled={!prevDone}
-                              /> {step.label}
-                            </label>
-                          );
-                        })}
-                      </div>
-
-                      <div style={{ marginBottom: '1rem' }}>
-                        <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.85rem', color: 'var(--text-muted)', marginBottom: '0.4rem' }}>
-                          <FileText size={14} /> Resolution Notes (optional)
-                        </label>
-                        <textarea
-                          className="input-field"
-                          rows={2}
-                          placeholder="What happened / outcome for the record…"
-                          value={notesDraft[alert.id] || ''}
-                          onChange={e => setNotesDraft(prev => ({ ...prev, [alert.id]: e.target.value }))}
-                          style={{ resize: 'vertical', fontFamily: 'inherit' }}
-                        />
-                      </div>
-
-                      <button
-                        className="btn btn-outline"
-                        disabled={!allDone}
-                        onClick={() => handleResolve(alert.id)}
-                        style={{ width: '100%', justifyContent: 'center', borderColor: allDone ? '#10b981' : 'var(--border-color)', color: allDone ? '#10b981' : 'var(--text-muted)' }}
-                      >
-                        <CheckCircle size={16}/> Mark as Resolved
-                      </button>
+          <div className="panel-body">
+            {loading ? (
+              <div style={{ padding: 'var(--space-5)', color: 'var(--color-muted)', fontSize: 12 }}>Loading…</div>
+            ) : queue.length === 0 ? (
+              <div style={{ padding: 'var(--space-5)', color: 'var(--color-muted)', fontSize: 12 }}>
+                No active incidents. Listening…
+              </div>
+            ) : (
+              queue.map((a, idx) => {
+                const badge = waitBadge(a.created_at, now);
+                const isUnacked = a.outcome !== 'acknowledged';
+                const isSel = selected && selected.id === a.id;
+                const isOldestUnacked = isUnacked && idx === 0;
+                return (
+                  <button
+                    key={a.id}
+                    type="button"
+                    onClick={() => setSelectedId(a.id)}
+                    className={`qrow${isSel ? ' is-selected' : ''}${isOldestUnacked ? ' is-unacked' : ''}`}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', marginBottom: 4 }}>
+                      <span className="dot" style={{ background: `var(--${a.category === 'fire' ? 'fire' : a.category === 'health' ? 'health' : 'police'}-color)` }} />
+                      <span style={{ fontWeight: 600, textTransform: 'uppercase', fontSize: 11, letterSpacing: '0.05em' }}>
+                        {a.category || 'general'}
+                      </span>
+                      <span className="mono" style={{ marginLeft: 'auto', color: isUnacked ? badge.color : 'var(--color-muted)' }}>
+                        {isUnacked ? 'waiting ' : ''}{badge.label}
+                      </span>
                     </div>
-                  );
-                })
-              )}
-            </div>
+                    <div style={{ fontSize: 12, color: 'var(--color-ink)' }}>
+                      {a.location?.address || 'Unknown location'}
+                    </div>
+                    <div style={{ fontSize: 10, color: 'var(--color-muted)' }}>
+                      #{a.id} · {isUnacked ? 'Unacknowledged' : `Acknowledged by ${a.responder_name || 'unit'}`}
+                    </div>
+                  </button>
+                );
+              })
+            )}
           </div>
+        </section>
 
-        </div>
+        {/* Active incident */}
+        <section className="panel">
+          <div className="panel-head">
+            <span className="eyebrow">Active incident</span>
+            {selected && <span className="mono" style={{ color: 'var(--color-muted)' }}>#{selected.id}</span>}
+          </div>
+          <div className="panel-body">
+            {!selected ? (
+              <div style={{ padding: 'var(--space-6)', color: 'var(--color-muted)', fontSize: 12 }}>
+                No incident selected. Incoming alerts appear here.
+              </div>
+            ) : (
+              <div style={{ padding: 'var(--space-6)', display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
+                <div>
+                  <h1 style={{ margin: 0, textTransform: 'capitalize' }}>{selected.category || 'general'}</h1>
+                  <div style={{ color: 'var(--color-muted)', fontSize: 12 }}>
+                    {selected.location?.address || 'Unknown location'}
+                  </div>
+                  {selected.stale && <div style={{ marginTop: 6 }}><DelayedBadge alert={selected} /></div>}
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 'var(--space-3)', borderTop: '1px solid var(--color-rule)', paddingTop: 'var(--space-4)' }}>
+                  <Fact label="Resident" value={selected.location?.owner_name} />
+                  <Fact label="Phone" value={selected.location?.phone} mono />
+                  <Fact label="Reported" value={selected.modifier_phrase ? `“${selected.modifier_phrase}”` : '—'} />
+                  <Fact label="Trigger" value={`"${selected.keyword}" · ${selected.clap_count} clap${selected.clap_count === 1 ? '' : 's'}`} mono />
+                </div>
+
+                {selected.dispatch_text && (
+                  <div style={{ fontSize: 12, color: 'var(--color-muted)', background: 'var(--color-canvas)', border: '1px solid var(--color-rule)', borderRadius: 'var(--radius-control)', padding: 'var(--space-3) var(--space-4)' }}>
+                    {selected.dispatch_text}
+                  </div>
+                )}
+
+                <div style={{ display: 'flex', gap: 'var(--space-3)', alignItems: 'center', flexWrap: 'wrap' }}>
+                  {selectedIsUnacked ? (
+                    <button className="btn btn-primary" onClick={() => handleAcknowledge(selected.id)}>
+                      Acknowledge
+                    </button>
+                  ) : (
+                    <span className="chip chip-live">Acknowledged by {selected.responder_name || 'unit'}</span>
+                  )}
+                  {selectedDir && (
+                    <a className="btn btn-outline" href={selectedDir} target="_blank" rel="noopener noreferrer">
+                      <Navigation size={14} /> Directions
+                    </a>
+                  )}
+                </div>
+
+                <div style={{ border: '1px solid var(--color-rule)', borderRadius: 'var(--radius-tile)', overflow: 'hidden', height: 236 }}>
+                  <BaseMap
+                    markers={alerts.filter(a => a.location).map(a => ({
+                      id: a.id,
+                      lat: a.location.lat,
+                      lng: a.location.lng,
+                      type: a.category,
+                      label: `Dispatch #${a.id}`,
+                      sublabel: a.location.address,
+                      meta: { Phone: a.location.phone, Time: new Date(a.created_at).toLocaleTimeString() }
+                    }))}
+                    triangulate={true}
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* SOP checklist */}
+        <section className="panel">
+          <div className="panel-head">
+            <span className="eyebrow">SOP checklist</span>
+          </div>
+          <div className="panel-body">
+            {!selected ? (
+              <div style={{ padding: 'var(--space-5)', color: 'var(--color-muted)', fontSize: 12 }}>
+                Select an incident to see the SOP.
+              </div>
+            ) : selectedIsUnacked ? (
+              <div style={{ padding: 'var(--space-5)', color: 'var(--color-muted)', fontSize: 12 }}>
+                Acknowledge the incident to begin the standard operating procedure.
+              </div>
+            ) : (
+              <div style={{ padding: 'var(--space-5)', display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
+                <div>
+                  {sopSteps.map((step, i) => {
+                    const prevDone = i === 0 || selected.sop?.[sopSteps[i - 1].key];
+                    return (
+                      <label key={step.key} style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', padding: 'var(--space-2) 0', cursor: 'pointer', fontSize: 12 }}>
+                        <input
+                          type="checkbox"
+                          checked={selected.sop?.[step.key] || false}
+                          onChange={() => handleToggleSop(selected.id, step.key)}
+                          disabled={!prevDone}
+                        /> {step.label}
+                      </label>
+                    );
+                  })}
+                </div>
+
+                <div>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, color: 'var(--color-muted)', marginBottom: 4 }}>
+                    <FileText size={12} /> Resolution notes
+                  </label>
+                  <textarea
+                    className="input-field"
+                    rows={3}
+                    placeholder="What happened / outcome for the record…"
+                    value={notesDraft[selected.id] || ''}
+                    onChange={e => setNotesDraft(prev => ({ ...prev, [selected.id]: e.target.value }))}
+                    style={{ resize: 'vertical', fontFamily: 'inherit' }}
+                  />
+                </div>
+
+                <button
+                  className="btn btn-primary"
+                  disabled={!selectedAllDone}
+                  onClick={() => handleResolve(selected.id)}
+                  style={{ width: '100%' }}
+                >
+                  <CheckCircle size={16} /> Mark resolved
+                </button>
+                {!selectedAllDone && (
+                  <div style={{ fontSize: 10, color: 'var(--color-muted)' }}>Complete all SOP steps to resolve.</div>
+                )}
+              </div>
+            )}
+          </div>
+        </section>
       </div>
     </div>
   );

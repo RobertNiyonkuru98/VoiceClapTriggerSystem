@@ -4,9 +4,9 @@ import axios from 'axios';
 
 const NAV_STYLE_BASE = {
   display: 'flex', alignItems: 'center', gap: '0.6rem',
-  padding: '0.65rem 1rem', borderRadius: 8, fontFamily: 'Outfit, sans-serif',
-  fontWeight: 500, fontSize: '0.95rem', cursor: 'pointer',
-  transition: 'all 0.2s ease', border: 'none', width: '100%',
+  padding: '0.55rem 0.9rem', borderRadius: 8, fontFamily: 'var(--font-ui)',
+  fontWeight: 500, fontSize: '0.9rem', cursor: 'pointer',
+  transition: 'background 120ms ease, color 120ms ease', border: 'none', width: '100%',
 };
 
 function SideNavLink({ to, end, icon: Icon, children }) {
@@ -17,8 +17,8 @@ function SideNavLink({ to, end, icon: Icon, children }) {
       style={({ isActive }) => ({
         ...NAV_STYLE_BASE,
         textDecoration: 'none',
-        background: isActive ? 'var(--brand-color)' : 'transparent',
-        color: isActive ? '#111827' : 'var(--text-muted)',
+        background: isActive ? 'var(--color-wash)' : 'transparent',
+        color: isActive ? 'var(--color-action)' : 'var(--color-muted)',
       })}
     >
       <Icon size={18} /> {children}
@@ -64,7 +64,7 @@ export default function AdminLayout({ user, setUser }) {
           <div style={{ marginTop: 'auto', paddingTop: '1rem', borderTop: '1px solid var(--border-color)' }}>
             <button
               onClick={handleLogout}
-              style={{ ...NAV_STYLE_BASE, background: 'transparent', color: '#ef4444' }}
+              style={{ ...NAV_STYLE_BASE, background: 'transparent', color: 'var(--color-accent)' }}
             >
               <LogOut size={18} /> Logout
             </button>
@@ -86,7 +86,7 @@ export default function AdminLayout({ user, setUser }) {
             <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>
               Signed in as <strong style={{ color: 'var(--text-main)' }}>{user.username}</strong>
             </span>
-            <div style={{ width: 34, height: 34, borderRadius: '50%', background: 'var(--brand-color)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, color: '#111827', fontSize: '0.9rem' }}>
+            <div style={{ width: 32, height: 32, borderRadius: '50%', background: 'var(--color-action)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, color: 'var(--color-tile)', fontSize: '0.85rem' }}>
               {user.username.charAt(0).toUpperCase()}
             </div>
           </div>

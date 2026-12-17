@@ -5,14 +5,14 @@ import { useToast } from '../../components/ToastContext';
 
 // ── Helper ──────────────────────────────────────────────────────────────────
 const ROLE_LABELS = {
-  admin:            { label: 'Administrator', color: '#eab308' },
-  health_responder: { label: 'Health / Medical', color: '#10b981' },
-  fire_responder:   { label: 'Fire Responder',   color: '#ef4444' },
-  police_responder: { label: 'Police / Security', color: '#3b82f6' },
+  admin:            { label: 'Administrator', color: 'var(--color-amber)' },
+  health_responder: { label: 'Health / Medical', color: 'var(--color-action)' },
+  fire_responder:   { label: 'Fire Responder',   color: 'var(--color-accent)' },
+  police_responder: { label: 'Police / Security', color: 'var(--color-amber-deep)' },
 };
 
 function RoleBadge({ role }) {
-  const cfg = ROLE_LABELS[role] || { label: role, color: '#a1a1aa' };
+  const cfg = ROLE_LABELS[role] || { label: role, color: 'var(--color-muted)' };
   return (
     <span style={{
       padding: '3px 10px', borderRadius: 999, fontSize: '0.78rem',
@@ -76,7 +76,7 @@ function AccountsSection() {
         </button>
       </div>
 
-      {msg && <div style={{ marginBottom: '1rem', padding: '0.75rem 1rem', borderRadius: 8, background: 'rgba(234,179,8,0.1)', border: '1px solid rgba(234,179,8,0.3)', color: 'var(--brand-color)', fontSize: '0.9rem' }}>{msg}</div>}
+      {msg && <div style={{ marginBottom: '1rem', padding: '0.75rem 1rem', borderRadius: 8, background: 'var(--color-action-tint)', border: '1px solid var(--color-action-line)', color: 'var(--brand-color)', fontSize: '0.9rem' }}>{msg}</div>}
 
       {loading ? <div style={{ color: 'var(--text-muted)' }}>Loading accounts…</div> : (
         <div style={{ overflowX: 'auto' }}>
@@ -108,7 +108,7 @@ function AccountsSection() {
                       <button
                         onClick={() => toggleActive(u.id)}
                         className="btn btn-outline"
-                        style={{ padding: '4px 12px', fontSize: '0.8rem', gap: 4, color: u.is_active ? '#ef4444' : '#10b981', borderColor: u.is_active ? '#ef4444' : '#10b981' }}
+                        style={{ padding: '4px 12px', fontSize: '0.8rem', gap: 4, color: u.is_active ? 'var(--color-accent)' : 'var(--color-action)', borderColor: u.is_active ? 'var(--color-accent)' : 'var(--color-action)' }}
                         title={u.is_active ? 'Deactivate' : 'Reactivate'}
                       >
                         {u.is_active ? <ShieldOff size={14} /> : <ShieldCheck size={14} />}
@@ -125,7 +125,7 @@ function AccountsSection() {
 
       {/* Create Account Modal */}
       {showModal && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', backdropFilter: 'blur(4px)' }}>
+        <div style={{ position: 'fixed', inset: 0, background: 'var(--color-scrim)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', backdropFilter: 'blur(4px)' }}>
           <div className="card animate-slide-in" style={{ width: '100%', maxWidth: 420 }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.5rem' }}>
               <h3>Create New Account</h3>
@@ -214,14 +214,14 @@ function DangerSection() {
 
   return (
     <section>
-      <h2 style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '1.1rem', marginBottom: '1.5rem', color: '#ef4444' }}>
+      <h2 style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '1.1rem', marginBottom: '1.5rem', color: 'var(--color-accent)' }}>
         <Trash2 size={20} /> Danger Zone
       </h2>
-      <div className="card" style={{ border: '1px solid rgba(239,68,68,0.35)', background: 'rgba(239,68,68,0.05)' }}>
+      <div className="card" style={{ border: '1px solid var(--color-accent-line)', background: 'var(--color-accent-wash)' }}>
         <p style={{ color: 'var(--text-muted)', marginBottom: '1.5rem', fontSize: '0.9rem' }}>
-          These actions are <strong style={{ color: '#ef4444' }}>irreversible</strong>. They are intended for system administrators managing the live database. Type <code style={{ background: 'rgba(255,255,255,0.05)', padding: '2px 6px', borderRadius: 4 }}>CONFIRM</code> to enable the buttons.
+          These actions are <strong style={{ color: 'var(--color-accent)' }}>irreversible</strong>. They are intended for system administrators managing the live database. Type <code style={{ background: 'var(--color-tint)', padding: '2px 6px', borderRadius: 4 }}>CONFIRM</code> to enable the buttons.
         </p>
-        {msg && <div style={{ marginBottom: '1rem', fontSize: '0.9rem', color: msg.startsWith('✅') ? '#10b981' : '#ef4444' }}>{msg}</div>}
+        {msg && <div style={{ marginBottom: '1rem', fontSize: '0.9rem', color: msg.startsWith('✅') ? 'var(--color-action)' : 'var(--color-accent)' }}>{msg}</div>}
         <input
           className="input-field" placeholder='Type "CONFIRM" to unlock'
           value={confirm} onChange={e => setConfirm(e.target.value)}
@@ -232,7 +232,7 @@ function DangerSection() {
             className="btn"
             disabled={!unlocked || busy !== null}
             onClick={() => { if (window.confirm('Permanently delete ALL event logs?')) run('events', '/api/admin/reset-events', 'Event logs reset'); }}
-            style={{ background: unlocked ? 'rgba(239,68,68,0.2)' : 'rgba(255,255,255,0.03)', color: unlocked ? '#ef4444' : 'var(--text-muted)', border: '1px solid rgba(239,68,68,0.3)', cursor: unlocked ? 'pointer' : 'not-allowed' }}
+            style={{ background: unlocked ? 'var(--color-accent-wash)' : 'var(--color-tint)', color: unlocked ? 'var(--color-accent)' : 'var(--text-muted)', border: '1px solid var(--color-accent-line)', cursor: unlocked ? 'pointer' : 'not-allowed' }}
             title="Wipe all event logs from the database"
           >
             <Trash2 size={15} /> {busy === 'events' ? 'Resetting…' : 'Reset All Event Logs'}
@@ -241,7 +241,7 @@ function DangerSection() {
             className="btn"
             disabled={!unlocked || busy !== null}
             onClick={() => { if (window.confirm('Permanently delete ALL registered households?')) run('households', '/api/admin/wipe-households', 'Households wiped'); }}
-            style={{ background: unlocked ? 'rgba(239,68,68,0.2)' : 'rgba(255,255,255,0.03)', color: unlocked ? '#ef4444' : 'var(--text-muted)', border: '1px solid rgba(239,68,68,0.3)', cursor: unlocked ? 'pointer' : 'not-allowed' }}
+            style={{ background: unlocked ? 'var(--color-accent-wash)' : 'var(--color-tint)', color: unlocked ? 'var(--color-accent)' : 'var(--text-muted)', border: '1px solid var(--color-accent-line)', cursor: unlocked ? 'pointer' : 'not-allowed' }}
             title="Remove all registered household devices"
           >
             <Trash2 size={15} /> {busy === 'households' ? 'Wiping…' : 'Wipe All Households'}
@@ -268,7 +268,7 @@ export default function Settings() {
       <p style={{ color: 'var(--text-muted)', marginBottom: '2rem', fontSize: '0.95rem' }}>Manage responder accounts, view backend config, and perform system maintenance.</p>
 
       {/* Tab bar */}
-      <div style={{ display: 'flex', gap: '0.25rem', marginBottom: '2rem', background: 'rgba(255,255,255,0.03)', padding: '4px', borderRadius: 10, border: '1px solid var(--border-color)', width: 'fit-content' }}>
+      <div style={{ display: 'flex', gap: '0.25rem', marginBottom: '2rem', background: 'var(--color-tint)', padding: '4px', borderRadius: 10, border: '1px solid var(--border-color)', width: 'fit-content' }}>
         {TABS.map(({ id, label, Icon }) => (
           <button
             key={id}
@@ -278,7 +278,7 @@ export default function Settings() {
               padding: '0.55rem 1.1rem', borderRadius: 7, border: 'none', cursor: 'pointer',
               fontFamily: 'Outfit, sans-serif', fontSize: '0.9rem', fontWeight: tab === id ? 600 : 400,
               background: tab === id ? 'var(--brand-color)' : 'transparent',
-              color: tab === id ? '#111827' : 'var(--text-muted)',
+              color: tab === id ? 'var(--color-tile)' : 'var(--text-muted)',
               transition: 'all 0.2s ease',
             }}
           >

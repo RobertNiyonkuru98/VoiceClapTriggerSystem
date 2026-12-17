@@ -30,13 +30,13 @@ function EditHouseholdModal({ household, onClose, onSaved }) {
   };
 
   return (
-    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', backdropFilter: 'blur(4px)' }}>
+    <div style={{ position: 'fixed', inset: 0, background: 'var(--color-scrim)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', backdropFilter: 'blur(4px)' }}>
       <div className="card animate-slide-in" style={{ width: '100%', maxWidth: 420 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.5rem' }}>
           <h3>Edit Household</h3>
           <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)' }}><X size={20} /></button>
         </div>
-        {error && <div style={{ marginBottom: '1rem', padding: '0.75rem 1rem', borderRadius: 8, background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', color: '#ef4444', fontSize: '0.9rem' }}>{error}</div>}
+        {error && <div style={{ marginBottom: '1rem', padding: '0.75rem 1rem', borderRadius: 8, background: 'var(--color-accent-wash)', border: '1px solid var(--color-accent-line)', color: 'var(--color-accent)', fontSize: '0.9rem' }}>{error}</div>}
         <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
           <div>
             <label style={{ display: 'block', marginBottom: 6, color: 'var(--text-muted)', fontSize: '0.9rem' }}>Owner Name</label>
@@ -146,7 +146,7 @@ export default function Households() {
                     <td style={{ color: 'var(--text-muted)' }}>{h.address}</td>
                     <td>{h.phone}</td>
                     <td style={{ fontSize: '0.85rem', fontFamily: 'monospace' }}>{h.lat.toFixed(4)}, {h.lng.toFixed(4)}</td>
-                    <td><code style={{ background: 'rgba(255,255,255,0.05)', padding: '0.2rem 0.5rem', borderRadius: '4px', color: 'var(--brand-color)' }}>{h.device_token}</code></td>
+                    <td><code style={{ background: 'var(--color-tint)', padding: '0.2rem 0.5rem', borderRadius: '4px', color: 'var(--brand-color)' }}>{h.device_token}</code></td>
                     <td>
                       <span className={`badge ${h.status === 'online' ? 'badge-resolved' : 'badge-cancelled'}`}>
                         {h.status === 'online' ? 'Online' : h.status === 'never' ? 'Never seen' : 'Offline'}
@@ -162,7 +162,7 @@ export default function Households() {
                         </button>
                         <button
                           className="btn btn-outline"
-                          style={{ padding: '4px 10px', fontSize: '0.8rem', color: '#ef4444', borderColor: '#ef4444' }}
+                          style={{ padding: '4px 10px', fontSize: '0.8rem', color: 'var(--color-accent)', borderColor: 'var(--color-accent)' }}
                           onClick={() => handleDelete(h.id)}
                           disabled={deletingId === h.id}
                           title="Delete"
