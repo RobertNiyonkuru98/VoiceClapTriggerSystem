@@ -151,6 +151,25 @@ void loop() {
 5. **Start Simulation**, open the Serial Monitor, turn the pot up twice quickly. You should see
    `clap 1`, `clap 2`, `COUNTDOWN`, then `ALERT`. Press the button during the countdown → `CANCELLED`.
 
+**Bring-up test (do this BEFORE the full sketch):** it proves every wire. Expect: both LEDs flash, the buzzer beeps,
+the Serial Monitor prints the pot value (0-1023, turn the knob) and the button state (1 idle, 0 pressed).
+```cpp
+void setup() {
+  pinMode(8, OUTPUT); pinMode(9, OUTPUT); pinMode(10, OUTPUT); pinMode(2, INPUT_PULLUP);
+  Serial.begin(9600);
+  digitalWrite(9, HIGH); delay(400); digitalWrite(9, LOW);     // yellow
+  digitalWrite(8, HIGH); delay(400); digitalWrite(8, LOW);     // red
+  tone(10, 1000, 200); delay(300);                              // buzzer
+}
+void loop() {
+  Serial.print("pot="); Serial.print(analogRead(A0));
+  Serial.print(" button="); Serial.println(digitalRead(2));
+  delay(200);
+}
+```
+If the pot value does not change when you turn the knob, check it has 5V on one outer pin, GND on the other, and the middle pin on A0.
+In the full sketch the red LED only lights during the countdown, so seeing only the yellow LED is normal until two claps are detected.
+
 **Exercises (do these, they are the real learning):**
 * Make the number of claps select the category (1 = danger, 2 = health, 3 = fire) and print it.
 * Replace `delay(3000)` with a non-blocking timer.
