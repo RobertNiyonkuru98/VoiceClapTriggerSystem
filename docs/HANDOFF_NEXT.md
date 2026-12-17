@@ -1,35 +1,56 @@
-# MTEAS handoff: where we are and what is next (written 2026-12-17)
+# MTEAS handoff: where we are and what is next (updated 2026-12-18)
 
 Read with `docs/PROGRESS.md`, `docs/HARDWARE_TRACK.md` and the work logs in `docs/WORK_LOG_*.md`.
 Owner rules still apply: feature branches only, owner approves merges to `main`, no AI co-author trailer,
 never paste secrets, never run Danger Zone endpoints on the live DB, work only inside the repo folder
 (a stray `.git` in the home folder points at another org).
 
-## Done and merged into `dev` (PRs #21-#24, CI green)
-- Field-console UI refresh: tokens, responder workbench, token sweep, admin Overview (facts strip, framed map, incident drawer).
-- `pi/ui_server.py`: optional localhost WebSocket bridge (`--ui-port`, off by default).
-- `device/`: React device screen (Home, timeline, Settings, hidden dev panel, 4-step setup wizard) plus a mock server (`npm run mock`).
-- `gui/theme.py`: restyled PyQt dashboard, kept as the fallback UI.
+## State of `dev` (PRs #21-#28 merged, CI green, nothing in flight)
+- #21 field-console UI refresh (tokens, responder workbench, token sweep, admin Overview with facts strip, framed map, incident drawer)
+- #22 `pi/ui_server.py`: localhost WebSocket bridge, off unless `--ui-port` is given
+- #23 `device/`: React device screen (Home, event timeline, Settings, hidden dev panel via `?dev=1`, 4-step setup wizard), mock server
+- #24 `gui/theme.py`: restyled PyQt dashboard, kept as the fallback UI
+- #25 handoff docs and the TinkerCAD bring-up sketch
+- #26 `GET /api/devices/me` (header `X-Device-Token`, read-only, never writes `last_seen`), `mic_device_index` config, household name in the pill, `scripts/ui_bridge_smoke.py`
+- #27 live feedback: bridge messages `level`, `heard`, `window`, `mic`; level meter, Heard strip, clap dots, window label and mic chip on Home; `scripts/mic_check.py`; listener got observation-only hooks
+- #28 `device/kiosk/` (static server, Chromium kiosk launcher, systemd unit) and the progress tracker update
 
-## In flight
-- Branch `feat/device-integration` (sub-agent): `GET /api/devices/me` (read-only, no `last_seen` write), `mic_device_index`
-  config + `set_config {mic}` support, household name in the linked pill, and a real end-to-end trial
-  (`scripts/ui_bridge_smoke.py`). It opens a PR into `dev` and does NOT merge. Verify its report and CI, then merge.
+## How to run it locally (Windows PowerShell, repo root, `.venv` active)
+1. Backend: `uvicorn backend.main:app --reload` (needs `pip install -r requirements.txt`; root `.env` with a real `DATABASE_URL`).
+2. Engine with the REAL mic: `python -m pi.node --ui-port 8770 --no-gpio --backend-url http://localhost:8000 --device-token dev_kigali_123`
+   (needs `pip install -r requirements-pi.txt`). `--simulate` means NO mic; use it only for the scripted flow.
+3. Device screen: `cd device && npm install && npm run dev` (PowerShell only; WSL fails with permission errors). `npm run mock` replaces the engine.
+4. Mic check first: `python scripts/mic_check.py`.
+5. Web portals: `cd frontend && npm run dev`; logins in README (Test Accounts).
 
-## Known gaps after that PR (not yet done)
-- Nobody has run the device UI against the real bridge in a browser with a real mic.
-- Live clap count shows 0 while collecting unless the agent found a safe observation point.
-- Pi node never run on a real Pi; ESP32 `main.c` never built with real ESP-IDF.
-- Settings and Event Log tabs of the PyQt fallback only got the global stylesheet.
-- Pi kiosk script (Chromium full-screen on boot) and a systemd unit for the UI are not written yet.
+## Bridge protocol (ws://127.0.0.1:8770/ws, localhost origins only; full list in `pi/ui_server.py` and the work logs)
+- Server to UI: `state`, `link`, `spool`, `event`, `config`, `level`, `heard`, `window`, `mic`, `mics`, `calibration`, `link_result`, `test_result`.
+- UI to server: `cancel`, `start`, `stop`, `simulate`, `inject_keyword|claps|modifier`, `get_config`, `set_config`, `list_mics`, `calibrate`, `link_check`, `test_alert`.
+- `test_alert` never posts to `/api/dispatch`. `simulate` and the inject commands go through the real engine, so an uncancelled countdown sends a real alert.
+- While the Google keyword recogniser captures, the listener is not reading the mic, so `level` pauses ("Recognising speech..."). By design.
 
-## Next tasks, in order
-1. Merge `feat/device-integration` when green. After ANY merge to `dev` run: `ruff check --select E9,F63,F7,F82 backend backend_tests mteas pi tests`,
-   `python -m unittest discover -s tests`, `pytest backend_tests -q`, `cd device && npm test`, and a scratch-copy `npm run build` for `frontend/` and `device/`.
-2. Write `device/kiosk/` (Chromium `--kiosk` launcher + systemd unit) and document it in `docs/HARDWARE_TRACK.md`.
-3. Finish the PyQt fallback tabs only if the web device screen is abandoned; otherwise leave it.
-4. Phase 4 optionals: TypeScript, TanStack Query, structlog, Doppler.
-5. Hardware (owner): see below.
+## Verified vs not
+- Verified (by agents, in scratch environments): 119 unit tests, 79 backend tests, device lint/build/29 reducer tests, a 43-check bridge smoke run against a local backend and throwaway Postgres, a 15-check fake-mic run. CI green on every merge. I (the main session) checked the diffs and CI, not every test run.
+- Verified by the owner in a browser: web portals and the device screen (mock/simulate) look right.
+- NOT verified: a real microphone and real speech recognition (level scaling and the "Hearing sound" rule are guesses), a real Pi, the kiosk scripts, browser rendering of the live-feedback components, ESP32 build with real ESP-IDF, the deploy workflow on GitHub (needs a merge to `main`), `/api/devices/me` on Render (deploys with the next promotion).
+
+## Known gaps and ideas
+- Live clap count is observed from listener status lines; unverified without a mic.
+- `household_name` equals `owner_name` (households have no separate display name). Add a field if wanted.
+- PyQt fallback: Settings and Event Log tabs only got the global stylesheet; ring/state-word overlap bug seen in a screenshot; spinboxes render without arrows.
+- Phase 4 optionals: TypeScript, TanStack Query, structlog, Doppler. PCB (HW-3) is a stretch.
+
+## Next steps, in order
+1. Owner runs the real-mic path above and reports what the meter, Heard line and clap dots do; tune the level scaling from that.
+2. Owner: Vercel variables, SRS update, branch protection, `render.yaml` rename, password rotation (details below), then promote `dev` to `main`.
+3. Hardware: TinkerCAD bring-up sketch, Pi (`--simulate`, then real mic, then kiosk), ESP32 stage 1 then stage 2 (see `docs/HARDWARE_TRACK.md`).
+4. After ANY merge to `dev`: `ruff check --select E9,F63,F7,F82 backend backend_tests mteas pi tests`, `python -m unittest discover -s tests`, `pytest backend_tests -q`, `cd device && npm test`, scratch-copy `npm run build` for `frontend/` and `device/`, and confirm CI on the merge commit (`gh run list --branch dev`).
+
+## Working agreements
+- The owner authorised opening PRs and merging them into `dev` (after green CI, in dependency order, docs and code alike). `main` is the owner's call.
+- No AI co-author trailer, no "Generated with" footer. Never paste secrets; mask device tokens. Do not run Danger Zone endpoints on the live DB.
+- Sub-agents work in isolated worktrees, push a branch and open a PR; the main session verifies and merges, then removes the worktree (`git worktree remove -f -f ...` and delete its temp branch).
+- Notes: `gh` is installed and signed in (SSH). The repo `node_modules` is Windows-only; build from a scratch copy. Playwright was not connected, so UI checks are by the owner. Never `pkill -f`.
 
 ## Owner-only steps and how to do them
 ### Vercel (confirm the frontend talks to the Render backend)
