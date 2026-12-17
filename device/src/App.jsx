@@ -1,0 +1,109 @@
+import { useEffect, useState } from 'react'
+import { useEngine } from './useEngine.js'
+import { needsSetup } from './lib/reducer.js'
+import Home from './components/Home.jsx'
+import Timeline from './components/Timeline.jsx'
+import Settings from './components/Settings.jsx'
+import DevPanel from './components/DevPanel.jsx'
+import Wizard from './components/Wizard.jsx'
+import Unreachable from './components/Unreachable.jsx'
+
+const isTextTarget = (el) =>
+  !!el && (['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) || el.isContentEditable)
+
+export default function App() {
+  const { state, dispatch, send, retryNow, retryAt, url } = useEngine()
+  const [tab, setTab] = useState('home')
+  const [dev, setDev] = useState(() => new URLSearchParams(window.location.search).get('dev') === '1')
+  const [wizardOpen, setWizardOpen] = useState(false)
+  const [setupSkipped, setSetupSkipped] = useState(false)
+
+  const inCountdown = state.engine.state === 'countdown' && state.conn === 'open'
+
+  // Escape / Space cancels during the countdown, but never while typing.
+  useEffect(() => {
+    if (!inCountdown) return undefined
+    let swallowKeyup = false
+    const down = (e) => {
+      if (isTextTarget(e.target)) return
+      if (e.key === 'Escape' || e.key === ' ') {
+        e.preventDefault()
+        if (e.key === ' ') swallowKeyup = true
+        if (!e.repeat) send({ type: 'cancel' })
+      }
+    }
+    const up = (e) => {
+      if (e.key === ' ' && swallowKeyup) {
+        e.preventDefault()
+        swallowKeyup = false
+      }
+    }
+    window.addEventListener('keydown', down)
+    window.addEventListener('keyup', up)
+    return () => {
+      window.removeEventListener('keydown', down)
+      window.removeEventListener('keyup', up)
+    }
+  }, [inCountdown, send])
+
+  const firstRun = state.conn === 'open' && needsSetup(state.config) && !setupSkipped
+  const showWizard = wizardOpen || firstRun
+
+  if (state.conn !== 'open') {
+    return <Unreachable conn={state.conn} retryAt={retryAt} url={url} onRetry={retryNow} />
+  }
+
+  if (showWizard) {
+    return (
+      <Wizard
+        state={state}
+        dispatch={dispatch}
+        send={send}
+        onClose={() => {
+          setWizardOpen(false)
+          setSetupSkipped(true)
+        }}
+      />
+    )
+  }
+
+  const tabs = [
+    ['home', 'Home'],
+    ['timeline', 'Timeline'],
+    ['settings', 'Settings'],
+    ...(dev ? [['dev', 'Developer']] : []),
+  ]
+  const current = tabs.some(([k]) => k === tab) ? tab : 'home'
+
+  return (
+    <div className="shell">
+      <main className="main" id="main">
+        {current === 'home' && <Home state={state} send={send} />}
+        {current === 'timeline' && <Timeline events={state.events} />}
+        {current === 'settings' && (
+          <Settings
+            state={state}
+            send={send}
+            onRunWizard={() => setWizardOpen(true)}
+            dev={dev}
+            onToggleDev={() => setDev((d) => !d)}
+          />
+        )}
+        {current === 'dev' && <DevPanel send={send} state={state} />}
+      </main>
+      <nav className="tabs" aria-label="Screens">
+        {tabs.map(([k, label]) => (
+          <button
+            key={k}
+            type="button"
+            className="tab"
+            aria-current={current === k ? 'page' : undefined}
+            onClick={() => setTab(k)}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
+    </div>
+  )
+}
