@@ -40,12 +40,9 @@ from mteas.clap_detector import block_energy
 from mteas.listener import Listener, PyAudioStream
 from mteas import dispatcher as dispatcher_mod
 from mteas.voice import Voice
+from gui import theme
 
 
-STATE_COLORS = {
-    "IDLE": "#2e7d32", "KEYWORD": "#1565c0", "CLAP_VERIFY": "#ef6c00",
-    "MODIFIER": "#6a1b9a", "COUNTDOWN": "#c62828",
-}
 
 
 class EngineWorker(QThread):
@@ -208,43 +205,64 @@ class DashboardTab(QWidget):
         self.listener: Optional[ListenerThread] = None
         lay = QVBoxLayout(self)
 
-        # --- session control (the only "power" button) ---
-        self.start_btn = QPushButton("▶ Start Listening")
-        self.start_btn.setStyleSheet("background:#1565c0;color:white;font-size:18px;padding:10px;")
-        self.start_btn.clicked.connect(self._toggle_listen)
-        lay.addWidget(self.start_btn)
+        # --- calm device screen: ring, state word, numeral, CANCEL ---
+        self._state = "IDLE"
+        self._claps_text = ""
+        self._remaining: Optional[int] = None
 
-        self.state_lbl = QLabel("STATE: IDLE")
-        self.state_lbl.setStyleSheet("font-size:22px;font-weight:bold;padding:8px;")
+        self.link_pill = theme.make_pill()
+        self.spool_pill = theme.make_pill()
+        self.spool_note = QLabel("")
+        self.spool_note.setObjectName("muted")
+        pills = QHBoxLayout()
+        pills.addStretch(1); pills.addWidget(self.link_pill)
+        pills.addWidget(self.spool_pill); pills.addStretch(1)
+        lay.addLayout(pills)
+        self.spool_note.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        lay.addWidget(self.spool_note)
+
+        self.ring = theme.ListeningRing()
+        ring_lay = QVBoxLayout(self.ring)
+        self.countdown_lbl = QLabel("")
+        self.countdown_lbl.setObjectName("numeral")
+        self.countdown_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.countdown_lbl.setStyleSheet("background:transparent;")
+        ring_lay.addWidget(self.countdown_lbl)
+        lay.addWidget(self.ring, 1)
+
+        self.state_lbl = QLabel("Ready")
+        self.state_lbl.setObjectName("stateWord")
+        self.state_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
         lay.addWidget(self.state_lbl)
 
-        self.mic_bar = QProgressBar()
-        self.mic_bar.setRange(0, 3000)
-        self.mic_bar.setValue(0)
-        lay.addWidget(QLabel("Mic level (live):"))
-        lay.addWidget(self.mic_bar)
-
         self.status_lbl = QLabel("")
+        self.status_lbl.setObjectName("muted")
+        self.status_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.status_lbl.setWordWrap(True)
         lay.addWidget(self.status_lbl)
 
-        # countdown + cancel (centered, only meaningful during countdown)
-        self.countdown_lbl = QLabel("")
-        self.countdown_lbl.setStyleSheet("font-size:48px;color:#c62828;font-weight:bold;")
-        self.countdown_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        lay.addWidget(self.countdown_lbl)
-
-        self.cancel_btn = QPushButton("CANCEL EMERGENCY")
-        self.cancel_btn.setStyleSheet(
-            "QPushButton{background:#c62828;color:white;font-size:20px;padding:14px;}"
-            "QPushButton:disabled{background:#cfcfcf;color:#8a8a8a;}")
+        self.cancel_btn = QPushButton("CANCEL")
+        self.cancel_btn.setObjectName("cancelBtn")
         self.cancel_btn.setEnabled(False)
         self.cancel_btn.clicked.connect(self._cancel)
         lay.addWidget(self.cancel_btn)
 
+        # quiet session control (not a big control) + mic meter
+        self.start_btn = QPushButton("▶ Start Listening")
+        self.start_btn.clicked.connect(self._toggle_listen)
+        lay.addWidget(self.start_btn, 0, Qt.AlignmentFlag.AlignCenter)
+        self.mic_bar = QProgressBar()
+        self.mic_bar.setRange(0, 3000)
+        self.mic_bar.setValue(0)
+        self.mic_bar.setTextVisible(False)
+        lay.addWidget(self.mic_bar)
+
         self.last_lbl = QLabel("Last event: —")
         lay.addWidget(self.last_lbl)
 
+        self.last_lbl.setObjectName("mono")
         self.backend_lbl = QLabel("Backend: —")
+        self.backend_lbl.setObjectName("mono")
         lay.addWidget(self.backend_lbl)
         self.backendResult.connect(self._on_backend_result)
 
@@ -285,22 +303,67 @@ class DashboardTab(QWidget):
         worker.systemEvent.connect(self._on_event)
         worker.logEntry.connect(lambda e: None)
         self.voice = Voice()   # persistent TTS for GUI-thread narration
+        self.listener_status = ""
+        self._link_state = "connecting" if self._has_token() else "offline"
+        self._spool_count = 0
+        self._render()
+
+    # ---- presentation helpers (no behaviour) ----
+    def _has_token(self) -> bool:
+        return bool(getattr(self.worker.config_store.current, "device_token", ""))
+
+    def _is_listening(self) -> bool:
+        return bool(self.listener and self.listener.isRunning())
+
+    def set_spool_count(self, n: int):
+        """Show the offline badge + note when saved messages are waiting."""
+        self._spool_count = max(0, int(n))
+        self._render()
+
+    def _show_numeral(self, text: str):
+        size = 96 if text.isdigit() else 28
+        self.countdown_lbl.setStyleSheet(
+            f"background:transparent;font-size:{size}px;color:{theme.state_colour(self._state)};")
+        self.countdown_lbl.setText(text)
+
+    def _render(self):
+        st = self._state
+        colour = theme.state_colour(st)
+        self.state_lbl.setText(theme.state_word(
+            st, self._is_listening(), self._claps_text, self._remaining))
+        self.state_lbl.setStyleSheet(f"color:{colour};")
+        self.ring.set_colour(colour, st != "IDLE")
+        label = theme.LINK_STATES[self._link_state]
+        cfg = self.worker.config_store.current
+        who = getattr(cfg, "household_name", "") or self.worker.config_store.active
+        theme.set_pill(self.link_pill, f"● {label[1]} · {who}", label[0])
+        if self._spool_count:
+            theme.set_pill(self.spool_pill, f"Offline · {self._spool_count} saved", theme.CLAY)
+            self.spool_note.setText("Saved messages will be sent when the connection returns.")
+        else:
+            self.spool_pill.hide()
+            self.spool_note.setText("")
+        self.spool_pill.setVisible(bool(self._spool_count))
 
     # ---- session control ----
     def _toggle_listen(self):
         if self.listener and self.listener.isRunning():
             self.listener.stop_listening()
             self.start_btn.setText("▶ Start Listening")
-            self.start_btn.setStyleSheet("background:#1565c0;color:white;font-size:18px;padding:10px;")
             return
         self.listener = ListenerThread(self.worker.config_store.current, self.worker.system, self.voice)
         self.listener.micLevel.connect(lambda v: self.mic_bar.setValue(int(min(v, 3000))))
         self.listener.status.connect(self.status_lbl.setText)
-        self.listener.clapProgress.connect(self.status_lbl.setText)
+        self.listener.clapProgress.connect(self._on_clap_progress)
         self.listener.error.connect(lambda e: QMessageBox.warning(self, "Listener error", e))
         self.listener.start()
         self.start_btn.setText("■ Stop Listening")
-        self.start_btn.setStyleSheet("background:#c62828;color:white;font-size:18px;padding:10px;")
+        self._render()
+
+    def _on_clap_progress(self, text: str):
+        self._claps_text = text
+        self.status_lbl.setText(text)
+        self._render()
 
     def _cancel(self):
         self.worker.cancel()
@@ -311,9 +374,12 @@ class DashboardTab(QWidget):
         self.worker.inject_modifier(self.mod_edit.text() or None)
 
     def _on_state(self, state: str):
-        self.state_lbl.setText(f"STATE: {state}")
-        color = STATE_COLORS.get(state, "#333")
-        self.state_lbl.setStyleSheet(f"font-size:22px;font-weight:bold;padding:8px;color:{color};")
+        self._state = state
+        if state != "CLAP_VERIFY":
+            self._claps_text = ""
+        if state != "COUNTDOWN":
+            self._remaining = None
+        self._render()
         if state == "COUNTDOWN":
             self.cancel_btn.setEnabled(True)
             self.cd_timer.start()
@@ -321,25 +387,27 @@ class DashboardTab(QWidget):
             self.cd_timer.stop()
             self.cancel_btn.setEnabled(False)
             if state == "IDLE":
-                self.countdown_lbl.setText("")
+                self._show_numeral("")
 
     def _on_event(self, name: str, data):
         if name == "countdown_tick":
             remaining = data.get('remaining', 0)
-            self.countdown_lbl.setText(f"{remaining}s")
+            self._remaining = remaining
+            self._show_numeral(str(remaining)); self._render()
             # Speak key countdown moments so the user can hear the timer
             if remaining in (5, 3, 2, 1):
                 self.voice.speak(str(remaining))
         elif name == "countdown_start":
             seconds = data.get('seconds', 0)
             cat = data.get('category') or 'general'
-            self.countdown_lbl.setText(f"{seconds}s")
+            self._remaining = seconds
+            self._show_numeral(str(seconds)); self._render()
             self.voice.speak(
                 f"Emergency alert in {seconds} seconds. "
                 f"Category: {cat}. Press cancel to abort."
             )
         elif name == "alert":
-            self.countdown_lbl.setText("ALERT SENT")
+            self._show_numeral("Alert sent")
             event = data.get("event", {})
             cfg = self.worker.config_store.current
             d = build_dispatch(event, channel=cfg.dispatch_channel)
@@ -360,7 +428,7 @@ class DashboardTab(QWidget):
                 })
             QMessageBox.warning(self, "Emergency Alert", dispatch_text)
         elif name == "cancelled":
-            self.countdown_lbl.setText("CANCELLED")
+            self._show_numeral("Cancelled")
             self.dispatch_view.setPlainText("DISPATCH CANCELLED - no alert sent.")
             self.last_lbl.setText("Last event: CANCELLED")
             self.voice.speak("Emergency cancelled.")
@@ -390,7 +458,8 @@ class DashboardTab(QWidget):
 
     def _refresh(self):
         if self.worker.is_counting_down():
-            self.countdown_lbl.setText(f"{self.worker.system.alert.remaining}s")
+            self._remaining = self.worker.system.alert.remaining
+            self._show_numeral(str(self._remaining)); self._render()
         else:
             self.cd_timer.stop()
             self.cancel_btn.setEnabled(False)
@@ -416,7 +485,9 @@ class DashboardTab(QWidget):
 
     def _on_backend_result(self, ok: bool, msg: str):
         self.backend_lbl.setText(msg)
-        self.backend_lbl.setStyleSheet("color:#2e7d32;" if ok else "color:#c62828;font-weight:bold;")
+        self.backend_lbl.setStyleSheet(f"color:{theme.ACTION if ok else theme.CLAY};")
+        self._link_state = "linked" if ok else "offline"
+        self._render()
 
 
 class SettingsTab(QWidget):
@@ -447,7 +518,7 @@ class SettingsTab(QWidget):
             "⑤ If not cancelled, the alert is dispatched"
         )
         flow_lbl.setWordWrap(True)
-        flow_lbl.setStyleSheet("color:#444;padding:4px;line-height:1.8;")
+        flow_lbl.setStyleSheet(f"color:{theme.MUTED};padding:4px;line-height:1.8;")
         fl.addWidget(flow_lbl)
         lay.addWidget(flow_box)
 
@@ -550,7 +621,7 @@ class SettingsTab(QWidget):
             "the emergency type. Edit the comma-separated keywords and Save."
         )
         cat_help.setWordWrap(True)
-        cat_help.setStyleSheet("color:#666;font-size:11px;padding-bottom:6px;")
+        cat_help.setStyleSheet(f"color:{theme.MUTED};font-size:11px;padding-bottom:6px;")
         cat_lay.addWidget(cat_help)
         self._cat_edits: Dict[str, QLineEdit] = {}
         for cat, keywords in cfg.categories.items():
@@ -578,7 +649,7 @@ class SettingsTab(QWidget):
             "falling back to 'general'. Leave a row as '(none)' to skip it."
         )
         ccc_help.setWordWrap(True)
-        ccc_help.setStyleSheet("color:#666;font-size:11px;padding-bottom:6px;")
+        ccc_help.setStyleSheet(f"color:{theme.MUTED};font-size:11px;padding-bottom:6px;")
         ccc_lay.addWidget(ccc_help)
         self._clap_cat_combos: Dict[int, QComboBox] = {}
         clap_cat_options = ["(none)"] + sorted(cfg.categories.keys()) + ["general"]
@@ -718,6 +789,7 @@ def _build_icon() -> QIcon:
 def main():
     app = QApplication(sys.argv)
     app.setWindowIcon(_build_icon())
+    app.setStyleSheet(theme.APP_STYLESHEET)
     base = os.path.dirname(os.path.dirname(__file__))
     cfg_path = os.path.join(base, "mteas_config.json")
     if os.path.exists(cfg_path):
