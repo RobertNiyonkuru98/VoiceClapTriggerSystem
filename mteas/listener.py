@@ -81,7 +81,7 @@ class Listener:
         self.config = config
         self.system = system
         self.voice = voice
-        self.stream_factory = stream_factory or (lambda: PyAudioStream(config))
+        self.stream_factory = stream_factory or (lambda: PyAudioStream(config, config.mic_device_index))
         self.recognizer = recognizer
         self.on_status = on_status
         self.on_mic_level = on_mic_level

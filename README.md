@@ -215,6 +215,13 @@ A seed household is also created: **"Test Home (Rwanda)"** : device token `dev_k
 | `MTEAS_OPEN_HOUSEHOLD_SIGNUP` | No | `1` lets anyone (unauthenticated) register households via `POST /api/auth/signup/household` even when `ENV=production`. Default in production: admin login required (401/403 otherwise). Outside production signup is always open |
 | `MTEAS_TRUSTED_PROXY_HOPS` | No | Number of trusted reverse proxies in front of the backend, for rate-limiting by client IP: the Nth entry from the right of `X-Forwarded-For` is used. Default `1` (Render); `0` ignores the header and uses the socket peer |
 
+### Device endpoints (token-authenticated)
+
+| Route | Auth | Purpose |
+|---|---|---|
+| `POST /api/devices/heartbeat` `{"device_id": "<token>"}` | device token in body | Keep-alive; **writes** `last_seen`. 401 on unknown token |
+| `GET /api/devices/me` | header `X-Device-Token: <token>` | Read-only identity check used by the device UI. Returns `{household_name, owner_name, status, last_seen}` (no token, address or phone). Does **not** update `last_seen`. 401 on unknown/missing token. Rate limit `MTEAS_RL_DEVICE_ME` (default 60/min). `household_name` currently equals `owner_name` (a household has no separate display name) |
+
 ### Frontend (`frontend/.env` or Vercel dashboard)
 
 | Variable | Default | Description |

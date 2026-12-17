@@ -30,6 +30,7 @@ class Configuration:
     countdown_seconds: int = 10          # cancellation window length (FR4.1/FR4.2)
     mic_sample_rate: int = 44100
     mic_block_size: int = 1024
+    mic_device_index: Optional[int] = None  # PyAudio input device; None = system default
     keyword_engine: str = "google"       # "google" (network) or "vosk" (offline)
     dispatch_channel: str = "backend"    # "simulated", "email", or "backend"
     responder_email: str = ""            # recipient of email dispatch

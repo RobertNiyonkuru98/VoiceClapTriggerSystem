@@ -116,6 +116,28 @@ class BackendClient:
         except Exception as e:
             return False, f"unreachable ({type(e).__name__})", True
 
+    def whoami(self) -> Tuple[bool, Optional[dict], str, Optional[int]]:
+        """Read-only GET /api/devices/me -> (ok, info|None, message, http_status|None).
+
+        Never writes last_seen. A 404 means an older backend without the route:
+        message is 'unsupported'. Not used by the send/retry/spool paths.
+        """
+        req = urllib.request.Request(
+            f"{self.base_url}/api/devices/me", method="GET",
+            headers={"X-Device-Token": self.device_token})
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout_s) as r:
+                data = json.loads(r.read() or b"{}")
+                return True, data if isinstance(data, dict) else {}, "ok", 200
+        except urllib.error.HTTPError as e:
+            if e.code == 401:
+                return False, None, "REJECTED - unknown device token", 401
+            if e.code == 404:
+                return False, None, "unsupported", 404
+            return False, None, f"HTTP {e.code}", e.code
+        except Exception as e:
+            return False, None, f"unreachable ({type(e).__name__})", None
+
     # --------------------------------------------------------------- spool
     def _read_spool_locked(self) -> list:
         """Parse the spool; unparsable lines are quarantined, never raised."""

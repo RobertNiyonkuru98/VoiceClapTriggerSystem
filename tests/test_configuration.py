@@ -13,6 +13,21 @@ class TestConfiguration(unittest.TestCase):
         self.assertEqual(c.clap_pattern, 2)
         self.assertEqual(c.categories, DEFAULT_CATEGORIES)
 
+    def test_mic_device_index_defaults_to_system_default_and_roundtrips(self):
+        self.assertIsNone(Configuration().mic_device_index)
+        self.assertIsNone(Configuration.from_dict({"keyword": "x"}).mic_device_index)   # old config files
+        self.assertEqual(Configuration.from_dict(Configuration(mic_device_index=4).to_dict()).mic_device_index, 4)
+
+    def test_default_listener_stream_uses_configured_mic(self):
+        from unittest import mock
+        from mteas import listener as lmod
+        seen = []
+        with mock.patch.object(lmod, "PyAudioStream", lambda cfg, idx=None: seen.append(idx)):
+            for idx in (None, 5):
+                cfg = Configuration(mic_device_index=idx)
+                lmod.Listener(cfg, mock.Mock(), mock.Mock()).stream_factory()
+        self.assertEqual(seen, [None, 5])
+
     def test_roundtrip_dict(self):
         c = Configuration(keyword="emergency", countdown_seconds=15)
         c2 = Configuration.from_dict(c.to_dict())

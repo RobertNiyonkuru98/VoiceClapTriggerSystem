@@ -1,0 +1,67 @@
+{"step": "snapshot", "frame": {"type": "state", "state": "idle", "claps": 0, "required": 2, "countdown": null, "countdown_total": null, "message": "Idle", "category": null}}
+{"step": "snapshot", "frame": {"type": "link", "status": "linked", "household": "Test Home (Rwanda)"}}
+{"step": "snapshot", "frame": {"type": "spool", "count": 0}}
+{"step": "snapshot", "frame": {"type": "config", "config": {"keyword": "help", "required_claps": 2, "clap_window": 5.0, "modifier_window": 4.5, "countdown_seconds": 3, "engine": "google", "channel": "backend", "backend_url": "http://127.0.0.1:18000", "mic": null, "device_token_masked": "**********_123"}}}
+{"step": "link_check", "frame": {"type": "link_result", "ok": true, "household": "Test Home (Rwanda)", "error": null}}
+{"step": "link_check", "frame": {"type": "link_result", "ok": false, "household": null, "error": "REJECTED - unknown device token"}}
+{"step": "link_check", "frame": {"type": "link_result", "ok": false, "household": null, "error": "invalid input: must start with http:// or https://"}}
+{"step": "list_mics", "frame": {"type": "event", "ts": 1797528440.0688975, "kind": "error", "text": "cannot list microphones: ModuleNotFoundError", "data": {}}}
+{"step": "list_mics", "frame": {"type": "mics", "devices": []}}
+{"step": "set_config", "frame": {"type": "config", "config": {"keyword": "help", "required_claps": 2, "clap_window": 5.0, "modifier_window": 4.5, "countdown_seconds": 3, "engine": "google", "channel": "backend", "backend_url": "http://127.0.0.1:18000", "mic": "2", "device_token_masked": "**********_123"}}}
+{"step": "set_config", "frame": {"type": "state", "state": "idle", "claps": 0, "required": 2, "countdown": null, "countdown_total": null, "message": "Idle", "category": null}}
+{"step": "set_config", "frame": {"type": "event", "ts": 1797528440.0712953, "kind": "error", "text": "config rejected - mic: must be a device id (a whole number)", "data": {}}}
+{"step": "set_config", "frame": {"type": "config", "config": {"keyword": "help", "required_claps": 2, "clap_window": 5.0, "modifier_window": 4.5, "countdown_seconds": 3, "engine": "google", "channel": "backend", "backend_url": "http://127.0.0.1:18000", "mic": "2", "device_token_masked": "**********_123"}}}
+{"step": "calibrate", "frame": {"type": "calibration", "status": "started", "threshold": null}}
+{"step": "calibrate", "frame": {"type": "calibration", "status": "error", "threshold": null}}
+{"step": "calibrate", "frame": {"type": "event", "ts": 1797528440.0735807, "kind": "error", "text": "calibration failed: ModuleNotFoundError", "data": {}}}
+{"step": "calibrate", "frame": {"type": "config", "config": {"keyword": "help", "required_claps": 2, "clap_window": 5.0, "modifier_window": 4.5, "countdown_seconds": 3, "engine": "google", "channel": "backend", "backend_url": "http://127.0.0.1:18000", "mic": null, "device_token_masked": "**********_123"}}}
+{"step": "simulate_cancel", "frame": {"type": "state", "state": "idle", "claps": 0, "required": 2, "countdown": null, "countdown_total": null, "message": "Idle", "category": null}}
+{"step": "simulate_cancel", "frame": {"type": "event", "ts": 1797528440.0807326, "kind": "keyword", "text": "Keyword heard: help", "data": {"phrase": "help"}}}
+{"step": "simulate_cancel", "frame": {"type": "state", "state": "collecting_claps", "claps": 0, "required": 2, "countdown": null, "countdown_total": null, "message": "Keyword heard - clap now", "category": null}}
+{"step": "simulate_cancel", "frame": {"type": "event", "ts": 1797528440.0808191, "kind": "clap", "text": "2 claps (need 2)", "data": {"count": 2, "required": 2}}}
+{"step": "simulate_cancel", "frame": {"type": "state", "state": "waiting_modifier", "claps": 2, "required": 2, "countdown": null, "countdown_total": null, "message": "Claps confirmed - say the category or stay silent", "category": null}}
+{"step": "simulate_cancel", "frame": {"type": "event", "ts": 1797528440.080882, "kind": "modifier", "text": "Modifier: fire -> fire", "data": {"phrase": "fire", "category": "fire"}}}
+{"step": "simulate_cancel", "frame": {"type": "event", "ts": 1797528440.0808873, "kind": "activation", "text": "Countdown started", "data": {"seconds": 3, "category": "fire"}}}
+{"step": "simulate_cancel", "frame": {"type": "state", "state": "countdown", "claps": 2, "required": 2, "countdown": 3, "countdown_total": 3, "message": "Alert in progress - press cancel", "category": "fire"}}
+{"step": "simulate_cancel", "frame": {"type": "event", "ts": 1797528440.0819788, "kind": "cancelled", "text": "Emergency cancelled", "data": {}}}
+{"step": "simulate_cancel", "frame": {"type": "state", "state": "cancelled", "claps": 0, "required": 2, "countdown": null, "countdown_total": null, "message": "Cancelled", "category": "fire"}}
+{"step": "simulate_cancel", "frame": {"type": "state", "state": "idle", "claps": 0, "required": 2, "countdown": null, "countdown_total": null, "message": "Idle", "category": null}}
+{"step": "simulate_sent", "frame": {"type": "event", "ts": 1797528446.08933, "kind": "keyword", "text": "Keyword heard: help", "data": {"phrase": "help"}}}
+{"step": "simulate_sent", "frame": {"type": "state", "state": "collecting_claps", "claps": 0, "required": 2, "countdown": null, "countdown_total": null, "message": "Keyword heard - clap now", "category": null}}
+{"step": "simulate_sent", "frame": {"type": "event", "ts": 1797528446.089396, "kind": "clap", "text": "2 claps (need 2)", "data": {"count": 2, "required": 2}}}
+{"step": "simulate_sent", "frame": {"type": "state", "state": "waiting_modifier", "claps": 2, "required": 2, "countdown": null, "countdown_total": null, "message": "Claps confirmed - say the category or stay silent", "category": null}}
+{"step": "simulate_sent", "frame": {"type": "event", "ts": 1797528446.089436, "kind": "modifier", "text": "Modifier: fire -> fire", "data": {"phrase": "fire", "category": "fire"}}}
+{"step": "simulate_sent", "frame": {"type": "event", "ts": 1797528446.0894413, "kind": "activation", "text": "Countdown started", "data": {"seconds": 3, "category": "fire"}}}
+{"step": "simulate_sent", "frame": {"type": "state", "state": "countdown", "claps": 2, "required": 2, "countdown": 3, "countdown_total": 3, "message": "Alert in progress - press cancel", "category": "fire"}}
+{"step": "simulate_sent", "frame": {"type": "state", "state": "countdown", "claps": 2, "required": 2, "countdown": 2, "countdown_total": 3, "message": "Alert in progress - press cancel", "category": "fire"}}
+{"step": "simulate_sent", "frame": {"type": "state", "state": "countdown", "claps": 2, "required": 2, "countdown": 1, "countdown_total": 3, "message": "Alert in progress - press cancel", "category": "fire"}}
+{"step": "simulate_sent", "frame": {"type": "state", "state": "countdown", "claps": 2, "required": 2, "countdown": 0, "countdown_total": 3, "message": "Alert in progress - press cancel", "category": "fire"}}
+{"step": "simulate_sent", "frame": {"type": "state", "state": "sent", "claps": 0, "required": 2, "countdown": null, "countdown_total": null, "message": "Alert sent", "category": "fire"}}
+{"step": "simulate_sent", "frame": {"type": "event", "ts": 1797528448.762642, "kind": "sent", "text": "Backend: delivered (event #5)", "data": {"category": "fire", "outcome": "activated"}}}
+{"step": "simulate_sent", "frame": {"type": "state", "state": "idle", "claps": 0, "required": 2, "countdown": null, "countdown_total": null, "message": "Idle", "category": null}}
+{"step": "inject", "frame": {"type": "event", "ts": 1797528451.7556512, "kind": "keyword", "text": "Keyword heard: help", "data": {"phrase": "help"}}}
+{"step": "inject", "frame": {"type": "state", "state": "collecting_claps", "claps": 0, "required": 2, "countdown": null, "countdown_total": null, "message": "Keyword heard - clap now", "category": null}}
+{"step": "inject", "frame": {"type": "event", "ts": 1797528451.7557702, "kind": "error", "text": "clap mismatch: got 1, needed >= 2", "data": {}}}
+{"step": "inject", "frame": {"type": "event", "ts": 1797528451.7557797, "kind": "clap", "text": "Only 1 claps (need 2)", "data": {"count": 1, "required": 2}}}
+{"step": "inject", "frame": {"type": "state", "state": "idle", "claps": 0, "required": 2, "countdown": null, "countdown_total": null, "message": "Idle", "category": null}}
+{"step": "inject", "frame": {"type": "event", "ts": 1797528451.7567554, "kind": "error", "text": "not waiting for claps - ignored", "data": {}}}
+{"step": "inject", "frame": {"type": "event", "ts": 1797528451.7573636, "kind": "keyword", "text": "Keyword heard: help", "data": {"phrase": "help"}}}
+{"step": "inject", "frame": {"type": "state", "state": "collecting_claps", "claps": 0, "required": 2, "countdown": null, "countdown_total": null, "message": "Keyword heard - clap now", "category": null}}
+{"step": "inject", "frame": {"type": "event", "ts": 1797528451.7574313, "kind": "clap", "text": "2 claps (need 2)", "data": {"count": 2, "required": 2}}}
+{"step": "inject", "frame": {"type": "state", "state": "waiting_modifier", "claps": 2, "required": 2, "countdown": null, "countdown_total": null, "message": "Claps confirmed - say the category or stay silent", "category": null}}
+{"step": "inject", "frame": {"type": "event", "ts": 1797528451.7575765, "kind": "modifier", "text": "Modifier: fire -> fire", "data": {"phrase": "fire", "category": "fire"}}}
+{"step": "inject", "frame": {"type": "event", "ts": 1797528451.7575846, "kind": "activation", "text": "Countdown started", "data": {"seconds": 3, "category": "fire"}}}
+{"step": "inject", "frame": {"type": "state", "state": "countdown", "claps": 2, "required": 2, "countdown": 3, "countdown_total": 3, "message": "Alert in progress - press cancel", "category": "fire"}}
+{"step": "inject", "frame": {"type": "event", "ts": 1797528451.7587097, "kind": "cancelled", "text": "Emergency cancelled", "data": {}}}
+{"step": "inject", "frame": {"type": "state", "state": "cancelled", "claps": 0, "required": 2, "countdown": null, "countdown_total": null, "message": "Cancelled", "category": "fire"}}
+{"step": "inject", "frame": {"type": "state", "state": "idle", "claps": 0, "required": 2, "countdown": null, "countdown_total": null, "message": "Idle", "category": null}}
+{"step": "test_alert", "frame": {"type": "test_result", "ok": true, "detail": "Dry run OK: keyword, claps, modifier, countdown and alert all fired. Nothing was sent to the backend."}}
+{"step": "start_stop", "frame": {"type": "state", "state": "listening", "claps": 0, "required": 2, "countdown": null, "countdown_total": null, "message": "Listening for the keyword", "category": null}}
+{"step": "start_stop", "frame": {"type": "event", "ts": 1797528457.3091655, "kind": "error", "text": "listener: No module named 'pyaudio'", "data": {}}}
+{"step": "start_stop", "frame": {"type": "state", "state": "listening", "claps": 0, "required": 2, "countdown": null, "countdown_total": null, "message": "Listening for the keyword", "category": null}}
+{"step": "start_stop", "frame": {"type": "state", "state": "idle", "claps": 0, "required": 2, "countdown": null, "countdown_total": null, "message": "Idle", "category": null}}
+{"step": "start_stop", "frame": {"type": "config", "config": {"keyword": "help", "required_claps": 2, "clap_window": 5.0, "modifier_window": 4.5, "countdown_seconds": 3, "engine": "google", "channel": "backend", "backend_url": "http://127.0.0.1:18000", "mic": null, "device_token_masked": "**********_123"}}}
+{"step": "bad_input", "frame": {"type": "event", "ts": 1797528462.3093622, "kind": "error", "text": "invalid JSON", "data": {}}}
+{"step": "bad_input", "frame": {"type": "event", "ts": 1797528462.3099384, "kind": "error", "text": "unknown message type: no_such_command", "data": {}}}
+{"step": "bad_input", "frame": {"type": "event", "ts": 1797528462.310534, "kind": "error", "text": "message must be an object with a string 'type'", "data": {}}}
+{"step": "bad_input", "frame": {"type": "event", "ts": 1797528462.3110726, "kind": "error", "text": "config rejected - countdown_seconds: must be between 1 and 120", "data": {}}}

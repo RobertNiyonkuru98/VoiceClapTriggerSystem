@@ -48,6 +48,7 @@ class Node:
         self.system.on(self._on_event)
         self.listener: Listener | None = None
         self._posts: list[threading.Thread] = []
+        self.serve_ui = False                  # True when the UI bridge is up (set by main)
         self.flush_interval = 30.0
         self.heartbeat_interval = 60.0
 
@@ -184,6 +185,13 @@ class Node:
         if sys.stdin and sys.stdin.isatty():
             threading.Thread(target=self._stdin_cancel, daemon=True).start()
 
+        if simulate and self.serve_ui:
+            # UI-driven simulation: stay up so the screen can run its own scripted flows.
+            log.info("SIMULATE with UI bridge: no mic, waiting for UI commands")
+            self.stop_event.wait()
+            self.flush_pending_alert()
+            self.drain()
+            return
         if simulate:
             log.info("SIMULATE: running one scripted emergency (no mic)")
             with self.lock:
@@ -217,7 +225,7 @@ def main(argv=None) -> int:
     ap.add_argument("--no-gpio", action="store_true")
     ap.add_argument("--countdown", type=int, help="override countdown seconds")
     ap.add_argument("--no-voice", action="store_true", help="disable spoken prompts")
-    ap.add_argument("--simulate", action="store_true", help="no mic: run one scripted emergency and exit")
+    ap.add_argument("--simulate", action="store_true", help="no mic: run one scripted emergency and exit (with --ui-port: stay up for the UI)")
     ap.add_argument("--spool", default="mteas_spool.jsonl", help="file for alerts that could not be sent")
     ap.add_argument("--log-file", default="emergency_events.log")
     ap.add_argument("--ui-port", type=int, default=0,
@@ -248,6 +256,7 @@ def main(argv=None) -> int:
             from pi.ui_server import UiBridge, UiServer
             ui = UiServer(UiBridge(node, config_path=args.config), port=args.ui_port)
             ui.start()
+            node.serve_ui = True
         except Exception as exc:          # the UI is optional: never stop the safety node
             log.error("UI bridge not started: %s", exc)
             ui = None
