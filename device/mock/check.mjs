@@ -11,6 +11,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 let state = initialState
 const types = new Set()
 const states = new Set()
+let levelsFromMic = false
 
 try {
   await sleep(600)
@@ -18,6 +19,7 @@ try {
   ws.on('message', (raw) => {
     const f = JSON.parse(raw.toString())
     types.add(f.type)
+    if (f.type === 'level' && f.source === 'mic' && typeof f.threshold === 'number') levelsFromMic = true
     if (f.type === 'state') states.add(f.state)
     state = reduce(state, f)
   })
@@ -69,10 +71,14 @@ try {
   tx({ type: 'cancel' }); await until(() => state.engine.state === 'cancelled', 'manual cancel')
   tx({ type: 'stop' })
 
-  for (const t of ['state', 'link', 'spool', 'event', 'config', 'level', 'mics', 'calibration', 'link_result', 'test_result'])
+  for (const t of ['state', 'link', 'spool', 'event', 'config', 'level', 'mics', 'calibration', 'link_result', 'test_result', 'heard', 'window', 'mic'])
     assert.ok(types.has(t), `mock emitted ${t}`)
   for (const s of ['idle', 'listening', 'collecting_claps', 'waiting_modifier', 'countdown', 'sent', 'cancelled'])
     assert.ok(states.has(s), `mock emitted state ${s}`)
+  assert.equal(state.mic.status, 'live')
+  assert.ok(state.heard && state.heard.text, 'a heard phrase reached the reducer')
+  assert.ok(state.events.some((e) => e.kind === 'heard' && eventSentence(e).includes('not the keyword')), 'unmatched phrase on the timeline')
+  assert.ok(levelsFromMic, 'mic level frames carry a threshold')
   for (const e of state.events) assert.ok(!/[{}]|\[object/.test(eventSentence(e)))
   console.log(`OK: ${types.size} frame types, ${states.size} states, ${state.events.length} events handled by reducer`)
   ws.close()

@@ -82,3 +82,62 @@ test('ws url + backoff', () => {
   assert.ok(backoffDelay(0) < backoffDelay(3))
   assert.equal(backoffDelay(50), 15000)
 })
+
+// ---- live feedback frames
+import { isHearing, levelWord, windowLabel, heardVisible, heardLabel, micInfo, clapDots, HEARD_FADE_MS } from '../src/lib/feedback.js'
+
+test('level frame: threshold + source, old shape still works', () => {
+  const s = run({ type: 'level', value: 0.3, threshold: 0.5, source: 'mic', _at: 1000 })
+  assert.deepEqual(s.levelMeta, { threshold: 0.5, source: 'mic', at: 1000 })
+  const old = run({ type: 'level', value: 0.3 }) // pre-feature frame
+  assert.equal(old.level, 0.3)
+  assert.equal(old.levelMeta.threshold, null)
+  assert.equal(old.levelMeta.source, null)
+  assert.equal(run({ type: 'level', value: 0.2, threshold: 9, source: 'weird' }).levelMeta.threshold, 1)
+})
+test('heard frame: last phrase + timeline sentence', () => {
+  const s = run(
+    { type: 'heard', stage: 'keyword', text: 'good morning', matched: false, ts: 5, _at: 10 },
+    { type: 'heard', stage: 'keyword', text: 'please help', matched: true, ts: 6, _at: 20 },
+  )
+  assert.deepEqual(s.heard, { stage: 'keyword', text: 'please help', matched: true, ts: 6, at: 20 })
+  assert.equal(s.events.length, 2)
+  assert.equal(eventSentence(s.events[1]), 'Heard "good morning" - not the keyword')
+  assert.equal(eventSentence(s.events[0]), 'Heard "please help" - keyword matched')
+  const m = run({ type: 'heard', stage: 'modifier', text: 'fire', matched: true, ts: 1 })
+  assert.equal(eventSentence(m.events[0]), 'Heard "fire" - category recognised')
+  assert.equal(eventSentence(run({ type: 'heard', stage: 'modifier', text: 'xx', matched: false }).events[0]), 'Heard "xx" - not a category')
+  assert.equal(run({ type: 'heard', stage: 'keyword', text: '  ', matched: true }).heard, null) // empty ignored
+})
+test('window frame', () => {
+  assert.deepEqual(run({ type: 'window', name: 'claps', seconds_left: 4.5, _at: 7 }).window, { name: 'claps', seconds_left: 4.5, at: 7 })
+  assert.equal(run({ type: 'window', name: 'idle', seconds_left: 3 }).window.seconds_left, null)
+  assert.equal(run({ type: 'window', name: 'zzz', seconds_left: 3 }).window.name, 'idle')
+})
+test('mic frame', () => {
+  assert.deepEqual(run({ type: 'mic', status: 'live', name: 'USB' }).mic, { status: 'live', name: 'USB', detail: null })
+  assert.equal(run({ type: 'mic', status: 'simulated', name: null }).mic.status, 'simulated')
+  assert.equal(run({ type: 'mic', status: 'error', name: 'x', detail: 'stream closed' }).mic.detail, 'stream closed')
+  assert.equal(run({ type: 'mic', status: 'bogus' }).mic.status, 'unavailable')
+  assert.equal(initialState.mic.status, 'unknown') // an old engine never sends it
+})
+test('feedback helpers', () => {
+  assert.equal(isHearing(0.01, 0.4), false)
+  assert.equal(isHearing(0.25, 0.4), true)
+  assert.equal(isHearing(0.05, null), true)
+  const mic = { status: 'live' }
+  const fresh = { threshold: 0.4, at: 1000 }
+  assert.equal(levelWord({ mic, level: 0.3, levelMeta: fresh, window: { name: 'idle' }, now: 1200 }), 'Hearing sound')
+  assert.equal(levelWord({ mic, level: 0.01, levelMeta: fresh, window: { name: 'idle' }, now: 1200 }), 'Quiet')
+  assert.equal(levelWord({ mic, level: 0.3, levelMeta: fresh, window: { name: 'keyword', seconds_left: 0 }, now: 9000 }), 'Recognising speech...')
+  assert.equal(levelWord({ mic, level: 0.3, levelMeta: fresh, window: { name: 'idle' }, now: 9000 }), 'Waiting for audio')
+  assert.match(levelWord({ mic: { status: 'simulated' }, level: 0, levelMeta: fresh, window: {}, now: 1 }), /simulated/)
+  assert.equal(windowLabel({ name: 'claps', seconds_left: 2.2 }), 'Clap now - 3 s left')
+  assert.equal(windowLabel({ name: 'idle', seconds_left: null }), null)
+  assert.equal(heardVisible({ at: 0 }, HEARD_FADE_MS - 1), true)
+  assert.equal(heardVisible({ at: 0 }, HEARD_FADE_MS + 1), false)
+  assert.equal(heardLabel({ stage: 'keyword', matched: false }), 'not matched')
+  assert.equal(micInfo({ status: 'simulated' }).label, 'Simulated (no mic)')
+  assert.ok(micInfo({ status: 'unavailable' }).help)
+  assert.deepEqual(clapDots(1, 2), [true, false])
+})

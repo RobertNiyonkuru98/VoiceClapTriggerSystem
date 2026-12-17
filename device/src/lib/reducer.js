@@ -19,6 +19,10 @@ export const initialState = {
   events: [], // newest first
   config: null,
   level: 0,
+  levelMeta: { threshold: null, source: null, at: 0 }, // at = local receive time (ms)
+  heard: null, // last recognised phrase { stage, text, matched, ts, at }
+  window: { name: 'idle', seconds_left: null, at: 0 },
+  mic: { status: 'unknown', name: null, detail: null },
   mics: null, // null = not asked yet
   calibration: { status: 'idle', threshold: null },
   linkResult: null,
@@ -39,6 +43,9 @@ const LINKS = ['linked', 'connecting', 'offline']
 const num = (v, d = null) => (typeof v === 'number' && Number.isFinite(v) ? v : d)
 const str = (v, d = '') => (typeof v === 'string' ? v : d)
 const clamp01 = (v) => Math.min(1, Math.max(0, v))
+const nowMs = (a) => num(a && a._at, Date.now())
+const WINDOWS = ['keyword', 'claps', 'modifier', 'idle']
+const MIC_STATUS = ['live', 'simulated', 'unavailable', 'error']
 
 let localId = 0
 
@@ -93,7 +100,52 @@ export function reduce(state, action) {
         ? { ...state, config: action.config }
         : state
     case 'level':
-      return { ...state, level: clamp01(num(action.value, 0)) }
+      return {
+        ...state,
+        level: clamp01(num(action.value, 0)),
+        levelMeta: {
+          threshold: num(action.threshold) === null ? null : clamp01(num(action.threshold)),
+          source: action.source === 'mic' || action.source === 'calibration' ? action.source : null,
+          at: nowMs(action),
+        },
+      }
+    case 'heard': {
+      const text = str(action.text).trim()
+      if (!text) return state
+      const stage = action.stage === 'modifier' ? 'modifier' : 'keyword'
+      const matched = action.matched === true
+      const ts = num(action.ts, Date.now() / 1000)
+      const ev = {
+        id: ++localId,
+        ts,
+        kind: 'heard',
+        text,
+        data: { stage, text, matched },
+      }
+      return {
+        ...state,
+        heard: { stage, text, matched, ts, at: nowMs(action) },
+        events: [ev, ...state.events].slice(0, MAX_EVENTS),
+      }
+    }
+    case 'window': {
+      const name = WINDOWS.includes(action.name) ? action.name : 'idle'
+      return {
+        ...state,
+        window: { name, seconds_left: name === 'idle' ? null : num(action.seconds_left), at: nowMs(action) },
+      }
+    }
+    case 'mic': {
+      const status = MIC_STATUS.includes(action.status) ? action.status : 'unavailable'
+      return {
+        ...state,
+        mic: {
+          status,
+          name: typeof action.name === 'string' ? action.name : null,
+          detail: typeof action.detail === 'string' ? action.detail : null,
+        },
+      }
+    }
     case 'mics':
       return {
         ...state,

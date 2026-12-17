@@ -88,7 +88,8 @@ class BridgeTests(unittest.TestCase):
 
     def test_initial_snapshot(self):
         types = [m["type"] for m in self.bridge.snapshot()]
-        self.assertEqual(types, ["state", "link", "spool", "config"])
+        # the original four frames keep their order; `mic` is appended (old clients ignore unknown types)
+        self.assertEqual(types, ["state", "link", "spool", "config", "mic"])
         snap = {m["type"]: m for m in self.bridge.snapshot()}
         self.assertEqual(snap["state"]["state"], "idle")
         self.assertEqual(snap["state"]["required"], 2)
@@ -328,8 +329,8 @@ class ServerTests(unittest.TestCase):
 
     def test_connect_gets_snapshot_and_handles_bad_json(self):
         with connect(self.url, origin="http://localhost:5173") as ws:
-            got = [json.loads(ws.recv(timeout=3))["type"] for _ in range(4)]
-            self.assertEqual(got, ["state", "link", "spool", "config"])
+            got = [json.loads(ws.recv(timeout=3))["type"] for _ in range(5)]
+            self.assertEqual(got, ["state", "link", "spool", "config", "mic"])
             ws.send("{{{")
             msg = json.loads(ws.recv(timeout=3))
             self.assertEqual((msg["type"], msg["kind"]), ("event", "error"))
@@ -347,7 +348,7 @@ class ServerTests(unittest.TestCase):
 
     def test_engine_event_is_broadcast(self):
         with connect(self.url) as ws:
-            for _ in range(4):
+            for _ in range(5):
                 ws.recv(timeout=3)
             with self.node.lock:
                 self.node.system.inject_keyword("help")

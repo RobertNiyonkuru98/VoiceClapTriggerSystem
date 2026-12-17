@@ -1,0 +1,50 @@
+{"step": "snapshot", "frame": {"type": "state", "state": "idle", "claps": 0, "required": 2, "countdown": null, "countdown_total": null, "message": "Idle", "category": null}}
+{"step": "snapshot", "frame": {"type": "link", "status": "linked", "household": "Fake Home"}}
+{"step": "snapshot", "frame": {"type": "spool", "count": 0}}
+{"step": "snapshot", "frame": {"type": "config", "config": {"keyword": "help", "required_claps": 2, "clap_window": 1.5, "modifier_window": 1.0, "countdown_seconds": 10, "engine": "google", "channel": "backend", "backend_url": "https://mteas-backend.onrender.com", "mic": null, "device_token_masked": "***************0000"}}}
+{"step": "snapshot", "frame": {"type": "mic", "status": "unavailable", "name": "System default microphone"}}
+{"step": "snapshot", "frame": {"type": "config", "config": {"keyword": "help", "required_claps": 2, "clap_window": 1.5, "modifier_window": 1.0, "countdown_seconds": 10, "engine": "google", "channel": "backend", "backend_url": "https://mteas-backend.onrender.com", "mic": null, "device_token_masked": "***************0000"}}}
+{"step": "listening", "frame": {"type": "mic", "status": "live", "name": "System default microphone"}}
+{"step": "listening", "frame": {"type": "level", "value": 0.0381, "threshold": 0.5, "source": "mic"}}
+{"step": "listening", "frame": {"type": "window", "name": "keyword", "seconds_left": 1.0}}
+{"step": "listening", "frame": {"type": "level", "value": 0.0381, "threshold": 0.5, "source": "mic"}}
+{"step": "listening", "frame": {"type": "level", "value": 0.0381, "threshold": 0.5, "source": "mic"}}
+{"step": "listening", "frame": {"type": "level", "value": 0.0381, "threshold": 0.5, "source": "mic"}}
+{"step": "listening", "frame": {"type": "level", "value": 0.0381, "threshold": 0.5, "source": "mic"}}
+{"step": "listening", "frame": {"type": "window", "name": "keyword", "seconds_left": 0.5}}
+{"step": "listening", "frame": {"type": "level", "value": 0.0381, "threshold": 0.5, "source": "mic"}}
+{"step": "listening", "frame": {"type": "level", "value": 0.0381, "threshold": 0.5, "source": "mic"}}
+{"step": "listening", "frame": {"type": "level", "value": 0.0381, "threshold": 0.5, "source": "mic"}}
+{"step": "listening", "frame": {"type": "level", "value": 0.0381, "threshold": 0.5, "source": "mic"}}
+{"step": "listening", "frame": {"type": "window", "name": "keyword", "seconds_left": 0.0}}
+{"step": "listening", "frame": {"type": "heard", "stage": "keyword", "text": "good morning", "matched": false, "ts": 1797535449.5760508}}
+{"step": "listening", "frame": {"type": "window", "name": "keyword", "seconds_left": 1.0}}
+{"step": "listening", "frame": {"type": "level", "value": 0.0381, "threshold": 0.5, "source": "mic"}}
+{"step": "listening", "frame": {"type": "level", "value": 0.0381, "threshold": 0.5, "source": "mic"}}
+{"step": "listening", "frame": {"type": "level", "value": 0.0381, "threshold": 0.5, "source": "mic"}}
+{"step": "listening", "frame": {"type": "window", "name": "keyword", "seconds_left": 0.5}}
+{"step": "listening", "frame": {"type": "window", "name": "keyword", "seconds_left": 0.0}}
+{"step": "listening", "frame": {"type": "heard", "stage": "keyword", "text": "please help me", "matched": true, "ts": 1797535450.5933554}}
+{"step": "listening", "frame": {"type": "event", "ts": 1797535450.5941815, "kind": "keyword", "text": "Keyword heard: please help me", "data": {"phrase": "please help me"}}}
+{"step": "listening", "frame": {"type": "state", "state": "collecting_claps", "claps": 0, "required": 2, "countdown": null, "countdown_total": null, "message": "Keyword heard - clap now", "category": null}}
+{"step": "listening", "frame": {"type": "window", "name": "claps", "seconds_left": 1.5}}
+{"step": "listening", "frame": {"type": "state", "state": "collecting_claps", "claps": 0, "required": 2, "countdown": null, "countdown_total": null, "message": "Keyword heard - clap now", "category": null}}
+{"step": "listening", "frame": {"type": "state", "state": "collecting_claps", "claps": 1, "required": 2, "countdown": null, "countdown_total": null, "message": "Keyword heard - clap now", "category": null}}
+{"step": "listening", "frame": {"type": "window", "name": "claps", "seconds_left": 1.0}}
+{"step": "listening", "frame": {"type": "state", "state": "collecting_claps", "claps": 2, "required": 2, "countdown": null, "countdown_total": null, "message": "Keyword heard - clap now", "category": null}}
+{"step": "listening", "frame": {"type": "window", "name": "claps", "seconds_left": 0.5}}
+{"step": "listening", "frame": {"type": "state", "state": "collecting_claps", "claps": 3, "required": 2, "countdown": null, "countdown_total": null, "message": "Keyword heard - clap now", "category": null}}
+{"step": "listening", "frame": {"type": "window", "name": "claps", "seconds_left": 0.0}}
+{"step": "listening", "frame": {"type": "window", "name": "idle", "seconds_left": null}}
+{"step": "listening", "frame": {"type": "event", "ts": 1797535452.1804311, "kind": "clap", "text": "3 claps (need 2)", "data": {"count": 3, "required": 2}}}
+{"step": "listening", "frame": {"type": "state", "state": "waiting_modifier", "claps": 3, "required": 2, "countdown": null, "countdown_total": null, "message": "Claps confirmed - say the category or stay silent", "category": null}}
+{"step": "listening", "frame": {"type": "window", "name": "modifier", "seconds_left": 1.0}}
+{"step": "modifier", "frame": {"type": "window", "name": "modifier", "seconds_left": 0.5}}
+{"step": "modifier", "frame": {"type": "window", "name": "modifier", "seconds_left": 0.0}}
+{"step": "modifier", "frame": {"type": "heard", "stage": "modifier", "text": "fire", "matched": true, "ts": 1797535453.2800438}}
+{"step": "modifier", "frame": {"type": "window", "name": "idle", "seconds_left": null}}
+{"step": "modifier", "frame": {"type": "event", "ts": 1797535453.2809963, "kind": "modifier", "text": "Modifier: fire -> fire", "data": {"phrase": "fire", "category": "fire"}}}
+{"step": "modifier", "frame": {"type": "event", "ts": 1797535453.2810662, "kind": "activation", "text": "Countdown started", "data": {"seconds": 10, "category": "fire"}}}
+{"step": "modifier", "frame": {"type": "state", "state": "countdown", "claps": 3, "required": 2, "countdown": 10, "countdown_total": 10, "message": "Alert in progress - press cancel", "category": "fire"}}
+{"step": "modifier", "frame": {"type": "event", "ts": 1797535453.2844243, "kind": "cancelled", "text": "Emergency cancelled", "data": {}}}
+{"step": "modifier", "frame": {"type": "state", "state": "cancelled", "claps": 0, "required": 2, "countdown": null, "countdown_total": null, "message": "Cancelled", "category": "fire"}}

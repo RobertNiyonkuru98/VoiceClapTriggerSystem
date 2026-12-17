@@ -77,6 +77,8 @@ class Listener:
         on_clap_progress: Optional[Callable[[str], None]] = None,
         clock: Callable[[], float] = time.time,
         lock: Optional[threading.RLock] = None,
+        on_heard: Optional[Callable[[str, str, bool], None]] = None,
+        on_window: Optional[Callable[[str, Optional[float]], None]] = None,
     ):
         self.config = config
         self.system = system
@@ -89,6 +91,11 @@ class Listener:
         # with a time-left suffix). None -> falls back to on_status.
         self.on_clap_progress = on_clap_progress
         self.clock = clock
+        # Observation-only hooks (UI feedback); they never influence the flow.
+        #   on_heard(stage, text, matched): every non-empty recognised phrase
+        #   on_window(name, seconds_left): "keyword"|"claps"|"modifier"|"idle"
+        self.on_heard = on_heard
+        self.on_window = on_window
         self._lock = lock or nullcontext()
         self._running = False
         self._thread: Optional[threading.Thread] = None
@@ -148,6 +155,21 @@ class Listener:
             self.system.clap.threshold = cfg.threshold
             self.on_status(f"Using saved threshold: {cfg.threshold} - listening (say the keyword)")
 
+    # ---------------------------------------------------------------- hooks
+    def _heard(self, stage: str, text: str, matched: bool) -> None:
+        if self.on_heard and text:
+            try:
+                self.on_heard(stage, text, matched)
+            except Exception:
+                pass
+
+    def _window(self, name: str, left: Optional[float]) -> None:
+        if self.on_window:
+            try:
+                self.on_window(name, left)
+            except Exception:
+                pass
+
     # ---------------------------------------------------------------- cycle
     def run_cycle(self, stream) -> None:
         """One pass: keyword window -> (claps -> modifier). Returns when done."""
@@ -160,6 +182,7 @@ class Listener:
         with self._lock:
             counting_down = self.system.alert.is_active()
         if counting_down:
+            self._window("idle", None)
             self._flush(stream, cfg, 1)
             return
 
@@ -169,8 +192,12 @@ class Listener:
             data = stream.read(cfg.mic_block_size)
             self.on_mic_level(block_energy(data))
             frames.append(data)
+            self._window("keyword", max(0.0, cfg.modifier_window_seconds - (self.clock() - start)))
+        self._window("keyword", 0.0)      # recognising (the recogniser may block on the network)
         phrase = self.recognizer(frames, cfg.mic_sample_rate)
-        if not keyword_recognized(phrase, cfg.keyword):
+        matched = keyword_recognized(phrase, cfg.keyword)
+        self._heard("keyword", phrase, matched)
+        if not matched:
             return
 
         self.on_status(f"Heard '{phrase}' - clap now")
@@ -223,6 +250,7 @@ class Listener:
             e = block_energy(stream.read(cfg.mic_block_size))
             energies.append(e)
             self.on_mic_level(e)
+            self._window("claps", max(0.0, cfg.clap_window_seconds - (self.clock() - start)))
             current, _ = detect_claps(energies, bd, self.system.clap.threshold)
             if current != last:
                 last = current
@@ -232,6 +260,7 @@ class Listener:
                     self.on_clap_progress(f"{msg} - {left:.0f}s left")
                 else:
                     self.on_status(msg)
+        self._window("idle", None)
         count, _ = self.system.clap.analyze(energies, bd)
         if not self._inject(STATE_CLAP, self.system.inject_claps, count):
             return None
@@ -242,8 +271,15 @@ class Listener:
         frames: List[bytes] = []
         start = self.clock()
         while self.clock() - start < cfg.modifier_window_seconds and self._running:
-            frames.append(stream.read(cfg.mic_block_size))
+            data = stream.read(cfg.mic_block_size)
+            self.on_mic_level(block_energy(data))
+            frames.append(data)
+            self._window("modifier", max(0.0, cfg.modifier_window_seconds - (self.clock() - start)))
+        self._window("modifier", 0.0)     # recognising
         mod = self.recognizer(frames, cfg.mic_sample_rate) or None
+        if mod:
+            self._heard("modifier", mod, self.system.modifier.classify(mod) is not None)
+        self._window("idle", None)
         if mod:
             self.on_status(f"Modifier heard: '{mod}'")
             self.voice.speak(f"Modifier received: {mod}.")

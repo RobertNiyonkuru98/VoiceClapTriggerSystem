@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import Ring from './Ring.jsx'
+import LiveFeedback from './LiveFeedback.jsx'
 import { msg } from '../lib/protocol.js'
 
 const WORDS = {
@@ -102,6 +103,8 @@ export default function Home({ state, send }) {
       <div className="sr-only" aria-live="polite">
         {!counting ? `${word}. ${sub}` : ''}
       </div>
+
+      <LiveFeedback state={state} />
 
       <div className="actions">
         <button

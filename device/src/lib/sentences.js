@@ -29,6 +29,13 @@ export function eventSentence(ev) {
       const p = pick(d, 'phrase')
       return p ? `Modifier heard: "${p}"` : 'Modifier heard'
     }
+    case 'heard': {
+      const t = pick(d, 'text')
+      const m = d.matched === true
+      if (!t) return 'Heard something'
+      if (d.stage === 'modifier') return m ? `Heard "${t}" - category recognised` : `Heard "${t}" - not a category`
+      return m ? `Heard "${t}" - keyword matched` : `Heard "${t}" - not the keyword`
+    }
     case 'activation': {
       const s = pick(d, 'countdown', 'seconds')
       return isNum(s) ? `Countdown started - alert in ${s} seconds` : 'Countdown started'
