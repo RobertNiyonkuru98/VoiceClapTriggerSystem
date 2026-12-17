@@ -22,6 +22,17 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(json.dumps({"id": len(Handler.received)}).encode())
 
+    get_script = []      # (code, body dict) for GET /api/devices/me
+    get_headers = []
+
+    def do_GET(self):
+        Handler.get_headers.append(self.headers.get("X-Device-Token"))
+        code, body = Handler.get_script.pop(0) if Handler.get_script else (200, {"household_name": "H"})
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write(json.dumps(body).encode())
+
     def log_message(self, *a):
         pass
 
@@ -174,6 +185,22 @@ class BackendClientTests(unittest.TestCase):
         self.assertFalse(ok)
         self.assertFalse(retryable)
         self.assertIn("REJECTED", msg)
+
+    def test_whoami_ok_unsupported_and_rejected(self):
+        Handler.get_script, Handler.get_headers = [], []
+        ok, info, msg, code = self.client.whoami()
+        self.assertTrue(ok)
+        self.assertEqual((info["household_name"], code), ("H", 200))
+        self.assertEqual(Handler.get_headers, ["dev_abc"])
+        self.assertEqual(Handler.received, [])               # no POST: nothing written server side
+        Handler.get_script = [(404, {"detail": "Not Found"})]
+        self.assertEqual(self.client.whoami(), (False, None, "unsupported", 404))
+        Handler.get_script = [(401, {"detail": "x"})]
+        ok, info, msg, code = self.client.whoami()
+        self.assertEqual((ok, info, code), (False, None, 401))
+        self.assertIn("REJECTED", msg)
+        down = BackendClient("http://127.0.0.1:9", "t", timeout_s=1)
+        self.assertFalse(down.whoami()[0])
 
     def test_cancelled_events_are_not_spooled(self):
         Handler.script = [500, 500, 500]

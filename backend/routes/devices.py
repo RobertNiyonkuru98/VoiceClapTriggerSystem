@@ -2,12 +2,16 @@
 
 POST /api/devices/heartbeat  {"device_id": "<device_token>"}
 Devices call it about once a minute; a dispatch also counts as "seen".
+
+GET /api/devices/me   header  X-Device-Token: <device_token>
+Read-only identity check for the device UI ("which household am I linked to?").
+It never updates last_seen and never returns the token or any contact details.
 """
 from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
@@ -52,3 +56,20 @@ async def heartbeat(body: Heartbeat, db: AsyncSession = Depends(get_db)):
     household.last_seen = datetime.now(timezone.utc)
     await db.commit()
     return {"status": "ok", "server_time": household.last_seen.isoformat()}
+
+
+@router.get("/devices/me", summary="Who is this device? (read-only)",
+            dependencies=[Depends(limit("device_me", "MTEAS_RL_DEVICE_ME", 60))])
+async def device_me(x_device_token: str | None = Header(default=None),
+                    db: AsyncSession = Depends(get_db)):
+    """Token comes in a header (not the query string, which gets logged). Does NOT touch last_seen."""
+    household = None
+    if x_device_token:
+        result = await db.execute(select(Household).where(Household.device_token == x_device_token))
+        household = result.scalars().first()
+    if not household:
+        raise HTTPException(status_code=401, detail="Unknown device token")
+    info = device_status(household.last_seen)
+    # A household has no separate display name: owner_name is what the admin console shows.
+    return {"household_name": household.owner_name, "owner_name": household.owner_name,
+            "status": info["status"], "last_seen": info["last_seen"]}

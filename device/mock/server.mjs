@@ -21,6 +21,7 @@ const config = {
   engine: 'vosk',
   channel: 'https',
   backend_url: '',
+  mic: null,
   device_token_masked: '', // empty => first-run wizard
 }
 let secretToken = ''
@@ -142,6 +143,12 @@ function handle(ws, m) {
       for (const k of ['keyword', 'engine', 'channel', 'backend_url']) if (typeof c[k] === 'string') config[k] = c[k]
       for (const k of ['required_claps', 'clap_window', 'modifier_window', 'countdown_seconds'])
         if (typeof c[k] === 'number') config[k] = c[k]
+      if ('mic' in c) {
+        // real bridge: string id -> int, null/''/'default' = system default, anything else is rejected
+        if (c.mic === null || c.mic === '' || c.mic === 'default') config.mic = null
+        else if (typeof c.mic === 'string' && /^\d{1,4}$/.test(c.mic)) config.mic = c.mic
+        else return send(ws, { type: 'event', ts: Date.now() / 1000, kind: 'error', text: 'config rejected - mic: must be a device id (a whole number)', data: {} })
+      }
       if (typeof c.device_token === 'string' && c.device_token) {
         secretToken = c.device_token
         config.device_token_masked = mask(secretToken)

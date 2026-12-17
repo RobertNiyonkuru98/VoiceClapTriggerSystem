@@ -44,7 +44,9 @@ CONFIG_KEYS = {
     "clap_window": "clap_window_seconds", "modifier_window": "modifier_window_seconds",
     "countdown_seconds": "countdown_seconds", "engine": "keyword_engine",
     "channel": "dispatch_channel", "backend_url": "backend_url",
+    "mic": "mic_device_index",
 }
+CLAP_PROGRESS_RE = re.compile(r"^(\d+) clap\(s\) detected - need (\d+)")
 
 
 def mask_token(token: Optional[str]) -> str:
@@ -87,7 +89,20 @@ VALIDATORS: Dict[str, Callable[[Any], Any]] = {
     "channel": lambda v: _str(v, {"simulated", "email", "backend"}),
     "backend_url": lambda v: _valid_url(v),
     "device_token": lambda v: _str(v, maxlen=200),
+    "mic": lambda v: _mic(v),
 }
+
+
+def _mic(v):
+    """UI mic id (string from list_mics, e.g. "3") -> PyAudio device index; None/"" = system default."""
+    if v is None or (isinstance(v, str) and v.strip() in ("", "default")):
+        return None
+    if isinstance(v, bool) or not isinstance(v, (str, int)):
+        raise ValueError("must be a device id")
+    s = str(v).strip()
+    if not re.fullmatch(r"\d{1,4}", s):
+        raise ValueError("must be a device id (a whole number)")
+    return int(s)
 
 
 def _valid_url(v):
@@ -133,7 +148,7 @@ def default_mic_lister() -> List[dict]:
 def default_ambient_reader(cfg, on_level: Callable[[float], None]) -> List[float]:
     from mteas.clap_detector import block_energy
     from mteas.listener import PyAudioStream
-    stream = PyAudioStream(cfg)
+    stream = PyAudioStream(cfg, getattr(cfg, "mic_device_index", None))
     try:
         ambient, t0 = [], time.time()
         while time.time() - t0 < 1.0:
@@ -151,7 +166,7 @@ class UiBridge:
                  ambient_reader: Callable = default_ambient_reader,
                  client_factory: Callable[[str, str], Any] = None,
                  listener_factory: Optional[Callable[[], Any]] = None,
-                 spool_poll_s: float = 5.0):
+                 spool_poll_s: float = 5.0, link_poll_s: float = 60.0):
         self.node = node
         self.config_path = config_path
         self.mic_lister = mic_lister
@@ -159,6 +174,9 @@ class UiBridge:
         self.client_factory = client_factory or (lambda url, tok: BackendClient(url, tok))
         self.listener_factory = listener_factory
         self.spool_poll_s = spool_poll_s
+        self.link_poll_s = link_poll_s
+        self._household: Optional[str] = None
+        self._link_lock = threading.Lock()
         self._sinks: List[Callable[[dict], None]] = []
         self._sinks_lock = threading.Lock()
         self._lock = threading.RLock()
@@ -175,19 +193,23 @@ class UiBridge:
         self._tap = _NodeLogTap(self)
         self._started = False
         self._busy = False                         # calibration in progress
+        self._outcomes: List[tuple] = []           # posted outcomes awaiting their "backend: ..." log line
 
     # ------------------------------------------------------------ lifecycle
     def start(self) -> None:
         if self._started:
             return
         self._started = True
-        self.node.system.on(self._on_engine)
+        # Observe BEFORE the node's own observer: that one starts the POST thread, whose
+        # "backend: ..." log line must find its outcome already queued here.
+        self.node.system._observers.insert(0, self._on_engine)
         self.node.system.logger.on_log(self._on_logger)
         nl = logging.getLogger("mteas.node")
         if nl.getEffectiveLevel() > logging.INFO:     # the tap needs INFO records
             nl.setLevel(logging.INFO)
         nl.addHandler(self._tap)
         threading.Thread(target=self._spool_loop, name="ui-spool", daemon=True).start()
+        threading.Thread(target=self._link_loop, name="ui-link", daemon=True).start()
 
     def close(self) -> None:
         self._stop.set()
@@ -234,7 +256,7 @@ class UiBridge:
                     else self._message, "category": self._category}
 
     def link_msg(self) -> dict:
-        return {"type": "link", "status": self._link, "household": None}
+        return {"type": "link", "status": self._link, "household": self._household}
 
     def spool_msg(self) -> dict:
         return {"type": "spool", "count": self._spool}
@@ -245,6 +267,7 @@ class UiBridge:
             "keyword": c.keyword, "required_claps": c.clap_pattern, "clap_window": c.clap_window_seconds,
             "modifier_window": c.modifier_window_seconds, "countdown_seconds": c.countdown_seconds,
             "engine": c.keyword_engine, "channel": c.dispatch_channel, "backend_url": c.backend_url,
+            "mic": None if c.mic_device_index is None else str(c.mic_device_index),
             "device_token_masked": mask_token(c.device_token)}}
 
     def snapshot(self) -> List[dict]:
@@ -281,6 +304,7 @@ class UiBridge:
         elif name == "modifier":
             self._event("modifier", f"Modifier: {d.get('phrase') or '(none)'} -> {d.get('category') or 'general'}", d)
         elif name == "countdown_start":
+            self._event("activation", "Countdown started", {"seconds": d.get("seconds"), "category": d.get("category")})
             self._set_state("countdown", "Alert in progress - press cancel", countdown=d.get("seconds"),
                             total=d.get("seconds"), category=d.get("category"), claps=self._claps)
         elif name == "countdown_tick":
@@ -289,9 +313,10 @@ class UiBridge:
                                 total=self._countdown_total, category=self._category, claps=self._claps)
         elif name == "alert":
             ev = d.get("event", {})
-            self._event("activation", "Emergency alert triggered", {"category": ev.get("category")})
+            self._outcomes.append(("activated", ev.get("category")))
             self._hold("sent", "Alert sent", ev.get("category"))
         elif name == "cancelled":
+            self._outcomes.append(("cancelled", d.get("event", {}).get("category")))
             self._event("cancelled", "Emergency cancelled", {})
             self._hold("cancelled", "Cancelled", d.get("event", {}).get("category"))
         elif name == "state":
@@ -325,21 +350,66 @@ class UiBridge:
         if entry.get("type") == "error":
             self._event("error", str(entry.get("message", "error")), {})
 
+    def _note_listener_status(self, msg: str) -> None:
+        """Listener status lines ("2 clap(s) detected - need 2") -> live clap count (observation only)."""
+        m = CLAP_PROGRESS_RE.match(msg)
+        if not m:
+            return
+        with self._lock:
+            if self._ui_state != "collecting_claps":
+                return
+            self._claps = int(m.group(1))
+            out = self.state_msg()
+        self.publish(out)
+
     def _on_node_log(self, record: logging.LogRecord) -> None:
         msg = record.getMessage()
+        if record.name == "mteas.node" and record.levelno == logging.INFO:
+            self._note_listener_status(msg)
         if record.name == "mteas.node" and record.msg == "backend: %s":
+            # the node POSTs both "activated" and "cancelled" records; only the first is an "alert sent"
+            outcome, category = self._outcomes.pop(0) if self._outcomes else ("activated", None)
             if record.levelno >= logging.ERROR:
-                self._event("error", f"Backend: {msg[9:]}", {})
-            else:
-                self._event("sent", f"Backend: {msg[9:]}", {})
+                self._event("error", f"Backend: {msg[9:]}", {"outcome": outcome})
+            elif outcome == "activated":
+                self._event("sent", f"Backend: {msg[9:]}", {"category": category, "outcome": outcome})
             self._refresh_spool()
         elif record.name == "mteas.node" and record.msg == "heartbeat: %s":
             self._set_link("linked" if record.levelno < logging.WARNING else "offline")
 
-    def _set_link(self, status: str) -> None:
-        if status != self._link:
-            self._link = status
-            self.publish(self.link_msg())
+    def _set_link(self, status: str, household="keep") -> None:
+        with self._link_lock:
+            hh = self._household if household == "keep" else household
+            if status == self._link and hh == self._household:
+                return
+            self._link, self._household = status, hh
+            msg = self.link_msg()
+        self.publish(msg)
+
+    def refresh_link(self) -> None:
+        """Ask the backend who this device is (GET /api/devices/me, read-only, no last_seen write)."""
+        try:
+            ok, info, text, code = self.node.client.whoami()
+        except Exception:
+            ok, info, text, code = False, None, "error", None
+        if ok:
+            name = (info or {}).get("household_name")
+            self._set_link("linked", name if isinstance(name, str) and name else None)
+        elif code == 401:
+            self._set_link("offline", None)
+        elif text == "unsupported":
+            pass                      # older backend: link status stays driven by the node's heartbeat log
+        else:
+            self._set_link("offline")
+
+    def _link_loop(self) -> None:
+        while True:
+            try:
+                self.refresh_link()
+            except Exception:
+                log.exception("link refresh failed")
+            if self._stop.wait(self.link_poll_s):
+                return
 
     def _refresh_spool(self) -> None:
         try:
@@ -396,11 +466,15 @@ class UiBridge:
             else:
                 from mteas.listener import Listener
                 lst = Listener(self.node.cfg, self.node.system, self.node.voice,
-                               on_status=lambda m: log.info(m), lock=self.node.lock)
+                               on_status=self._listener_status, lock=self.node.lock)
             self.node.listener = lst
             lst.start()
             self.publish(self.state_msg())
         self._bg(self._guard(run, reply))
+
+    def _listener_status(self, msg: str) -> None:
+        log.info(msg)
+        self._note_listener_status(msg)
 
     def _cmd_stop(self, msg, reply) -> None:
         def run():
@@ -480,6 +554,8 @@ class UiBridge:
                 if k == "device_token":
                     cfg.device_token = v
                     n.client.device_token = v
+                elif k == "mic":
+                    cfg.mic_device_index = v
                 else:
                     setattr(cfg, CONFIG_KEYS[k], v)
                     if k == "backend_url":
@@ -497,6 +573,8 @@ class UiBridge:
                 self._event("error", f"config applied but not saved: {exc.strerror or 'io error'}", {}, reply)
         self.publish(self.config_msg())
         self.publish(self.state_msg())
+        if "device_token" in clean or "backend_url" in clean:
+            self._bg(self.refresh_link)
 
     def _cmd_list_mics(self, msg, reply) -> None:
         def run():
@@ -540,11 +618,12 @@ class UiBridge:
 
         def run():
             try:
-                ok, text, _ = self.client_factory(url, tok).heartbeat()
+                ok, info, text, _code = self.client_factory(url, tok).whoami()
             except Exception as exc:
-                ok, text = False, f"error ({type(exc).__name__})"
-            # the heartbeat route does not return the household name -> household is None
-            reply({"type": "link_result", "ok": bool(ok), "household": None, "error": None if ok else text})
+                ok, info, text = False, None, f"error ({type(exc).__name__})"
+            name = (info or {}).get("household_name") if ok else None
+            reply({"type": "link_result", "ok": bool(ok), "household": name if isinstance(name, str) else None,
+                   "error": None if ok else text})
         self._bg(run)
 
     def _cmd_test_alert(self, msg, reply) -> None:

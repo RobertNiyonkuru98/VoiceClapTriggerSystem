@@ -455,6 +455,34 @@ def test_device_goes_offline_after_window(client, admin, monkeypatch):
     assert row["status"] == "offline"
 
 
+def test_device_me_rejects_unknown_or_missing_token(client):
+    ratelimit.reset()
+    assert client.get("/api/devices/me", headers={"X-Device-Token": "bogus"}).status_code == 401
+    assert client.get("/api/devices/me").status_code == 401
+
+
+def test_device_me_is_read_only_and_leaks_nothing(client, admin):
+    ratelimit.reset()
+    h = client.post("/api/auth/signup/household", json={
+        "owner_name": "Me Test", "address": "Secret Street 9", "lat": -1.9, "lng": 30.0,
+        "phone": "+250999"}).json()
+    tok = h["device_token"]
+    r = client.get("/api/devices/me", headers={"X-Device-Token": tok})
+    assert r.status_code == 200
+    body = r.json()
+    assert set(body) == {"household_name", "owner_name", "status", "last_seen"}
+    assert body["household_name"] == "Me Test" and body["status"] == "never" and body["last_seen"] is None
+    assert tok not in r.text and "Secret Street" not in r.text and "+250999" not in r.text
+    # calling it (twice) must NOT mark the device as seen
+    client.get("/api/devices/me", headers={"X-Device-Token": tok})
+    row = next(x for x in client.get("/api/admin/households", headers=admin).json()
+               if x["owner_name"] == "Me Test")
+    assert row["status"] == "never" and row["last_seen"] is None
+    # a heartbeat does, and /me then reports it
+    assert client.post("/api/devices/heartbeat", json={"device_id": tok}).status_code == 200
+    assert client.get("/api/devices/me", headers={"X-Device-Token": tok}).json()["status"] == "online"
+
+
 # --- signup hardening -------------------------------------------------------
 
 def _signup(client, username, role="fire_responder", password="longenough1"):

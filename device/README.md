@@ -39,8 +39,16 @@ chromium-browser --kiosk --noerror-dialogs --disable-infobars --incognito \
 `--incognito` keeps nothing on disk. The Google Fonts import falls back to Georgia / system-ui / monospace
 offline; to self-host Fraunces, Inter and Source Code Pro, place the font files in `public/` and swap the `@import`.
 
-## Protocol assumptions beyond the written spec
+## Protocol notes (verified against the real Python bridge, see docs/WORK_LOG_device-integration.md)
 
 - Wizard step 2 sends `{"type":"set_config","config":{"mic":"<id>"}}` before `calibrate`, because `calibrate` carries no mic id.
-- `set_config` may include `device_token` (write-only). The UI never stores the token: it lives only in the input field and is cleared after sending. The engine should reply with a `config` frame (masked token only).
+  The bridge converts the string id to a PyAudio device index (digits only; `null`/`""` = system default), saves it, uses it
+  for `calibrate` and for the listener, and echoes it in the `config` frame as `mic` (string or `null`).
+- `set_config` may include `device_token` (write-only). The UI never stores the token: it lives only in the input field and is cleared after sending. The bridge replies with a `config` frame (masked token only).
 - First run = a `config` frame whose `device_token_masked` is empty.
+- `link` / `link_result` carry `household` (from the backend's read-only `GET /api/devices/me`). An older backend without that route gives `link_result {ok:false, error:"unsupported"}`.
+- Timeline: `activation` event = countdown started (`data.seconds`, `data.category`); `sent` event = the backend accepted a real alert (`data.category`). A cancelled run only produces `cancelled`.
+- `state.claps` is updated live during the clap step when a real microphone listener runs (observed from the listener's status lines); it cannot be verified without a mic.
+
+Real-bridge check: `python -m pi.node --simulate --no-gpio --ui-port 8770 ...` now stays up for the UI (without `--ui-port`, `--simulate` still runs one scripted emergency and exits).
+`device/test/bridge_frames.test.js` replays frames recorded from that run (`scripts/ui_bridge_smoke.py --record`).

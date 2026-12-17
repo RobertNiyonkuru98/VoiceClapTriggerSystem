@@ -35,6 +35,13 @@ class FakeClient:
         self.calls.append(("heartbeat",))
         return True, "ok", False
 
+    whoami_result = (True, {"household_name": "Fake Home", "owner_name": "Fake Home",
+                            "status": "online", "last_seen": None}, "ok", 200)
+
+    def whoami(self):
+        self.calls.append(("whoami",))
+        return self.whoami_result
+
     def flush_spool(self):
         self.calls.append(("flush",))
         return 0
@@ -45,7 +52,7 @@ class FakeClient:
 
 class ExplodingClient(FakeClient):
     def __getattribute__(self, name):
-        if name in ("send", "heartbeat", "flush_spool", "pending"):
+        if name in ("send", "heartbeat", "whoami", "flush_spool", "pending"):
             raise AssertionError(f"backend client used: {name}")
         return super().__getattribute__(name)
 
@@ -182,26 +189,114 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(node.system.state, "IDLE")       # real engine untouched
         self.assertEqual(node._posts, [])
 
-    def test_link_check_uses_heartbeat_only(self):
+    def test_link_check_uses_whoami_only_and_fills_household(self):
         fc = FakeClient()
         seen = {}
         bridge = UiBridge(self.node, client_factory=lambda u, t: seen.update(u=u, t=t) or fc)
         out, reply = collector()
         bridge.handle_message('{"type":"link_check","backend_url":"http://x.test/","device_token":"tok"}', reply)
         self.assertTrue(wait_for(lambda: out))
-        self.assertEqual(out[0], {"type": "link_result", "ok": True, "household": None, "error": None})
-        self.assertEqual(fc.calls, [("heartbeat",)])
+        self.assertEqual(out[0], {"type": "link_result", "ok": True, "household": "Fake Home", "error": None})
+        self.assertEqual(fc.calls, [("whoami",)])           # read-only: never a heartbeat/last_seen write
         out2, reply2 = collector()
         bridge.handle_message('{"type":"link_check","backend_url":"ftp://x","device_token":"tok"}', reply2)
         self.assertFalse(out2[0]["ok"])
 
+    def test_link_check_unsupported_on_old_backend(self):
+        fc = FakeClient()
+        fc.whoami_result = (False, None, "unsupported", 404)
+        bridge = UiBridge(self.node, client_factory=lambda u, t: fc)
+        out, reply = collector()
+        bridge.handle_message('{"type":"link_check","backend_url":"http://x.test","device_token":"tok"}', reply)
+        self.assertTrue(wait_for(lambda: out))
+        self.assertEqual(out[0], {"type": "link_result", "ok": False, "household": None, "error": "unsupported"})
+
     def test_link_follows_node_heartbeat_log(self):
         import logging
+        self.assertTrue(wait_for(lambda: self.bridge.link_msg()["status"] == "linked"))   # periodic /me
+        self.assertEqual(self.bridge.link_msg()["household"], "Fake Home")
         sunk, sink = collector()
         self.bridge.add_sink(sink)
-        logging.getLogger("mteas.node").info("heartbeat: %s", "ok")
         logging.getLogger("mteas.node").warning("heartbeat: %s", "unreachable (X)")
-        self.assertEqual([m["status"] for m in sunk if m["type"] == "link"], ["linked", "offline"])
+        logging.getLogger("mteas.node").info("heartbeat: %s", "ok")
+        self.assertEqual([m["status"] for m in sunk if m["type"] == "link"], ["offline", "linked"])
+        self.assertEqual(sunk[-1]["household"], "Fake Home")
+
+    def test_periodic_link_rejected_and_unsupported(self):
+        node, _ = make_node(FakeClient())
+        node.client.whoami_result = (False, None, "REJECTED - unknown device token", 401)
+        b = UiBridge(node, link_poll_s=3600)
+        b.refresh_link()
+        self.assertEqual((b.link_msg()["status"], b.link_msg()["household"]), ("offline", None))
+        node.client.whoami_result = (False, None, "unsupported", 404)
+        b._set_link("linked")
+        b.refresh_link()                                     # old backend: keeps the heartbeat-driven status
+        self.assertEqual(b.link_msg()["status"], "linked")
+
+    def test_set_config_mic_validated_persisted_and_used_by_calibrate(self):
+        cfgfile = os.path.join(self.dir, "cfg.json")
+        seen = {}
+        bridge = UiBridge(self.node, config_path=cfgfile,
+                          ambient_reader=lambda cfg, lvl: seen.update(mic=cfg.mic_device_index) or [100.0] * 5)
+        out, reply = collector()
+        bridge.handle_message('{"type":"set_config","config":{"mic":"3"}}', reply)
+        self.assertEqual(self.node.cfg.mic_device_index, 3)
+        self.assertEqual(ConfigStore.load(cfgfile).current.mic_device_index, 3)
+        self.assertEqual(bridge.config_msg()["config"]["mic"], "3")
+        for bad in ('"x1"', '"-1"', '1.5', 'true', '"99999"', '[]'):
+            o2, r2 = collector()
+            bridge.handle_message('{"type":"set_config","config":{"mic":%s}}' % bad, r2)
+            self.assertEqual(o2[0]["kind"], "error", bad)
+            self.assertEqual(self.node.cfg.mic_device_index, 3, bad)
+        bridge.handle_message('{"type":"calibrate"}', reply)
+        self.assertTrue(wait_for(lambda: seen))
+        self.assertEqual(seen["mic"], 3)
+        bridge.handle_message('{"type":"set_config","config":{"mic":null}}', reply)   # back to default
+        self.assertIsNone(self.node.cfg.mic_device_index)
+        self.assertIsNone(bridge.config_msg()["config"]["mic"])
+
+    def _run_flow(self):
+        n = self.node
+        n.system.inject_keyword("help")
+        n.system.inject_claps(2)
+        n.system.inject_modifier("fire")
+
+    def test_timeline_events_activation_at_countdown_and_sent_only_for_real_alerts(self):
+        sunk, sink = collector()
+        self.bridge.add_sink(sink)
+        n = self.node
+        self._run_flow()
+        n.cancel()
+        n.drain(5)
+        evs = [m for m in sunk if m["type"] == "event"]
+        act = [m for m in evs if m["kind"] == "activation"]
+        self.assertEqual(len(act), 1)
+        self.assertEqual(act[0]["data"]["seconds"], n.cfg.countdown_seconds)
+        self.assertTrue(any(m["kind"] == "cancelled" for m in evs))
+        self.assertFalse(any(m["kind"] == "sent" for m in evs), "a cancelled record's HTTP 200 is not 'Alert sent'")
+        del sunk[:]
+        self._run_flow()
+        for _ in range(n.cfg.countdown_seconds + 1):
+            if n.system.alert.is_active():
+                n.system.tick_countdown()
+        n.drain(5)
+        self.assertTrue(wait_for(lambda: any(m["type"] == "event" and m["kind"] == "sent" for m in sunk)))
+        sent = next(m for m in sunk if m["type"] == "event" and m["kind"] == "sent")
+        self.assertEqual(sent["data"]["category"], "fire")
+
+    def test_live_clap_count_is_observed_from_listener_status(self):
+        sunk, sink = collector()
+        self.bridge.add_sink(sink)
+        self.node.system.inject_keyword("help")                    # -> collecting_claps
+        self.bridge._note_listener_status("1 clap(s) detected - need 2")
+        self.bridge._note_listener_status("2 clap(s) detected - need 2")
+        self.bridge._note_listener_status("noise")
+        counts = [m["claps"] for m in sunk if m["type"] == "state" and m["state"] == "collecting_claps"]
+        self.assertEqual(counts[-2:], [1, 2])
+        self.bridge._set_state("idle", "Idle")
+        before = len(sunk)
+        self.bridge._note_listener_status("3 clap(s) detected - need 2")   # ignored outside the clap step
+        self.assertEqual(len(sunk), before)
 
     def test_calibrate_and_mics_use_injected_hardware(self):
         bridge = UiBridge(self.node, mic_lister=lambda: [{"id": "0", "name": "Fake"}],
