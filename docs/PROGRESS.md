@@ -65,3 +65,11 @@ Last updated 2026-12-10 (all feature branches merged into `dev`). Legend: ✅ do
 6. 🔧 Rotate the old database password if it was reused (it is in git history).
 7. ⏳ Hardware: Pi `--simulate` then real mic; build and flash the ESP32 (stage 1), then stage 2 (Wi-Fi + HTTPS).
 8. ⬜ Optional: TypeScript, TanStack Query, structlog, Doppler; PCB (HW-3).
+
+## Update 2026-12-17: device UI track (merged into dev, PRs #21-#27)
+- ✅ Field-console UI refresh (responder workbench, admin Overview, token sweep)
+- ✅ `pi/ui_server.py` localhost bridge, `GET /api/devices/me`, mic setting
+- ✅ `device/` React device screen, setup wizard, live level meter, heard text, clap dots, mock server
+- ✅ PyQt calm screen kept as the fallback (`gui/theme.py`)
+- ⏳ Not verified on real parts: real mic and speech recognition, a real Pi, the kiosk scripts (`device/kiosk/`), browser rendering of the live feedback
+- 📄 Next-agent notes: `docs/HANDOFF_NEXT.md`

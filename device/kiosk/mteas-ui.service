@@ -1,0 +1,13 @@
+# /etc/systemd/system/mteas-ui.service  - serves the device screen on 127.0.0.1:8780
+[Unit]
+Description=MTEAS device UI (static server)
+After=network.target
+
+[Service]
+User=<your-user>
+ExecStart=/home/<your-user>/VoiceClapTriggerSystem/device/kiosk/serve-ui.sh
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
