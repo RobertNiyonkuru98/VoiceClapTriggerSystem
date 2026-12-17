@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 import { MapPin, Navigation, TrendingUp, Users, X } from 'lucide-react';
 import BaseMap from '../../components/BaseMap';
@@ -70,6 +70,16 @@ export default function Overview() {
   const [trend, setTrend] = useState(null);
   const [workload, setWorkload] = useState(null);
   const toast = useToast();
+  const closeRef = useRef(null);
+
+  // Move focus into the incident drawer when it opens; Escape closes it.
+  useEffect(() => {
+    if (!selectedIncident) return undefined;
+    closeRef.current?.focus();
+    const onKey = (e) => { if (e.key === 'Escape') setSelectedIncident(null); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selectedIncident]);
 
   useEffect(() => {
     let warned = false;
@@ -190,6 +200,7 @@ export default function Overview() {
           <h3 style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: 19 }}>
             <MapPin size={18} color="var(--color-action)" /> Active Incident Geolocation
           </h3>
+          <div style={{ fontSize: 11, color: 'var(--color-muted)', marginTop: 2 }}>Select a marker to open the incident details.</div>
         </div>
         <div style={{ flex: 1, position: 'relative' }}>
           <BaseMap
@@ -215,7 +226,7 @@ export default function Overview() {
                   {selectedIncident.category} dispatch
                 </h4>
               </div>
-              <button type="button" className="btn btn-outline" aria-label="Close incident details" onClick={() => setSelectedIncident(null)} style={{ padding: '4px 8px' }}>
+              <button type="button" ref={closeRef} className="btn btn-outline" aria-label="Close incident details" onClick={() => setSelectedIncident(null)} style={{ padding: '4px 8px' }}>
                 <X size={14} />
               </button>
             </div>

@@ -332,9 +332,9 @@ export default function BaseMap({
             <div style={{ background: MARKER_COLORS[popup.type] || 'var(--brand-color)', padding: '12px 14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <div>
                 <div style={{ fontWeight: 700, color: '#fff', fontSize: '0.95rem' }}>{popup.label}</div>
-                <div style={{ fontSize: '0.78rem', color: 'rgba(255,255,255,0.7)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{MARKER_LABELS[popup.type] || popup.type}</div>
+                <div style={{ fontSize: '0.78rem', color: 'rgba(255,255,255,0.92)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{MARKER_LABELS[popup.type] || popup.type}</div>
               </div>
-              <button onClick={() => setPopup(null)} style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,0.8)', cursor: 'pointer', padding: 4 }}>
+              <button onClick={() => setPopup(null)} aria-label="Close popup" style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,0.8)', cursor: 'pointer', padding: 4 }}>
                 <X size={18} />
               </button>
             </div>
