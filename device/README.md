@@ -50,5 +50,57 @@ offline; to self-host Fraunces, Inter and Source Code Pro, place the font files 
 - Timeline: `activation` event = countdown started (`data.seconds`, `data.category`); `sent` event = the backend accepted a real alert (`data.category`). A cancelled run only produces `cancelled`.
 - `state.claps` is updated live during the clap step when a real microphone listener runs (observed from the listener's status lines); it cannot be verified without a mic.
 
+Live feedback (observe-only; optional fields / new types, old clients ignore them):
+- `{"type":"level","value":0..1,"threshold":0..1|null,"source":"mic|calibration"}` ~10/s while the listener runs (peak of each 100 ms); calibration frames keep `value` and add `source:"calibration"`.
+- `{"type":"heard","stage":"keyword|modifier","text":"...","matched":bool,"ts":epoch}` for every non-empty recognised phrase (matched = keyword found / modifier maps to a category).
+- `{"type":"window","name":"keyword|claps|modifier|idle","seconds_left":number|null}`; `seconds_left: 0` = capture finished, the recogniser is working.
+- `{"type":"mic","status":"live|simulated|unavailable|error","name":str|null,"detail"?:str}` on connect and on change.
+`npm run mock` emits all four (`MOCK_MIC=simulated|unavailable|error npm run mock` to see the other chips).
+
 Real-bridge check: `python -m pi.node --simulate --no-gpio --ui-port 8770 ...` now stays up for the UI (without `--ui-port`, `--simulate` still runs one scripted emergency and exits).
 `device/test/bridge_frames.test.js` replays frames recorded from that run (`scripts/ui_bridge_smoke.py --record`).
+
+## Run the node with a REAL microphone (Windows, no `--simulate`)
+
+`--simulate` has no microphone: the device screen shows the chip **"Simulated (no mic)"** and the level meter stays empty.
+To hear real sound and speech:
+
+1. **Python 3.11 or 3.12, 64-bit** (use the same interpreter for every step). In PowerShell, from the repo root:
+   ```powershell
+   python -m pip install pyaudio SpeechRecognition websockets pyttsx3   # pip wheels; no compiler needed on Windows
+   # (requirements-pi.txt also lists gpiozero: Raspberry Pi only, skip it on Windows and pass --no-gpio)
+   ```
+   If `pyaudio` fails to install, you are probably on a Python version without a wheel yet: use 3.11/3.12.
+2. **Check the microphone first** (list inputs, then a 5 s live level bar):
+   ```powershell
+   python scripts/mic_check.py            # lists devices, asks for an index
+   python scripts/mic_check.py 1          # or test index 1 directly (--default = system default)
+   ```
+   Speak or clap: the `####` bar must move. Note the index of the right microphone.
+3. **Start the node without `--simulate`:**
+   ```powershell
+   python -m pi.node --ui-port 8770 --no-gpio --backend-url https://YOUR-BACKEND --device-token YOUR_TOKEN
+   ```
+4. Open the device screen (`npm run dev`, http://127.0.0.1:5174). In the setup wizard (step 2) pick the microphone from the
+   list (the same index `mic_check.py` printed) and press **Calibrate**; or leave "System default".
+5. Press **Start listening**. The chip must say **Mic live - <name>**; the level bar moves with sound and the word
+   switches between **Quiet** and **Hearing sound**. Say the keyword: **Heard "..." matched / not matched** appears.
+
+Notes
+- The default keyword recogniser is **Google (`recognize_google`) and needs internet**. Without internet the phrase
+  is never recognised: the level bar still moves, but nothing appears under **Heard**. `vosk` (offline) must be installed and configured separately.
+- While a phrase is being recognised (up to a few seconds) no audio is read, so the bar pauses; the screen then says
+  **Recognising speech...** / **Waiting for audio**. That is expected.
+- Audio is not recorded or stored by this feature; only a 0..1 level and the recognised text reach the (local) screen.
+
+### Troubleshooting
+
+| Symptom | What to do |
+|---|---|
+| Wizard lists **no devices** / `mic_check.py` says "No input devices found" | Plug in or enable a microphone (Settings > System > Sound > Input). WSL has no audio: use Windows Python. |
+| Chip says **Mic unavailable** or `Listener error: ... Invalid input device` | Wrong index. Run `mic_check.py --list`, pick an input index, re-select it in the wizard / Settings. |
+| `Permission denied` / `mic_check.py` opens but shows **no signal** | Windows Settings > Privacy & security > **Microphone**: turn on *Microphone access*, *Let apps access your microphone* and *Let desktop apps access your microphone*. Close Teams/Zoom/OBS that may hold the device. |
+| Bar moves but it is the **wrong microphone** (e.g. a webcam or virtual device) | Select the intended index in the wizard, or change the Windows default input device. |
+| Bar always **Quiet** / claps never register | The clap **threshold is too high** (marked as a line on the bar). Move closer, raise the input volume, then run **Calibrate** in a quiet room; or lower the threshold in Settings. |
+| Bar moves, **Heard** stays empty | No internet (Google engine), or speech too short/quiet. Check the node log for `Listener error`. |
+| Chip says **Simulated (no mic)** | The node was started with `--simulate`. Restart without it. |

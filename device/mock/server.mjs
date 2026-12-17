@@ -5,12 +5,24 @@
 //   run 1: full flow, countdown expires -> sent
 //   run 2: link drops mid-flow -> sent is spooled (offline badge, spool=1)
 //   run 3: link comes back, spool flushes to 0, full flow -> sent
+// Live feedback: `mic` on connect (MOCK_MIC=live|simulated|unavailable|error, default live), `level` ~10/s while
+// listening or in a flow (clap bursts during the clap step), `window` and `heard` (one unmatched phrase, then the keyword).
 // Press CANCEL in any countdown and the flow stops with "cancelled" (nothing sent).
 import { WebSocketServer } from 'ws'
 
 const PORT = Number(process.env.PORT || 8770)
 const SPEED = Number(process.env.MOCK_SPEED || 1)
 const wait = (ms) => new Promise((r) => setTimeout(r, ms * SPEED))
+
+const MIC = ['live', 'simulated', 'unavailable', 'error'].includes(process.env.MOCK_MIC) ? process.env.MOCK_MIC : 'live'
+const micFrame = () => ({
+  type: 'mic',
+  status: MIC,
+  name: MIC === 'simulated' ? null : 'USB Microphone (mock)',
+  ...(MIC === 'unavailable' ? { detail: 'Invalid input device' } : MIC === 'error' ? { detail: 'stream closed' } : {}),
+})
+let burst = 0 // >0 for a few ticks after a clap
+const THRESHOLD = 0.4
 
 const config = {
   keyword: 'help me',
@@ -76,22 +88,39 @@ async function deliver(category) {
   await wait(3500)
 }
 
+const win = (name, seconds_left = null) => all({ type: 'window', name, seconds_left })
+const heard = (stage, text, matched) => all({ type: 'heard', stage, text, matched, ts: Date.now() / 1000 })
+
 async function runFlow(id, { skipInput = false, category = 'health' } = {}) {
   if (!skipInput) {
     pushState({ state: 'listening', claps: 0, message: 'Listening' })
+    win('keyword', 5)
+    await wait(500)
+    win('keyword', 0)
+    await wait(300)
+    if (id !== flowId) return
+    heard('keyword', 'good morning everyone', false)
+    win('keyword', 5)
     await wait(800)
     if (id !== flowId) return
+    heard('keyword', `please ${config.keyword}`, true)
     ev('keyword', 'Keyword heard', { phrase: config.keyword })
     pushState({ state: 'collecting_claps', claps: 0, message: 'Keyword heard' })
     for (let c = 1; c <= config.required_claps; c++) {
+      win('claps', Math.max(0, config.clap_window - c))
       await wait(700)
       if (id !== flowId) return
+      burst = 3
       ev('clap', `Clap ${c}`, { count: c, required: config.required_claps })
       pushState({ state: 'collecting_claps', claps: c })
     }
+    win('idle')
     pushState({ state: 'waiting_modifier', message: 'Waiting for category' })
+    win('modifier', config.modifier_window)
     await wait(900)
     if (id !== flowId) return
+    heard('modifier', category, true)
+    win('idle')
     ev('modifier', 'Modifier heard', { phrase: category, category })
   }
   const done = await countdown(id, category)
@@ -204,10 +233,10 @@ function handle(ws, m) {
       return void (async () => {
         all({ type: 'calibration', status: 'started', threshold: null })
         for (let i = 0; i < 12; i++) {
-          all({ type: 'level', value: Math.min(1, 0.15 + Math.abs(Math.sin(i)) * 0.3) })
+          all({ type: 'level', value: Math.min(1, 0.15 + Math.abs(Math.sin(i)) * 0.3), threshold: null, source: 'calibration' })
           await wait(150)
         }
-        all({ type: 'level', value: 0.05 })
+        all({ type: 'level', value: 0.05, threshold: null, source: 'calibration' })
         all({ type: 'calibration', status: 'done', threshold: 1800 })
       })()
     case 'link_check':
@@ -229,6 +258,15 @@ function handle(ws, m) {
   }
 }
 
+// ~10 level frames per second while listening or in a flow (like the bridge: only when the mic is live)
+setInterval(() => {
+  if (MIC !== 'live' || (!listening && st.state === 'idle')) return
+  const noise = 0.04 + Math.random() * 0.08
+  const value = burst > 0 ? 0.55 + Math.random() * 0.3 : noise
+  if (burst > 0) burst -= 1
+  all({ type: 'level', value: Math.round(value * 1000) / 1000, threshold: THRESHOLD, source: 'mic' })
+}, 100).unref()
+
 const wss = new WebSocketServer({ host: '127.0.0.1', port: PORT, path: '/ws' })
 wss.on('connection', (ws) => {
   clients.add(ws)
@@ -236,6 +274,7 @@ wss.on('connection', (ws) => {
   send(ws, { type: 'link', status: linkStatus, household })
   send(ws, { type: 'spool', count: spool })
   send(ws, { type: 'state', required: config.required_claps, ...st })
+  send(ws, micFrame())
   ws.on('message', (raw) => {
     try {
       const m = JSON.parse(raw.toString())

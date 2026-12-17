@@ -46,7 +46,14 @@ CONFIG_KEYS = {
     "channel": "dispatch_channel", "backend_url": "backend_url",
     "mic": "mic_device_index",
 }
+LEVEL_SCALE = 5000.0           # energy -> 0..1 (a guess, same scale as calibration)
+LEVEL_INTERVAL_S = 0.1         # ~10 level frames per second
+WINDOW_NAMES = ("keyword", "claps", "modifier", "idle")
 CLAP_PROGRESS_RE = re.compile(r"^(\d+) clap\(s\) detected - need (\d+)")
+
+
+def _level(e: float) -> float:
+    return round(min(1.0, max(0.0, float(e) / LEVEL_SCALE)), 4)
 
 
 def mask_token(token: Optional[str]) -> str:
@@ -166,7 +173,8 @@ class UiBridge:
                  ambient_reader: Callable = default_ambient_reader,
                  client_factory: Callable[[str, str], Any] = None,
                  listener_factory: Optional[Callable[[], Any]] = None,
-                 spool_poll_s: float = 5.0, link_poll_s: float = 60.0):
+                 spool_poll_s: float = 5.0, link_poll_s: float = 60.0,
+                 now: Callable[[], float] = time.monotonic):
         self.node = node
         self.config_path = config_path
         self.mic_lister = mic_lister
@@ -175,6 +183,14 @@ class UiBridge:
         self.listener_factory = listener_factory
         self.spool_poll_s = spool_poll_s
         self.link_poll_s = link_poll_s
+        self._now = now
+        self._fb_lock = threading.Lock()           # live-feedback state (level / window / mic)
+        self._level_last = -1e9
+        self._level_peak = 0.0
+        self._window: Optional[tuple] = None       # last published (name, key)
+        self._mic_error: Optional[str] = None
+        self._mic_names: Dict[str, str] = {}
+        self._mic_sent: Optional[tuple] = None
         self._household: Optional[str] = None
         self._link_lock = threading.Lock()
         self._sinks: List[Callable[[dict], None]] = []
@@ -203,6 +219,8 @@ class UiBridge:
         # Observe BEFORE the node's own observer: that one starts the POST thread, whose
         # "backend: ..." log line must find its outcome already queued here.
         self.node.system._observers.insert(0, self._on_engine)
+        # Observation hooks for a Listener built by Node.run (or by "start" below).
+        self.node.listener_hooks.update(self.listener_hooks())
         self.node.system.logger.on_log(self._on_logger)
         nl = logging.getLogger("mteas.node")
         if nl.getEffectiveLevel() > logging.INFO:     # the tap needs INFO records
@@ -275,7 +293,87 @@ class UiBridge:
             self._spool = self.node.client.pending()
         except Exception:
             pass
-        return [self.state_msg(), self.link_msg(), self.spool_msg(), self.config_msg()]
+        return [self.state_msg(), self.link_msg(), self.spool_msg(), self.config_msg(), self._mic_snapshot()]
+
+    # ---------------------------------------------------- live feedback
+    def listener_hooks(self) -> dict:
+        """Optional Listener callbacks (observation only). Pass as Listener(**hooks)."""
+        return {"on_mic_level": self.on_level, "on_heard": self.on_heard, "on_window": self.on_window}
+
+    def on_level(self, energy: float) -> None:
+        """Listener mic level -> `level` frames, ~10/s (peak of the interval, so a clap is not averaged away)."""
+        v = _level(energy)
+        with self._fb_lock:
+            self._level_peak = max(self._level_peak, v)
+            t = self._now()
+            if t - self._level_last < LEVEL_INTERVAL_S:
+                return
+            self._level_last = t
+            peak, self._level_peak = self._level_peak, 0.0
+        thr = None
+        try:
+            thr = _level(self.node.system.clap.threshold)
+        except Exception:
+            pass
+        self.publish({"type": "level", "value": peak, "threshold": thr, "source": "mic"})
+
+    def on_heard(self, stage: str, text: str, matched: bool) -> None:
+        if stage not in ("keyword", "modifier") or not isinstance(text, str) or not text:
+            return
+        self.publish({"type": "heard", "stage": stage, "text": text[:120],
+                      "matched": bool(matched), "ts": time.time()})
+
+    def on_window(self, name: str, seconds_left: Optional[float]) -> None:
+        if name not in WINDOW_NAMES:
+            return
+        left = None if (name == "idle" or seconds_left is None) else max(0.0, float(seconds_left))
+        key = (name, None if left is None else (0 if left == 0 else int(left * 2) + 1))   # <= 2 frames/s; 0 = recognising
+        with self._fb_lock:
+            if self._window == key:
+                return
+            self._window = key
+        self.publish({"type": "window", "name": name,
+                      "seconds_left": None if left is None else round(left, 1)})
+
+    def _mic_name(self) -> Optional[str]:
+        idx = getattr(self.node.cfg, "mic_device_index", None)
+        if idx is None:
+            return "System default microphone"
+        return self._mic_names.get(str(idx)) or f"Input device {idx}"
+
+    def mic_msg(self) -> dict:
+        n = self.node
+        err = self._mic_error
+        if self._listener_running():
+            if err:
+                gone = re.search(r"pyaudio|no module|no default input|invalid input device|no device", err, re.I)
+                status = "unavailable" if gone else "error"
+            else:
+                status = "live"
+        elif getattr(n, "simulate", False):
+            status = "simulated"
+        else:
+            status = "unavailable"
+        msg = {"type": "mic", "status": status,
+               "name": None if status == "simulated" else self._mic_name()}
+        if status in ("error", "unavailable") and err:
+            msg["detail"] = err[:160]
+        return msg
+
+    def _mic_snapshot(self) -> dict:
+        m = self.mic_msg()
+        with self._fb_lock:
+            self._mic_sent = (m["status"], m["name"], m.get("detail"))
+        return m
+
+    def _publish_mic_if_changed(self) -> None:
+        m = self.mic_msg()
+        key = (m["status"], m["name"], m.get("detail"))
+        with self._fb_lock:
+            if key == self._mic_sent:
+                return
+            self._mic_sent = key
+        self.publish(m)
 
     # ------------------------------------------------------- observation
     def _set_state(self, state: str, message: str, **kw) -> None:
@@ -352,6 +450,15 @@ class UiBridge:
 
     def _note_listener_status(self, msg: str) -> None:
         """Listener status lines ("2 clap(s) detected - need 2") -> live clap count (observation only)."""
+        if msg.startswith("Listener error:"):
+            self._mic_error = msg[len("Listener error:"):].split(" - retrying")[0].strip() or "error"
+            self._publish_mic_if_changed()
+        elif msg.startswith(("Calibrated threshold", "Using saved threshold")):
+            self._mic_error = None
+            self._publish_mic_if_changed()
+        elif msg.startswith("Stopped listening"):
+            self.on_window("idle", None)
+            self._publish_mic_if_changed()
         m = CLAP_PROGRESS_RE.match(msg)
         if not m:
             return
@@ -466,10 +573,13 @@ class UiBridge:
             else:
                 from mteas.listener import Listener
                 lst = Listener(self.node.cfg, self.node.system, self.node.voice,
-                               on_status=self._listener_status, lock=self.node.lock)
+                               on_status=self._listener_status, lock=self.node.lock,
+                               **self.listener_hooks())
             self.node.listener = lst
+            self._mic_error = None
             lst.start()
             self.publish(self.state_msg())
+            self._publish_mic_if_changed()
         self._bg(self._guard(run, reply))
 
     def _listener_status(self, msg: str) -> None:
@@ -481,6 +591,7 @@ class UiBridge:
             if self.node.listener is not None:
                 self.node.listener.stop()
             self.publish(self.state_msg())
+            self._publish_mic_if_changed()
         self._bg(self._guard(run, reply))
 
     def _guard(self, fn, reply):
@@ -573,6 +684,8 @@ class UiBridge:
                 self._event("error", f"config applied but not saved: {exc.strerror or 'io error'}", {}, reply)
         self.publish(self.config_msg())
         self.publish(self.state_msg())
+        if "mic" in clean:
+            self._publish_mic_if_changed()
         if "device_token" in clean or "backend_url" in clean:
             self._bg(self.refresh_link)
 
@@ -583,6 +696,9 @@ class UiBridge:
             except Exception as exc:
                 self._event("error", f"cannot list microphones: {type(exc).__name__}", {}, reply)
                 devices = []
+            for d in devices:
+                if isinstance(d, dict) and "id" in d and "name" in d:
+                    self._mic_names[str(d["id"])] = str(d["name"])
             reply({"type": "mics", "devices": devices})
         self._bg(run)
 
@@ -597,7 +713,8 @@ class UiBridge:
             try:
                 reply({"type": "calibration", "status": "started", "threshold": None})
                 ambient = self.ambient_reader(
-                    self.node.cfg, lambda e: self.publish({"type": "level", "value": min(1.0, max(0.0, e / 5000.0))}))
+                    self.node.cfg, lambda e: self.publish({"type": "level", "value": _level(e), "threshold": None,
+                                            "source": "calibration"}))
                 with self.node.lock:
                     thr = self.node.system.clap.calibrate(ambient)
                     self.node.cfg.threshold = thr

@@ -14,6 +14,12 @@ foreign Origin. Backend assertions use the admin API (default dev seed account; 
 MTEAS_SMOKE_ADMIN_USER / MTEAS_SMOKE_ADMIN_PASS). NEVER point it at a deployed backend:
 `simulate` really posts alerts. The full device token is never printed.
 
+`--fake-listener` needs NO backend and NO microphone: it runs the real Listener against a fake stream
+and a fake recogniser in-process and checks the live-feedback messages (level, heard, window, mic)
+over a real websocket:
+
+    python scripts/ui_bridge_smoke.py --fake-listener [--record frames.jsonl]
+
 Exit code 0 = every check passed. `--record` writes every received frame as JSON lines
 (`{"step": ..., "frame": {...}}`) for device/test/fixtures.
 """
@@ -99,15 +105,126 @@ def api(base, path, token=None, method="GET", body=None, headers=None, form=None
         return json.loads(r.read() or b"null")
 
 
+def run_fake_listener(record_path):
+    """Live-feedback smoke: real Listener + fake mic/recogniser + fake backend client, real websocket."""
+    import array
+    import math
+    import tempfile
+    import threading
+
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    from mteas.configuration import ConfigStore
+    from mteas.listener import Listener
+    from mteas.voice import SilentVoice
+    from pi.node import Node
+    from pi.ui_server import UiBridge, UiServer
+
+    class FakeClient:
+        base_url, device_token = "http://fake", "dev_fake_token_0000"
+        def send(self, payload): return True, "delivered", False
+        def heartbeat(self): return True, "ok", False
+        def whoami(self): return True, {"household_name": "Fake Home"}, "ok", 200
+        def flush_spool(self): return 0
+        def pending(self): return 0
+
+    cfg_dir = tempfile.mkdtemp()
+    store = ConfigStore.default()
+    cfg = store.current
+    cfg.device_token = "dev_fake_token_0000"
+    cfg.auto_calibrate_on_start = False
+    cfg.threshold = 2500
+    cfg.modifier_window_seconds = 1.0
+    cfg.clap_window_seconds = 1.5
+    node = Node(store, FakeClient(), SilentVoice(), os.path.join(cfg_dir, "ev.log"))
+    node.system.clap.threshold = 2500
+    t0 = time.time()
+    block_s = cfg.mic_block_size / cfg.mic_sample_rate
+
+    class FakeStream:
+        """Quiet room, then loud bursts at ~0.4 s and ~0.9 s into every clap window."""
+        def read(self, n, exception_on_overflow=True):
+            time.sleep(block_s)
+            loud = node.system.state == "CLAP_VERIFY" and (int((time.time() - t0) * 1000) // 100) % 5 == 0
+            amp = 12000 if loud else 300
+            return array.array("h", [int(amp * math.sin(i)) for i in range(n)]).tobytes()
+        def close(self): pass
+
+    phrases = iter(["good morning", "please help me", "fire"])
+    bridge = UiBridge(node)
+    hooks = bridge.listener_hooks()
+    node.listener = Listener(cfg, node.system, SilentVoice(), stream_factory=FakeStream,
+                             recognizer=lambda f, r: next(phrases, ""), lock=node.lock,
+                             on_status=lambda m: bridge._note_listener_status(m), **hooks)
+    server = UiServer(bridge, port=0)
+    server.start()
+    threading.Thread(target=node._ticker, daemon=True).start()
+    rec = open(record_path, "w", encoding="utf-8") if record_path else None
+    c = Client(f"ws://127.0.0.1:{server.port}/ws", "http://localhost:5174", rec, "dev_fake_token_0000")
+    try:
+        c.step = "snapshot"
+        snap = c.pump(1.5, until=lambda g: find(g, "mic"))
+        m = find(snap, "mic") or {}
+        check(types(snap)[:4] == ["state", "link", "spool", "config"] and m.get("status") == "unavailable",
+              "snapshot: original 4 frames first, then mic=unavailable (listener not started)", str(types(snap)))
+        node.simulate = True
+        c.send({"type": "get_config"})  # old-client style command still answered
+        check(find(c.pump(2, until=lambda g: find(g, "config")), "config") is not None, "old command get_config still works")
+        node.simulate = False
+
+        c.step = "listening"
+        node.listener.start()
+        g = c.pump(14, until=lambda g: find(g, "heard", matched=True) and find(g, "window", name="modifier"))
+        lv = [f for f in g if f["type"] == "level"]
+        check(len(lv) >= 10 and all(0 <= f["value"] <= 1 and f["source"] == "mic" for f in lv), f"level frames flow ({len(lv)})")
+        span = (len(lv) - 1) / 10.0
+        check(lv and len(lv) / max(span, 1.0) <= 12.5, "level rate is throttled to ~10/s")
+        check(any(f["threshold"] is not None for f in lv), "level carries the clap threshold")
+        check(max(f["value"] for f in lv) > 0.4, "loud bursts (claps) reach the UI as high levels")
+        h = [f for f in g if f["type"] == "heard"]
+        check(h and h[0]["text"] == "good morning" and h[0]["matched"] is False, "unmatched phrase reported (matched=false)", str(h[:1]))
+        check(any(f["text"] == "please help me" and f["matched"] for f in h), "matched keyword reported")
+        names = [f["name"] for f in g if f["type"] == "window"]
+        check("keyword" in names and "claps" in names, "window frames: keyword then claps", str(names))
+        check(any(f["seconds_left"] == 0 for f in g if f["type"] == "window" and f["name"] == "keyword"), "keyword window reports 'recognising' (0 s left)")
+        check(find(g, "state", state="collecting_claps") is not None, "state machine still moves (keyword -> claps)")
+
+        c.step = "modifier"
+        g2 = c.pump(10, until=lambda g: find(g, "state", state="countdown"))
+        check(any(f["type"] == "heard" and f["stage"] == "modifier" for f in g + g2), "modifier phrase reported")
+        check(find(g2, "state", state="countdown") is not None, "countdown reached (dispatch path untouched)")
+        c.send({"type": "cancel"})
+        g3 = c.pump(5, until=lambda g: find(g, "state", state="cancelled"))
+        check(find(g3, "state", state="cancelled") is not None, "CANCEL still works with live feedback running")
+        check(any(f["type"] == "window" and f["name"] == "idle" for f in g + g2 + g3), "window returns to idle")
+    finally:
+        c.close()
+        node.listener.stop()
+        server.stop()
+        node.stop_event.set()
+        if rec:
+            rec.close()
+    bad = [n for ok, n in RESULTS if not ok]
+    print(f"\n{len(RESULTS) - len(bad)}/{len(RESULTS)} checks passed")
+    for n in bad:
+        print("  FAILED:", n)
+    return 1 if bad else 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--ws", default="ws://127.0.0.1:8770/ws")
-    ap.add_argument("--backend", required=True, help="local throw-away backend, e.g. http://127.0.0.1:8000")
-    ap.add_argument("--token", required=True, help="device token the node was started with")
+    ap.add_argument("--backend", help="local throw-away backend, e.g. http://127.0.0.1:8000")
+    ap.add_argument("--token", help="device token the node was started with")
     ap.add_argument("--household", default="Test Home (Rwanda)", help="expected household_name")
     ap.add_argument("--record", help="write received frames to this JSONL file")
     ap.add_argument("--countdown", type=int, default=3, help="countdown the node runs with")
+    ap.add_argument("--fake-listener", action="store_true",
+                    help="no backend/mic: check level/heard/window/mic with a fake listener in-process")
     a = ap.parse_args()
+    if a.fake_listener:
+        return run_fake_listener(a.record)
+    if not a.backend or not a.token:
+        ap.error("--backend and --token are required (or use --fake-listener)")
     if a.backend.rstrip("/").startswith("https://") or "onrender.com" in a.backend:
         sys.exit("refusing to run against a deployed backend")
     base = a.backend.rstrip("/")

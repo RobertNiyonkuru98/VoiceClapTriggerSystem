@@ -48,6 +48,8 @@ class Node:
         self.system.on(self._on_event)
         self.listener: Listener | None = None
         self._posts: list[threading.Thread] = []
+        self.simulate = False                  # True = no microphone (set by run)
+        self.listener_hooks: dict = {}         # optional observation callbacks (UI bridge fills it)
         self.serve_ui = False                  # True when the UI bridge is up (set by main)
         self.flush_interval = 30.0
         self.heartbeat_interval = 60.0
@@ -176,6 +178,7 @@ class Node:
 
     # ----------------------------------------------------------------- run
     def run(self, cancel_pin=None, led_pin=None, use_gpio=True, simulate=False) -> None:
+        self.simulate = simulate
         if use_gpio:
             self._setup_gpio(cancel_pin, led_pin)
         threading.Thread(target=self._ticker, daemon=True).start()
@@ -205,7 +208,8 @@ class Node:
             return
 
         self.listener = Listener(self.cfg, self.system, self.voice,
-                                 on_status=lambda m: log.info(m), lock=self.lock)
+                                 on_status=lambda m: log.info(m), lock=self.lock,
+                                 **self.listener_hooks)
         self.listener.start()
         log.info("MTEAS node up - keyword '%s', %d claps, backend %s",
                  self.cfg.keyword, self.cfg.clap_pattern, self.client.base_url)
@@ -248,6 +252,7 @@ def main(argv=None) -> int:
     client = BackendClient(cfg.backend_url, cfg.device_token, spool_path=args.spool)
     voice = SilentVoice() if (args.no_voice or args.simulate) else Voice()
     node = Node(store, client, voice, args.log_file)
+    node.simulate = args.simulate
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: node.stop_event.set())
     ui = None

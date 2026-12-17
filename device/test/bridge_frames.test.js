@@ -94,3 +94,22 @@ test('test_result and bad-input errors', () => {
 test('the full device token never appears in any recorded frame', () => {
   assert.ok(!rows.some((r) => JSON.stringify(r.frame).includes('dev_kigali_123')))
 })
+
+// ---- live feedback frames recorded from the real Python bridge + real Listener (fake mic, fake recogniser):
+//   python scripts/ui_bridge_smoke.py --fake-listener --record /tmp/x.jsonl
+test('live-feedback frames recorded from the bridge fold through the reducer', () => {
+  const live = readFileSync(fileURLToPath(new URL('./fixtures/live_frames.jsonl', import.meta.url)), 'utf8')
+    .split('\n')
+    .filter(Boolean)
+    .map((l) => JSON.parse(l).frame)
+  const seen = new Set(live.map((f) => f.type))
+  for (const t of ['level', 'heard', 'window', 'mic']) assert.ok(seen.has(t), `no recorded ${t} frame`)
+  const s = live.reduce(reduce, initialState)
+  assert.equal(s.mic.status, 'live') // snapshot said unavailable; the frame after the listener started says live
+  assert.ok(s.events.some((e) => e.kind === 'heard' && eventSentence(e) === 'Heard "good morning" - not the keyword'))
+  assert.ok(s.events.some((e) => eventSentence(e) === 'Heard "please help me" - keyword matched'))
+  for (const f of live.filter((x) => x.type === 'level')) {
+    assert.ok(f.value >= 0 && f.value <= 1 && f.source === 'mic')
+  }
+  for (const e of s.events) assert.ok(!/[{}]|\[object/.test(eventSentence(e)))
+})
