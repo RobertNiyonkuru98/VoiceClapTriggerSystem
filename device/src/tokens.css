@@ -1,0 +1,75 @@
+/* Locked E-Vuze tokens, copied verbatim from frontend/src/index.css (feat/ui-field-console).
+   NO colour may be added outside this block. Clay = live alert, amber = pending, never both on one element. */
+@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500&family=Inter:wght@400;500;600;700&family=Source+Code+Pro:wght@400;500&display=swap');
+:root {
+  /* Canonical E-Vuze tokens */
+  --color-canvas: #FBF8F3;
+  --color-tile: #FFFDF9;
+  --color-ink: #1B211C;
+  --color-muted: #5B6670;
+  --color-rule: #E6E1D6;
+  --color-action: #1F5D4C;
+  --color-action-press: #17463A;
+  --color-wash: #EAF2EE;
+  /* Clay = live alerts. Amber = pending/unacked. Never both on one element. */
+  --color-accent: #B4552D;
+  --color-amber: #8A6A1F;
+  --color-deep: #123A31;
+
+  /* Type families */
+  --font-display: 'Fraunces', Georgia, serif;
+  --font-ui: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'Source Code Pro', ui-monospace, 'Cascadia Mono', monospace;
+
+  /* Space + shape (E-Vuze scale: 3·6·9·12·14·16·22·44) */
+  --space-1: 3px;
+  --space-2: 6px;
+  --space-3: 9px;
+  --space-4: 12px;
+  --space-5: 14px;
+  --space-6: 16px;
+  --space-7: 22px;
+  --space-8: 44px;
+  --radius-control: 8px;
+  --radius-tile: 12px;
+  --radius-pill: 999px;
+
+  /* Legacy aliases — keep older JSX var(...) references working after the flip */
+  --bg-color: var(--color-canvas);
+  --bg-gradient: var(--color-canvas);
+  --panel-bg: var(--color-tile);
+  --sidebar-bg: var(--color-tile);
+  --text-main: var(--color-ink);
+  --text-muted: var(--color-muted);
+  --brand-color: var(--color-action);
+  --brand-color-hover: var(--color-action-press);
+  --border-color: var(--color-rule);
+  --border-light: var(--color-rule);
+  --glass-shadow: 0 1px 2px rgba(27, 33, 28, 0.04);
+
+  /* Category tokens (markers/badges) */
+  --fire-color: var(--color-accent);
+  --health-color: var(--color-action);
+  --police-color: var(--color-amber);
+  /* Derived tints (same base colours, only transparency/mix changes) */
+  --color-accent-wash: color-mix(in srgb, var(--color-accent) 10%, transparent);
+  --color-accent-line: color-mix(in srgb, var(--color-accent) 35%, transparent);
+  --color-action-tint: color-mix(in srgb, var(--color-action) 10%, transparent);
+  --color-action-line: color-mix(in srgb, var(--color-action) 30%, transparent);
+  --color-amber-wash: color-mix(in srgb, var(--color-amber) 12%, transparent);
+  --color-amber-deep: color-mix(in srgb, var(--color-amber) 70%, var(--color-ink));
+  --color-tint: color-mix(in srgb, var(--color-ink) 4%, transparent);
+  --color-scrim: color-mix(in srgb, var(--color-ink) 55%, transparent);
+
+  --fire-glow: rgba(180, 85, 45, 0.14);
+  --health-glow: rgba(31, 93, 76, 0.14);
+  --police-glow: rgba(138, 106, 31, 0.14);
+
+  font-family: var(--font-ui);
+  color: var(--color-ink);
+  background: var(--color-canvas);
+  min-height: 100vh;
+  font-size: 12px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}

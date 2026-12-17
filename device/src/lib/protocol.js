@@ -1,0 +1,28 @@
+// Client -> server frame builders (the only place frames are shaped).
+export const msg = {
+  cancel: () => ({ type: 'cancel' }),
+  start: () => ({ type: 'start' }),
+  stop: () => ({ type: 'stop' }),
+  simulate: () => ({ type: 'simulate' }),
+  injectKeyword: (phrase) => ({ type: 'inject_keyword', phrase }),
+  injectClaps: (count) => ({ type: 'inject_claps', count }),
+  injectModifier: (phrase) => ({ type: 'inject_modifier', phrase }),
+  getConfig: () => ({ type: 'get_config' }),
+  setConfig: (config) => ({ type: 'set_config', config }),
+  listMics: () => ({ type: 'list_mics' }),
+  calibrate: () => ({ type: 'calibrate' }),
+  linkCheck: (backend_url, device_token) => ({ type: 'link_check', backend_url, device_token }),
+  testAlert: () => ({ type: 'test_alert' }),
+}
+
+export const DEFAULT_WS = 'ws://127.0.0.1:8770/ws'
+
+// ?ws= override; only ws:// or wss:// accepted.
+export function resolveWsUrl(search) {
+  const v = new URLSearchParams(search).get('ws')
+  return v && /^wss?:\/\//i.test(v) ? v : DEFAULT_WS
+}
+
+export function backoffDelay(attempt) {
+  return Math.min(15000, 1000 * 2 ** Math.min(attempt, 4))
+}

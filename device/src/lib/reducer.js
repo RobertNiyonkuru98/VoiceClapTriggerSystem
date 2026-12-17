@@ -1,0 +1,138 @@
+// Pure state reducer for the device screen. No React, no DOM: unit-tested with node --test.
+// Actions are either a server frame (has a string `type`) or a local action (type starts with "ui/").
+
+export const MAX_EVENTS = 200
+
+export const initialState = {
+  conn: 'connecting', // connecting | open | closed
+  engine: {
+    state: 'idle',
+    claps: 0,
+    required: 2,
+    countdown: null,
+    countdown_total: null,
+    message: '',
+    category: null,
+  },
+  link: { status: 'offline', household: null },
+  spool: 0,
+  events: [], // newest first
+  config: null,
+  level: 0,
+  mics: null, // null = not asked yet
+  calibration: { status: 'idle', threshold: null },
+  linkResult: null,
+  testResult: null,
+}
+
+const STATES = [
+  'idle',
+  'listening',
+  'collecting_claps',
+  'waiting_modifier',
+  'countdown',
+  'sent',
+  'cancelled',
+]
+const LINKS = ['linked', 'connecting', 'offline']
+
+const num = (v, d = null) => (typeof v === 'number' && Number.isFinite(v) ? v : d)
+const str = (v, d = '') => (typeof v === 'string' ? v : d)
+const clamp01 = (v) => Math.min(1, Math.max(0, v))
+
+let localId = 0
+
+export function reduce(state, action) {
+  if (!action || typeof action.type !== 'string') return state
+  switch (action.type) {
+    case 'ui/conn':
+      return { ...state, conn: action.status }
+    case 'ui/clear_link_result':
+      return { ...state, linkResult: null }
+    case 'ui/clear_test_result':
+      return { ...state, testResult: null }
+    case 'ui/calibration_reset':
+      return { ...state, calibration: { status: 'idle', threshold: null }, level: 0 }
+
+    case 'state': {
+      const s = STATES.includes(action.state) ? action.state : 'idle'
+      return {
+        ...state,
+        engine: {
+          state: s,
+          claps: num(action.claps, 0),
+          required: num(action.required, state.engine.required),
+          countdown: num(action.countdown),
+          countdown_total: num(action.countdown_total),
+          message: str(action.message),
+          category: typeof action.category === 'string' ? action.category : null,
+        },
+      }
+    }
+    case 'link': {
+      const status = LINKS.includes(action.status) ? action.status : 'offline'
+      return {
+        ...state,
+        link: { status, household: typeof action.household === 'string' ? action.household : null },
+      }
+    }
+    case 'spool':
+      return { ...state, spool: Math.max(0, Math.floor(num(action.count, 0))) }
+    case 'event': {
+      const ev = {
+        id: ++localId,
+        ts: num(action.ts, Date.now() / 1000),
+        kind: str(action.kind, 'error'),
+        text: str(action.text),
+        data: action.data && typeof action.data === 'object' ? action.data : {},
+      }
+      return { ...state, events: [ev, ...state.events].slice(0, MAX_EVENTS) }
+    }
+    case 'config':
+      return action.config && typeof action.config === 'object'
+        ? { ...state, config: action.config }
+        : state
+    case 'level':
+      return { ...state, level: clamp01(num(action.value, 0)) }
+    case 'mics':
+      return {
+        ...state,
+        mics: Array.isArray(action.devices)
+          ? action.devices
+              .filter((d) => d && d.id !== undefined && d.id !== null)
+              .map((d) => ({ id: String(d.id), name: str(d.name, String(d.id)) }))
+          : [],
+      }
+    case 'calibration': {
+      const status = ['started', 'done', 'error'].includes(action.status) ? action.status : 'error'
+      return { ...state, calibration: { status, threshold: num(action.threshold) } }
+    }
+    case 'link_result':
+      return {
+        ...state,
+        linkResult: {
+          ok: action.ok === true,
+          household: typeof action.household === 'string' ? action.household : null,
+          error: typeof action.error === 'string' ? action.error : null,
+        },
+      }
+    case 'test_result':
+      return { ...state, testResult: { ok: action.ok === true, detail: str(action.detail) } }
+    default:
+      return state // unknown frames are ignored, never thrown on
+  }
+}
+
+export function parseFrame(raw) {
+  try {
+    const m = JSON.parse(raw)
+    return m && typeof m === 'object' && typeof m.type === 'string' ? m : null
+  } catch {
+    return null
+  }
+}
+
+// First run = config has arrived and carries no device token.
+export function needsSetup(config) {
+  return !!config && !config.device_token_masked
+}

@@ -1,0 +1,128 @@
+import { useEffect, useRef } from 'react'
+import Ring from './Ring.jsx'
+import { msg } from '../lib/protocol.js'
+
+const WORDS = {
+  idle: 'Not listening',
+  listening: 'Listening',
+  collecting_claps: 'Clap heard',
+  waiting_modifier: 'Say the type',
+  countdown: 'Alert in',
+  sent: 'Alert sent',
+  cancelled: 'Cancelled',
+}
+
+function LinkPill({ link }) {
+  const label =
+    link.status === 'linked'
+      ? `Linked${link.household ? ` - ${link.household}` : ''}`
+      : link.status === 'connecting'
+        ? 'Connecting...'
+        : `Offline${link.household ? ` - ${link.household}` : ''}`
+  return (
+    <span className={`pill pill--${link.status}`} role="status">
+      <span className="pill-dot" aria-hidden="true" />
+      {label}
+    </span>
+  )
+}
+
+export default function Home({ state, send }) {
+  const { engine, link, spool } = state
+  const s = engine.state
+  const cancelRef = useRef(null)
+  const counting = s === 'countdown'
+  const listening = s !== 'idle'
+
+  // Put focus on CANCEL when a countdown starts, so Space/Enter cancels natively.
+  useEffect(() => {
+    const a = document.activeElement
+    if (counting && cancelRef.current && !(a && ['INPUT', 'TEXTAREA', 'SELECT'].includes(a.tagName))) {
+      cancelRef.current.focus()
+    }
+  }, [counting])
+
+  let tone = 'idle'
+  let progress = null
+  if (s === 'listening') tone = 'listening'
+  else if (s === 'collecting_claps' || s === 'waiting_modifier') {
+    tone = 'pending'
+    progress = engine.required > 0 ? engine.claps / engine.required : null
+    if (s === 'waiting_modifier') progress = 1
+  } else if (counting) {
+    tone = 'alert'
+    progress = engine.countdown_total ? (engine.countdown ?? 0) / engine.countdown_total : 1
+  } else if (s === 'sent') tone = 'alert'
+  else if (s === 'cancelled') tone = 'calm'
+
+  let word = WORDS[s] || 'Ready'
+  if (s === 'collecting_claps') word = `Clap heard ${engine.claps} of ${engine.required}`
+  const sub =
+    s === 'sent'
+      ? 'Your household alert has been sent.'
+      : s === 'cancelled'
+        ? 'Nothing was sent.'
+        : s === 'waiting_modifier'
+          ? 'Say Health, Fire or Police.'
+          : s === 'countdown'
+            ? 'seconds. Press CANCEL to stop it.'
+            : engine.message
+
+  return (
+    <section className="home" aria-labelledby="state-word">
+      <header className="topline">
+        <span className="eyebrow">MTEAS device</span>
+        <LinkPill link={link} />
+      </header>
+
+      {spool > 0 && (
+        <p className="badge badge--spool" role="status">
+          Offline - {spool} saved {spool === 1 ? 'message' : 'messages'} will be sent
+        </p>
+      )}
+
+      <Ring tone={tone} progress={progress}>
+        {counting ? (
+          <span className="numeral" aria-hidden="true">
+            {engine.countdown ?? ''}
+          </span>
+        ) : (
+          <span className={`ring-glyph ring-glyph--${s}`} aria-hidden="true" />
+        )}
+      </Ring>
+
+      <h1 id="state-word" className={`state-word state-word--${tone}`}>
+        {word}
+        {counting && <span className="sr-only"> {engine.countdown} seconds</span>}
+      </h1>
+      <p className="muted sub">{sub}</p>
+      <div className="sr-only" aria-live="assertive">
+        {counting ? `Alert in ${engine.countdown} seconds. Press cancel to stop.` : ''}
+      </div>
+      <div className="sr-only" aria-live="polite">
+        {!counting ? `${word}. ${sub}` : ''}
+      </div>
+
+      <div className="actions">
+        <button
+          ref={cancelRef}
+          type="button"
+          className={counting ? 'btn btn--cancel' : 'btn btn--outline btn--wide'}
+          onClick={() => send(msg.cancel())}
+        >
+          CANCEL
+          {counting && <span className="btn-hint">Esc or Space</span>}
+        </button>
+        {listening ? (
+          <button type="button" className="btn btn--outline" onClick={() => send(msg.stop())}>
+            Stop listening
+          </button>
+        ) : (
+          <button type="button" className="btn btn--primary" onClick={() => send(msg.start())}>
+            Start listening
+          </button>
+        )}
+      </div>
+    </section>
+  )
+}
