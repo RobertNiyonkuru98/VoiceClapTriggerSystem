@@ -5,6 +5,46 @@ Owner rules still apply: feature branches only, owner approves merges to `main`,
 never paste secrets, never run Danger Zone endpoints on the live DB, work only inside the repo folder
 (a stray `.git` in the home folder points at another org).
 
+## Start here (30-second orientation)
+MTEAS = a three-tier emergency system: a household device (clap pattern + keyword + optional modifier word, then an
+8 s cancellable countdown) POSTs `/api/dispatch` to a FastAPI + PostgreSQL backend (Render), which pushes it over a
+JWT-authenticated WebSocket to a React responder terminal and admin portal (Vercel). The owner (Robert) is a student
+running this as a self-project; the course submission is done. Chat style they want: short, plain, honest about what was
+not verified. They check UIs in their own browser and report back; they open or authorise PRs and own `main`.
+
+Read in this order: this file, `docs/PROGRESS.md`, `docs/DESIGN_DECISIONS.md` (D1-D9 are older; the table below adds D10+),
+`docs/HARDWARE_TRACK.md`, `docs/SRS_ADDENDUM.md`, then the `docs/WORK_LOG_*.md` of the area you touch.
+Older context: `Crucial-Docs/MTEAS_HANDOFF_2026-12-17.md` (UI refresh state, design system summary). The locked design
+system spec is in the owner's Obsidian vault (`Evuze/E-Vuze Design System (LOCKED)`); the token block in
+`frontend/src/index.css` is the source of truth in code. Do not change tokens; clay = live alert, amber = pending.
+
+## Decisions taken (do not relitigate without a reason and the owner's say-so)
+- D10 Device UI is a WEB app (`device/`, React) talking to the headless Python engine over a localhost WebSocket, not more PyQt.
+  Why: same design system as the portals, easy to demo and screenshot, runs in Chromium kiosk on a Pi. Tauri was discussed and
+  rejected for now (the engine is Python, so it would need a sidecar); a desktop shell can come later. PyQt `gui/` stays as a fallback.
+- D11 The bridge only OBSERVES and issues existing commands. No state-machine, 8 s window, dispatch-contract or retry/spool changes.
+  Listener hooks (`on_heard`, `on_window`) are optional, no-ops by default, and swallow their own exceptions.
+- D12 The bridge is off unless `--ui-port` is set, binds 127.0.0.1 only, rejects non-localhost browser origins, and masks device tokens.
+- D13 `GET /api/devices/me` takes the token in an `X-Device-Token` header (not the query string, which gets logged) and never writes `last_seen`.
+- D14 `test_alert` never reaches `/api/dispatch`. `simulate` and `inject_*` do go through the real engine (a real alert if not cancelled).
+- D15 Do not open a second audio stream while the Google recogniser captures; the level meter pausing then is accepted.
+- D16 Colours only from tokens (derived tints use `color-mix` inside the token block). Presentational passes never change logic.
+- D17 PR policy: sub-agents push a branch and open a PR; the main session verifies diff and CI, merges into `dev` in dependency order,
+  re-checks CI on the merge commit. Never merge to `main`. No AI co-author trailer.
+- D18 Config is read through `backend/settings.py` (pydantic, fail-fast `validate_startup()`); no hard-coded DB password.
+
+## Repo map
+`backend/` FastAPI app (routes, settings, migrations 0001-0003) - `backend_tests/` - `mteas/` Qt-free engine (listener, state machine,
+backend client + spool) - `pi/` headless node (`node.py`) and `ui_server.py` bridge - `device/` React device screen, wizard, mock, kiosk -
+`frontend/` React responder + admin portals - `gui/` PyQt fallback - `firmware/` C core + ESP32 app - `scripts/` (`wait_for_deploy.py`,
+`ui_bridge_smoke.py`, `mic_check.py`) - `tests/` engine and bridge unit tests - `docs/` this folder.
+Accounts and tokens for local work: README "Test Accounts"; seeded device token `dev_kigali_123`.
+
+## Hardware circuit the owner is building (TinkerCAD, HW-0)
+Uno: yellow LED D9 (listening), red LED D8 (alert), each via 220 ohm to GND; buzzer + D10, - GND; cancel button D2 to GND (INPUT_PULLUP);
+pot 5V / middle pin to A0 / GND. A second button on D3 is unused by the sketch. Use the bring-up sketch in `docs/HARDWARE_TRACK.md` first.
+The owner has no Pi or ESP32 yet; hardware verification waits for parts.
+
 ## State of `dev` (PRs #21-#28 merged, CI green, nothing in flight)
 - #21 field-console UI refresh (tokens, responder workbench, token sweep, admin Overview with facts strip, framed map, incident drawer)
 - #22 `pi/ui_server.py`: localhost WebSocket bridge, off unless `--ui-port` is given
@@ -88,3 +128,9 @@ Use the bring-up sketch added to `docs/HARDWARE_TRACK.md` (HW-0) to prove each p
 - Repo `node_modules` is Windows-only: build from a scratch copy with `npm ci`.
 - Quote the repo path (spaces). Never `pkill -f`; use PID files. Check ports 8000, 5173, 8770 for stale servers.
 - After Playwright runs delete `.playwright-mcp/`. Playwright was not connected in the last sessions, so UI checks were by the owner in a browser.
+
+## Open questions for the owner
+- Does the real-mic run work (device chosen, level meter moving, Heard line showing)? What does the meter do?
+- Is `household_name` = owner name acceptable, or add a display-name field?
+- Keep the PyQt fallback long term, or retire it once the web device screen runs on hardware?
+- When to promote `dev` to `main` (also deploys `/api/devices/me` and the deploy check).
