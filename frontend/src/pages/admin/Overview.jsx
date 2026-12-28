@@ -1,25 +1,45 @@
 import { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
-import { MapPin, Navigation, TrendingUp, Users, X } from 'lucide-react';
+import { TrendingUp, Users } from 'lucide-react';
+import Icon from '../../components/Icon';
+import ServiceSign from '../../components/ServiceSign';
+import StateNote from '../../components/StateNote';
+import { serviceOf, SERVICE_NAMES } from '../../components/services';
 import BaseMap from '../../components/BaseMap';
 import { useToast } from '../../components/ToastContext';
 import { isButton } from '../../components/alertText';
 
-// Single source of truth for category colours: used by the chart bars and legend.
+// Each service has its own fill pattern, sign and word: never colour alone.
 const ALERT_CATEGORIES = [
-  { key: 'fire', label: 'Fire', color: 'var(--fire-color)' },
-  { key: 'health', label: 'Healthcare', color: 'var(--health-color)' },
-  { key: 'police', label: 'Police / Danger', color: 'var(--police-color)' },
+  { key: 'police', label: 'Police', fill: 'var(--mt-outline)' },
+  { key: 'health', label: 'Health', fill: 'url(#hatch)' },
+  { key: 'fire', label: 'Fire', fill: 'url(#bands)' },
+  { key: 'general', label: 'Unsorted', fill: 'var(--mt-bg)' },
 ];
-const DEFAULT_ALERT_COLOR = 'var(--police-color)';
-const getAlertColor = (category) => ALERT_CATEGORIES.find(c => c.key === category)?.color ?? DEFAULT_ALERT_COLOR;
+const getFill = (category) => ALERT_CATEGORIES.find(c => c.key === category)?.fill ?? 'var(--mt-bg)';
+
+function Patterns() {
+  return (
+    <defs>
+      <pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+        <rect width="6" height="6" fill="var(--mt-bg)" />
+        <rect width="3" height="6" fill="var(--mt-outline)" />
+      </pattern>
+      <pattern id="bands" width="6" height="6" patternUnits="userSpaceOnUse">
+        <rect width="6" height="6" fill="var(--mt-bg)" />
+        <rect width="6" height="2" fill="var(--mt-outline)" />
+      </pattern>
+    </defs>
+  );
+}
 
 function ChartLegend() {
   return (
-    <ul aria-label="Chart legend" style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', listStyle: 'none', padding: 0, margin: '0.75rem 0 0', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+    <ul aria-label="Chart legend" className="legend">
       {ALERT_CATEGORIES.map(c => (
-        <li key={c.key} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <span aria-hidden="true" style={{ width: 10, height: 10, borderRadius: 2, background: c.color, display: 'inline-block' }} />
+        <li key={c.key}>
+          <svg width="20" height="20" aria-hidden="true"><Patterns /><rect x="1" y="1" width="18" height="18" fill={c.fill} stroke="var(--mt-outline)" strokeWidth="2" /></svg>
+          {serviceOf(c.key) && <ServiceSign category={c.key} />}
           {c.label}
         </li>
       ))}
@@ -28,18 +48,19 @@ function ChartLegend() {
 }
 
 // Dependency-free stacked bar chart (inline SVG) of per-day alert counts.
-function TrendChart({ series, getColor }) {
-  if (!series) return <div style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>Loading…</div>;
-  const W = 420, H = 140, PAD_B = 18, PAD_T = 14;
+// Widths are percentages, so the text keeps its size on every screen.
+function TrendChart({ series }) {
+  if (!series) return <StateNote icon="state-loading">Loading…</StateNote>;
+  const H = 160, PAD_B = 22, PAD_T = 20;
   const max = Math.max(1, ...series.map(p => p.count));
-  const slot = W / series.length;
-  const barW = slot * 0.7;
+  const slot = 100 / Math.max(1, series.length);
   const plotH = H - PAD_B - PAD_T;
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Alerts per day" style={{ width: '100%', height: 'auto' }}>
-      <line x1="0" x2={W} y1={H - PAD_B} y2={H - PAD_B} stroke="var(--border-color)" />
+    <svg className="chart" height={H} role="img" aria-label="Alerts per day">
+      <Patterns />
+      <line x1="0" x2="100%" y1={H - PAD_B} y2={H - PAD_B} stroke="var(--mt-outline)" strokeWidth="2" />
       {series.map((p, i) => {
-        const x = i * slot + (slot - barW) / 2;
+        const x = `${i * slot + slot * 0.15}%`;
         let y = H - PAD_B;
         return (
           <g key={p.date}>
@@ -47,15 +68,11 @@ function TrendChart({ series, getColor }) {
             {Object.entries(p.by_category).map(([cat, n]) => {
               const h = (n / max) * plotH;
               y -= h;
-              return <rect key={cat} x={x} y={y} width={barW} height={h} rx="2" fill={getColor(cat)} />;
+              return <rect key={cat} x={x} y={y} width={`${slot * 0.7}%`} height={h} fill={getFill(cat)} stroke="var(--mt-outline)" />;
             })}
-            {p.count > 0 && (
-              <text x={x + barW / 2} y={y - 3} textAnchor="middle" fontSize="9" fill="var(--text-muted)">{p.count}</text>
-            )}
+            {p.count > 0 && <text x={`${i * slot + slot / 2}%`} y={y - 4} textAnchor="middle">{p.count}</text>}
             {(i === 0 || i === series.length - 1) && (
-              <text x={x + barW / 2} y={H - 4} textAnchor={i === 0 ? 'start' : 'end'} fontSize="9" fill="var(--text-muted)">
-                {p.date.slice(5)}
-              </text>
+              <text x={i === 0 ? 0 : '100%'} y={H - 4} textAnchor={i === 0 ? 'start' : 'end'}>{p.date.slice(5)}</text>
             )}
           </g>
         );
@@ -110,7 +127,7 @@ export default function Overview() {
   const pending = stats?.pending || 0;
 
   const facts = [
-    { label: 'Active / pending', value: pending, color: pending > 0 ? 'var(--color-amber)' : undefined },
+    { label: 'Active / pending', value: pending, waiting: pending > 0 },
     { label: 'Responded', value: stats?.responded || 0 },
     { label: 'False alarms', value: stats?.false_alarm || 0 },
     { label: 'Incidents logged', value: stats?.total || 0 },
@@ -133,129 +150,106 @@ export default function Overview() {
   }));
 
   return (
-    <div className="animate-slide-in">
-      <div className="eyebrow">Overview</div>
-      <h1 style={{ margin: '4px 0 var(--space-6)' }}>Operations</h1>
+    <div className="page">
+      <h1>Operations</h1>
 
       {/* Facts strip */}
-      <div className="card" style={{ display: 'flex', flexWrap: 'wrap', marginBottom: 'var(--space-7)', padding: 0 }}>
-        {facts.map((f, i) => (
-          <div key={f.label} style={{ flex: '1 1 160px', padding: 'var(--space-6) var(--space-7)', borderLeft: i === 0 ? 'none' : '1px solid var(--color-rule)' }}>
-            <div className="eyebrow">{f.label}</div>
-            <div style={{ fontFamily: 'var(--font-display)', fontSize: 26, lineHeight: 1.2, color: f.color || 'var(--color-ink)' }}>{f.value}</div>
-            {f.note && <div className="mono" style={{ fontSize: 10, color: 'var(--color-muted)' }}>{f.note}</div>}
+      <div className="facts">
+        {facts.map((f) => (
+          <div key={f.label} className={`fact${f.waiting ? ' is-waiting' : ''}`}>
+            <div>{f.label}</div>
+            <strong>{f.value}</strong>
+            {f.note && <small>{f.note}</small>}
           </div>
         ))}
       </div>
 
       {/* Analytics: 14-day trend + responder workload */}
-      <div style={{ display: 'flex', gap: 'var(--space-7)', flexWrap: 'wrap', marginBottom: 'var(--space-7)' }}>
-        <div className="card" style={{ flex: '1 1 380px' }}>
-          <h3 style={{ marginBottom: 'var(--space-5)', display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: 19 }}>
-            <TrendingUp size={18} color="var(--color-action)" /> Alerts per Day (last {trend?.days ?? 14} days)
-          </h3>
-          <TrendChart series={trend?.series} getColor={getAlertColor} />
+      <div className="split">
+        <div className="card">
+          <h2><TrendingUp size={20} aria-hidden="true" /> Alerts per Day (last {trend?.days ?? 14} days)</h2>
+          <TrendChart series={trend?.series} />
           <ChartLegend />
         </div>
 
-        <div className="card" style={{ flex: '1 1 380px' }}>
-          <h3 style={{ marginBottom: 'var(--space-5)', display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: 19 }}>
-            <Users size={18} color="var(--color-action)" /> Responder Workload
-          </h3>
+        <div className="card">
+          <h2><Users size={20} aria-hidden="true" /> Responder Workload</h2>
           {workload && workload.length > 0 ? (
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Responder</th>
-                  <th>Acknowledged</th>
-                  <th>Resolved</th>
-                  <th>Median</th>
-                  <th>Mean</th>
-                </tr>
-              </thead>
-              <tbody>
-                {workload.map(w => (
-                  <tr key={w.responder}>
-                    <td>{w.responder}</td>
-                    <td>{w.acknowledged}</td>
-                    <td>{w.resolved}</td>
-                    <td className="mono">{fmtSecs(w.median_response_seconds)}</td>
-                    <td className="mono">{fmtSecs(w.mean_response_seconds)}</td>
+            <div className="table-wrap" tabIndex={0} role="region" aria-label="Responder workload">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Responder</th>
+                    <th>Acknowledged</th>
+                    <th>Resolved</th>
+                    <th>Median</th>
+                    <th>Mean</th>
                   </tr>
-                ))}
-              </tbody>
-              <caption style={{ captionSide: 'bottom', textAlign: 'left', paddingTop: 'var(--space-3)', fontSize: 10, color: 'var(--color-muted)' }}>
-                End of · {workload.length} of {workload.length}
-              </caption>
-            </table>
-          ) : (
-            <div style={{ color: 'var(--color-muted)', fontSize: 12 }}>
-              {workload ? 'No acknowledged alerts yet.' : 'Loading…'}
+                </thead>
+                <tbody>
+                  {workload.map(w => (
+                    <tr key={w.responder}>
+                      <td data-label="Responder">{w.responder}</td>
+                      <td data-label="Acknowledged" className="num">{w.acknowledged}</td>
+                      <td data-label="Resolved" className="num">{w.resolved}</td>
+                      <td data-label="Median" className="num">{fmtSecs(w.median_response_seconds)}</td>
+                      <td data-label="Mean" className="num">{fmtSecs(w.mean_response_seconds)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+                <caption>End of · {workload.length} of {workload.length}</caption>
+              </table>
             </div>
+          ) : (
+            <StateNote icon={workload ? 'state-empty' : 'state-loading'}>
+              {workload ? 'No acknowledged alerts yet.' : 'Loading…'}
+            </StateNote>
           )}
         </div>
       </div>
 
       {/* Framed map card; the incident context opens as a slide-over drawer */}
-      <div className="card" style={{ padding: 0, overflow: 'hidden', position: 'relative', height: 380, display: 'flex', flexDirection: 'column' }}>
-        <div style={{ padding: 'var(--space-5) var(--space-7)', borderBottom: '1px solid var(--color-rule)', background: 'var(--color-tint)' }}>
-          <h3 style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: 19 }}>
-            <MapPin size={18} color="var(--color-action)" /> Active Incident Geolocation
-          </h3>
-          <div style={{ fontSize: 11, color: 'var(--color-muted)', marginTop: 2 }}>Select a marker to open the incident details.</div>
+      <div className="panel map-card">
+        <div className="map-head">
+          <h2><Icon name="place-home" /> Active Incident Geolocation</h2>
+          <div className="muted">Select a marker to open the incident details.</div>
         </div>
-        <div style={{ flex: 1, position: 'relative' }}>
+        <div className="map-body">
           <BaseMap
             markers={mapMarkers}
             heatmapPoints={mapMarkers.map(m => [m.lat, m.lng, 1.0])}
             triangulate={true}
             onMarkerClick={(m) => setSelectedIncident(activeAlerts.find(a => a.id === m.id))}
           />
-          {mapMarkers.length === 0 && (
-            <div style={{ position: 'absolute', left: 'var(--space-6)', bottom: 'var(--space-6)', zIndex: 500, padding: 'var(--space-3) var(--space-5)', background: 'var(--color-tile)', border: '1px solid var(--color-rule)', borderRadius: 'var(--radius-control)', fontSize: 11, color: 'var(--color-muted)' }}>
-              No active incidents with a location.
-            </div>
-          )}
+          {mapMarkers.length === 0 && <div className="map-note">No active incidents with a location.</div>}
         </div>
 
         {selectedIncident && (
-          <aside aria-label="Incident dispatch context" className="animate-slide-in"
-            style={{ position: 'absolute', top: 0, right: 0, bottom: 0, width: 320, maxWidth: '100%', zIndex: 1000, background: 'var(--color-tile)', borderLeft: '1px solid var(--color-rule)', padding: 'var(--space-6)', overflowY: 'auto' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 'var(--space-4)' }}>
+          <aside aria-label="Incident dispatch context" className="drawer">
+            <div className="drawer-head">
               <div>
-                <div className="eyebrow">Incident #{selectedIncident.id}</div>
-                <h4 style={{ color: getAlertColor(selectedIncident.category), textTransform: 'uppercase', fontSize: 19 }}>
-                  {selectedIncident.category} dispatch
-                </h4>
+                <div>Incident #{selectedIncident.id}</div>
+                <ServiceSign category={selectedIncident.category} />
+                <h3>{serviceOf(selectedIncident.category) ? SERVICE_NAMES[serviceOf(selectedIncident.category)] : 'Unsorted'} dispatch</h3>
               </div>
-              <button type="button" ref={closeRef} className="btn btn-outline" aria-label="Close incident details" onClick={() => setSelectedIncident(null)} style={{ padding: '4px 8px' }}>
-                <X size={14} />
+              <button type="button" ref={closeRef} className="icon-btn" aria-label="Close incident details" onClick={() => setSelectedIncident(null)}>
+                <Icon name="state-cancelled" />
               </button>
             </div>
-            <div style={{ fontSize: 12, marginBottom: 'var(--space-3)' }}>
-              <strong>Resident:</strong> {selectedIncident.location?.owner_name || 'Unknown'}
-            </div>
-            <div style={{ fontSize: 12, marginBottom: 'var(--space-3)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
-              <span><strong>Address:</strong> {selectedIncident.location?.address || 'Coordinates only'}</span>
-              {selectedIncident.location && (
-                <a
-                  href={`https://www.google.com/maps/dir/?api=1&destination=${selectedIncident.location.lat},${selectedIncident.location.lng}`}
-                  target="_blank" rel="noopener noreferrer"
-                  style={{ display: 'flex', alignItems: 'center', gap: 4, color: 'var(--color-action)', fontSize: 11, whiteSpace: 'nowrap' }}
-                >
-                  <Navigation size={13} /> Directions
-                </a>
-              )}
-            </div>
-            <div style={{ fontSize: 12, marginBottom: 'var(--space-3)' }}>
-              <strong>Phone:</strong> <span className="mono">{selectedIncident.location?.phone || 'N/A'}</span>
-            </div>
-            {selectedIncident.modifier_phrase && (
-              <div style={{ fontSize: 12, marginBottom: 'var(--space-3)' }}>
-                <strong>Reported:</strong> "{selectedIncident.modifier_phrase}"
-              </div>
+            <div><strong>Resident:</strong> {selectedIncident.location?.owner_name || 'Unknown'}</div>
+            <div><strong>Address:</strong> {selectedIncident.location?.address || 'Coordinates only'}</div>
+            {selectedIncident.location && (
+              <a
+                className="btn btn-outline"
+                href={`https://www.google.com/maps/dir/?api=1&destination=${selectedIncident.location.lat},${selectedIncident.location.lng}`}
+                target="_blank" rel="noopener noreferrer"
+              >
+                <Icon name="action-route" /> Directions
+              </a>
             )}
-            <div style={{ fontSize: 11, color: 'var(--color-muted)', marginTop: 'var(--space-5)', fontStyle: 'italic', padding: 'var(--space-5)', background: 'var(--color-tint)', borderRadius: 'var(--radius-control)', border: '1px solid var(--color-rule)' }}>
+            <div><strong>Phone:</strong> {selectedIncident.location?.phone || 'N/A'}</div>
+            {selectedIncident.modifier_phrase && <div><strong>Reported:</strong> "{selectedIncident.modifier_phrase}"</div>}
+            <div className="quote">
               {selectedIncident.dispatch_text || (isButton(selectedIncident) ? 'Button pressed' : `Emergency keyword triggered: "${selectedIncident.keyword}"`)}
             </div>
           </aside>

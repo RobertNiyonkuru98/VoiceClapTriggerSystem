@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import axios from 'axios';
-import { UserPlus, Siren, ArrowLeft } from 'lucide-react';
+import { UserPlus, ArrowLeft } from 'lucide-react';
+import AuthSign from '../components/AuthSign';
+import Icon from '../components/Icon';
 import { useNavigate } from 'react-router-dom';
 import { useToast } from '../components/ToastContext';
 
@@ -32,69 +34,42 @@ export default function Signup() {
   };
 
   return (
-    <div className="container flex-center" style={{ minHeight: '80vh', flexDirection: 'column', gap: 0 }}>
-      <div className="card" style={{ width: '100%', maxWidth: '400px' }}>
-        <a href="/login" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--text-muted)', fontSize: '0.85rem', textDecoration: 'none', marginBottom: '1.25rem' }}>
-          <ArrowLeft size={14} /> Back to Login
-        </a>
-        <div style={{ textAlign: 'center', marginBottom: '1rem' }}>
-          <Siren size={36} color="var(--brand-color)" style={{ marginBottom: '0.25rem' }} />
-          <div><span className="brand-font">MTEAS</span></div>
-        </div>
-        <h2 style={{ marginBottom: '1.5rem', textAlign: 'center' }}>Responder Signup</h2>
-        
-        {pending && <div className="alert-card" style={{ padding: '1rem', marginBottom: '1rem', background: 'var(--color-action-tint)' }}>Account created. An administrator must approve it before you can sign in.</div>}
-        {error && <div className="alert-card alert-fire" style={{ padding: '1rem', marginBottom: '1rem', background: 'var(--color-accent-wash)' }}>{error}</div>}
-        
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-          <div>
-            <label style={{ display: 'block', marginBottom: '0.5rem', color: 'var(--text-muted)' }}>Username</label>
-            <input 
-              type="text" 
-              className="input-field" 
-              required
-              value={form.username}
-              onChange={e => setForm({...form, username: e.target.value})}
-            />
+    <main className="auth">
+      <div className="card auth-card">
+        <AuthSign />
+        <div className="auth-body">
+          <a href="/login" className="back"><ArrowLeft size={18} aria-hidden="true" /> Back to Login</a>
+          <h1>Responder Signup</h1>
+          {pending && <div className="banner is-waiting" role="status"><div className="what"><Icon name="state-received" />Account created. An administrator must approve it before you can sign in.</div></div>}
+          {error && <div className="banner is-error" role="alert"><div className="what"><Icon name="state-failed" />{error}</div></div>}
+          <form onSubmit={handleSubmit} className="form">
+            <div className="field">
+              <label htmlFor="username">Username</label>
+              <input id="username" type="text" className="input-field" required value={form.username} onChange={e => setForm({...form, username: e.target.value})} />
+            </div>
+            <div className="field">
+              <label htmlFor="password">Password</label>
+              <input id="password" type="password" className="input-field" required value={form.password} onChange={e => setForm({...form, password: e.target.value})} />
+            </div>
+            <div className="field">
+              <label htmlFor="role">Role</label>
+              <select id="role" className="input-field" value={form.role} onChange={e => setForm({...form, role: e.target.value})}>
+                <option value="health_responder">Healthcare Responder</option>
+                <option value="fire_responder">Fire Responder</option>
+                <option value="police_responder">Police / Danger Responder</option>
+              </select>
+            </div>
+            <button type="submit" className="btn btn-primary btn-lg" disabled={loading}>
+              <UserPlus size={20} aria-hidden="true" /> {loading ? 'Creating...' : 'Create Account'}
+            </button>
+          </form>
+          <div className="auth-foot">
+            Registering a household IoT device? <br />
+            <a href="/signup/household">Device Registration Form</a>
           </div>
-          
-          <div>
-            <label style={{ display: 'block', marginBottom: '0.5rem', color: 'var(--text-muted)' }}>Password</label>
-            <input 
-              type="password" 
-              className="input-field" 
-              required
-              value={form.password}
-              onChange={e => setForm({...form, password: e.target.value})}
-            />
-          </div>
-          
-          <div>
-            <label style={{ display: 'block', marginBottom: '0.5rem', color: 'var(--text-muted)' }}>Role</label>
-            <select 
-              className="input-field" 
-              value={form.role}
-              onChange={e => setForm({...form, role: e.target.value})}
-            >
-              <option value="health_responder">Healthcare Responder</option>
-              <option value="fire_responder">Fire Responder</option>
-              <option value="police_responder">Police / Danger Responder</option>
-            </select>
-          </div>
-          
-          <button type="submit" className="btn btn-primary" disabled={loading} style={{ marginTop: '1rem' }}>
-            <UserPlus size={18}/> {loading ? 'Creating...' : 'Create Account'}
-          </button>
-        </form>
-        
-        <div style={{ marginTop: '1.5rem', textAlign: 'center', color: 'var(--text-muted)' }}>
-          Registering a household IoT device? <br/>
-          <a href="/signup/household" style={{ color: 'var(--brand-color)' }}>Device Registration Form</a>
         </div>
       </div>
-      <div style={{ marginTop: '1.5rem', fontSize: '0.75rem', color: 'var(--text-muted)', opacity: 0.55, textAlign: 'center' }}>
-        © 2026 Tony Robert · MTEAS
-      </div>
-    </div>
+      <div className="credit">© 2026 Tony Robert · MTEAS</div>
+    </main>
   );
 }

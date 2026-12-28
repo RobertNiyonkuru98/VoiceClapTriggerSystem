@@ -2,6 +2,10 @@ import { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { PhoneNumber, Timeline } from './cadParts';
 import { whatText } from './cadText';
+import Icon from '../../components/Icon';
+import ServiceSign from '../../components/ServiceSign';
+import StateTag from '../../components/StateTag';
+import StateNote from '../../components/StateNote';
 
 export default function IncidentHistory({ user }) {
   const [history, setHistory] = useState([]);
@@ -33,31 +37,30 @@ export default function IncidentHistory({ user }) {
   }
 
   return (
-    <div>
-      <div className="cad-head" style={{ marginBottom: 'var(--space-5)' }}>
+    <div className="page">
+      <div className="page-head">
         <h1>Incident history</h1>
         <input
           type="search"
           aria-label="Search by address or incident number"
           placeholder="Search address or number"
-          className="input-field"
-          style={{ maxWidth: 320 }}
+          className="input-field search"
           value={search}
           onChange={e => setSearch(e.target.value)}
         />
       </div>
 
       {status === 'error' ? (
-        <div className="cad-banner is-warn" role="alert">
-          <div className="what">Could not load your history.</div>
+        <div className="banner is-error" role="alert">
+          <div className="what"><Icon name="state-failed" />Could not load your history.</div>
           <button type="button" className="btn btn-outline" onClick={() => { setStatus('loading'); load(); }}>Try again</button>
         </div>
       ) : (
-        <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+        <div className="panel">
           {note ? (
-            <div className="panel-note" role="status">{note}</div>
+            <StateNote icon={status === 'loading' ? 'state-loading' : 'state-empty'}>{note}</StateNote>
           ) : (
-            <div style={{ overflowX: 'auto' }} tabIndex={0} role="region" aria-label="Closed incidents">
+            <div className="table-wrap" tabIndex={0} role="region" aria-label="Closed incidents">
               <table className="data-table">
                 <thead>
                   <tr>
@@ -71,8 +74,13 @@ export default function IncidentHistory({ user }) {
                   {filtered.map(inc => (
                     <tr key={inc.id}>
                       <td data-label="Incident">
-                        <strong>#{inc.id} · {whatText(inc)}</strong>
-                        <div>{inc.outcome === 'resolved' ? 'Resolved' : 'False alarm'}</div>
+                        <div className="with-sign">
+                          <ServiceSign category={inc.category} />
+                          <strong>#{inc.id} · {whatText(inc)}</strong>
+                        </div>
+                        {inc.outcome === 'resolved'
+                          ? <StateTag state="closed">Resolved</StateTag>
+                          : <StateTag state="false_alarm" />}
                       </td>
                       <td data-label="Location and caller">
                         <div><strong>{inc.location?.address || 'Unknown location'}</strong></div>

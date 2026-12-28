@@ -1,9 +1,12 @@
 // Wording and time formats for the responder terminal.
 import { isButton } from '../../components/alertText';
 
-const CATEGORY_NAMES = { fire: 'Fire', health: 'Medical', police: 'Police', danger: 'Police' };
+const CATEGORY_NAMES = { fire: 'Fire', health: 'Health', police: 'Police', danger: 'Police' };
 
-export const categoryName = (a) => CATEGORY_NAMES[a?.category] || 'General';
+// No service of its own: every responder sees it, rings for it and may accept it.
+export const isUnsorted = (category) => !category || category === 'general';
+
+export const categoryName = (a) => (isUnsorted(a?.category) ? 'Unsorted' : CATEGORY_NAMES[a.category] || 'General');
 export const whatText = (a) => `${categoryName(a)}${isButton(a) ? ' · Panic button' : ''}`;
 
 export function duration(fromIso, toMs) {
@@ -32,7 +35,7 @@ function serves(category, role) {
 }
 
 // also_category: the service a resident's answer brought in.
-export const isForRole = (a, role) => serves(a.category, role) || serves(a.also_category, role);
+export const isForRole = (a, role) => isUnsorted(a.category) || serves(a.category, role) || serves(a.also_category, role);
 
 // An added service accepts for itself, beside the original one, so to its console the
 // incident is "waiting" until ITS unit accepts. It cannot close the incident.

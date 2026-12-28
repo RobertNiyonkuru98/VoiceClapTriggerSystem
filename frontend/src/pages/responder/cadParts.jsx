@@ -1,6 +1,7 @@
 // Small pieces shared by the live feed and the incident history.
 import { useState } from 'react';
-import { Phone, Copy, Check } from 'lucide-react';
+import { Copy, Check } from 'lucide-react';
+import Icon from '../../components/Icon';
 import { clockTime } from './cadText';
 
 export function PhoneNumber({ phone }) {
@@ -16,10 +17,10 @@ export function PhoneNumber({ phone }) {
     <div className="cad-phone">
       <span className="number">{phone}</span>
       <a className="btn btn-outline" href={`tel:${phone.replace(/\s+/g, '')}`} aria-label={`Call ${phone}`}>
-        <Phone size={16} aria-hidden="true" /> Call
+        <Icon name="action-call" /> Call
       </a>
       <button type="button" className="btn btn-outline" onClick={copy} aria-label={`Copy ${phone}`}>
-        {state?.ok ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
+        {state?.ok ? <Check size={20} aria-hidden="true" /> : <Copy size={20} aria-hidden="true" />}
         {state?.ok ? 'Copied' : 'Copy'}
       </button>
       <span role="status">{state && !state.ok ? 'Could not copy. Select the number instead.' : ''}</span>
@@ -33,19 +34,26 @@ export function Timeline({ incident: a }) {
   const happenedLate = a.stale && a.timestamp && a.timestamp !== received;
   const closed = a.outcome === 'resolved' || a.outcome === 'false_alarm';
   const steps = [];
-  if (happenedLate) steps.push({ label: 'Happened (delivered late)', at: a.timestamp });
-  steps.push({ label: 'Received', at: received });
-  if (a.escalated) steps.push({ label: 'Escalated: not accepted in time' });
-  if (a.responded_at) steps.push({ label: `Accepted by ${a.responder_name || 'a unit'}`, at: a.responded_at });
-  else if (!closed) steps.push({ label: a.outcome === 'acknowledged' ? `Accepted by ${a.responder_name || 'a unit'}` : 'Not accepted yet' });
-  if (a.outcome === 'resolved') steps.push({ label: 'Resolved' });
-  else if (a.outcome === 'false_alarm') steps.push({ label: `Closed as false alarm${a.responder_name ? ` by ${a.responder_name}` : ''}` });
+  if (happenedLate) steps.push({ icon: 'place-home', label: 'Happened (delivered late)', at: a.timestamp });
+  steps.push({ icon: 'state-received', label: 'Received', at: received });
+  if (a.escalated) steps.push({ icon: 'state-no-answer', label: 'Escalated: not accepted in time' });
+  if (a.responded_at) steps.push({ icon: 'state-accepted', label: `Accepted by ${a.responder_name || 'a unit'}`, at: a.responded_at });
+  else if (!closed) {
+    steps.push(a.outcome === 'acknowledged'
+      ? { icon: 'state-accepted', label: `Accepted by ${a.responder_name || 'a unit'}` }
+      : { icon: 'state-no-answer', label: 'Not accepted yet' });
+  }
+  if (a.outcome === 'resolved') steps.push({ icon: 'state-closed', label: 'Resolved' });
+  else if (a.outcome === 'false_alarm') steps.push({ icon: 'state-false-alarm', label: `Closed as false alarm${a.responder_name ? ` by ${a.responder_name}` : ''}` });
   return (
-    <ol className="cad-timeline" aria-label="Incident timeline">
+    <ol className="timeline" aria-label="Incident timeline">
       {steps.map((s) => (
         <li key={s.label}>
-          {s.at ? <time dateTime={s.at}>{clockTime(s.at)}</time> : <span className="no-time" aria-hidden="true">—</span>}
-          <span>{s.label}</span>
+          <span className="step-square"><Icon name={s.icon} /></span>
+          <span>
+            {s.at && <><time dateTime={s.at}>{clockTime(s.at)}</time>{' '}</>}
+            {s.label}
+          </span>
         </li>
       ))}
     </ol>
