@@ -1,14 +1,17 @@
+import ServiceSign from '../../components/ServiceSign';
+
 const ROLE_LABELS = {
-  health_responder: 'Medical Services',
+  health_responder: 'Health Services',
   fire_responder:   'Fire Department',
   police_responder: 'Police / Security',
 };
 
 export default function ResponderProfile({ user }) {
   return (
-    <div>
-      <h1 style={{ marginBottom: 'var(--space-5)' }}>Profile</h1>
-      <div className="card" style={{ maxWidth: 480, display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
+    <div className="page">
+      <h1>Profile</h1>
+      <div className="card profile">
+        <ServiceSign category={user.role.split('_')[0]} className="sign-large" />
         <div>
           <div className="muted">Account</div>
           <h2>{user.username}</h2>

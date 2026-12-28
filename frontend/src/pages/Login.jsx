@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import axios from 'axios';
-import { LogIn, Siren } from 'lucide-react';
+import { LogIn } from 'lucide-react';
+import AuthSign from '../components/AuthSign';
+import Icon from '../components/Icon';
 
 export default function Login({ setUser }) {
   const [form, setForm] = useState({ username: '', password: '' });
@@ -30,51 +32,29 @@ export default function Login({ setUser }) {
   };
 
   return (
-    <div className="container flex-center" style={{ minHeight: '80vh', flexDirection: 'column', gap: 0 }}>
-      <div className="card" style={{ width: '100%', maxWidth: '400px' }}>
-        <div style={{ textAlign: 'center', marginBottom: '1rem' }}>
-          <Siren size={36} color="var(--brand-color)" style={{ marginBottom: '0.25rem' }} />
-          <div><span className="brand-font">MTEAS</span></div>
-        </div>
-        <h2 style={{ marginBottom: '1.5rem', textAlign: 'center' }}>Responder / Admin Login</h2>
-        
-        {error && <div className="alert-card alert-fire" style={{ padding: '1rem', marginBottom: '1rem', background: 'var(--color-accent-wash)' }}>{error}</div>}
-        
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-          <div>
-            <label style={{ display: 'block', marginBottom: '0.5rem', color: 'var(--text-muted)' }}>Username</label>
-            <input 
-              type="text" 
-              className="input-field" 
-              required
-              value={form.username}
-              onChange={e => setForm({...form, username: e.target.value})}
-            />
-          </div>
-          
-          <div>
-            <label style={{ display: 'block', marginBottom: '0.5rem', color: 'var(--text-muted)' }}>Password</label>
-            <input 
-              type="password" 
-              className="input-field" 
-              required
-              value={form.password}
-              onChange={e => setForm({...form, password: e.target.value})}
-            />
-          </div>
-          
-          <button type="submit" className="btn btn-primary" disabled={loading} style={{ marginTop: '1rem' }}>
-            <LogIn size={18}/> {loading ? 'Logging in...' : 'Sign In'}
-          </button>
-        </form>
-        
-        <div style={{ marginTop: '1.5rem', textAlign: 'center', color: 'var(--text-muted)' }}>
-          Need an account? <a href="/signup" style={{ color: 'var(--brand-color)' }}>Sign up here</a>
+    <main className="auth">
+      <div className="card auth-card">
+        <AuthSign />
+        <div className="auth-body">
+          <h1>Responder / Admin Login</h1>
+          {error && <div className="banner is-error" role="alert"><div className="what"><Icon name="state-failed" />{error}</div></div>}
+          <form onSubmit={handleSubmit} className="form">
+            <div className="field">
+              <label htmlFor="username">Username</label>
+              <input id="username" type="text" className="input-field" required value={form.username} onChange={e => setForm({...form, username: e.target.value})} />
+            </div>
+            <div className="field">
+              <label htmlFor="password">Password</label>
+              <input id="password" type="password" className="input-field" required value={form.password} onChange={e => setForm({...form, password: e.target.value})} />
+            </div>
+            <button type="submit" className="btn btn-primary btn-lg" disabled={loading}>
+              <LogIn size={20} aria-hidden="true" /> {loading ? 'Logging in...' : 'Sign In'}
+            </button>
+          </form>
+          <div className="auth-foot">Need an account? <a href="/signup">Sign up here</a></div>
         </div>
       </div>
-      <div style={{ marginTop: '1.5rem', fontSize: '0.75rem', color: 'var(--text-muted)', opacity: 0.55, textAlign: 'center' }}>
-        © 2026 Tony Robert · MTEAS
-      </div>
-    </div>
+      <div className="credit">© 2026 Tony Robert · MTEAS</div>
+    </main>
   );
 }

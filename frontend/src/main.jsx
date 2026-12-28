@@ -2,6 +2,7 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App.jsx'
 import ToastProvider from './components/ToastProvider.jsx'
+import '../../design/tokens.css'
 import './index.css'
 import 'leaflet/dist/leaflet.css';
 

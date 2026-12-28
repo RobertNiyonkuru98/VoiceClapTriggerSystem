@@ -1,15 +1,22 @@
 import { Outlet, NavLink, useNavigate } from 'react-router-dom';
 import { Activity, History, User, LogOut } from 'lucide-react';
 import axios from 'axios';
+import ServiceSign from '../../components/ServiceSign';
 import './cad.css';
 
-function SideLink({ to, end, icon: Icon, children }) {
+function TopLink({ to, end, icon: Icon, children }) {
   return (
-    <NavLink to={to} end={end} className={({ isActive }) => `cad-link${isActive ? ' active' : ''}`}>
-      <Icon size={18} aria-hidden="true" /> {children}
+    <NavLink to={to} end={end} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
+      <Icon size={20} aria-hidden="true" /> {children}
     </NavLink>
   );
 }
+
+const UNITS = {
+  health_responder: 'Health Unit',
+  fire_responder: 'Fire Unit',
+  police_responder: 'Police Unit',
+};
 
 export default function ResponderLayout({ user, setUser }) {
   const navigate = useNavigate();
@@ -21,37 +28,30 @@ export default function ResponderLayout({ user, setUser }) {
     navigate('/login');
   };
 
-  const roleLabels = {
-    health_responder: 'Medical Unit',
-    fire_responder: 'Fire Unit',
-    police_responder: 'Police Unit'
-  };
-
   return (
-    <div className="app-layout cad">
-      <header className="sidebar">
+    <div className="cad">
+      <header className="cad-top on-ink">
         <div className="cad-brand">
-          <div className="brand-font">MTEAS</div>
-          <div className="unit">{roleLabels[user.role] || 'Responder'}</div>
-          <div className="muted">{user.username}</div>
+          <ServiceSign category={user.role.split('_')[0]} />
+          <span className="brand">MTEAS</span>
+          <span className="unit">{UNITS[user.role] || 'Responder'}</span>
+          <span>{user.username}</span>
         </div>
 
         <nav className="cad-nav" aria-label="Responder">
-          <SideLink to="/responder" end icon={Activity}>Live feed</SideLink>
-          <SideLink to="/responder/history" icon={History}>History</SideLink>
-          <SideLink to="/responder/profile" icon={User}>Profile</SideLink>
-          <button type="button" onClick={handleLogout} className="cad-link logout">
-            <LogOut size={18} aria-hidden="true" /> Log out
+          <TopLink to="/responder" end icon={Activity}>Live feed</TopLink>
+          <TopLink to="/responder/history" icon={History}>History</TopLink>
+          <TopLink to="/responder/profile" icon={User}>Profile</TopLink>
+          <button type="button" onClick={handleLogout} className="nav-link">
+            <LogOut size={20} aria-hidden="true" /> Log out
           </button>
-          <div className="cad-credit">Created by Tony Robert · 2026</div>
         </nav>
       </header>
 
-      <div className="main-content">
-        <main className="page-container">
-          <Outlet />
-        </main>
-      </div>
+      <main className="cad-main">
+        <Outlet />
+      </main>
+      <footer className="credit">Created by Tony Robert · 2026</footer>
     </div>
   );
 }

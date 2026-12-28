@@ -1,13 +1,13 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { CheckCircle, AlertCircle, Info, X } from 'lucide-react';
+import Icon from './Icon';
 import { ToastContext } from './ToastContext';
 
 const DISMISS_MS = 4000;
 
 const KINDS = {
-  success: { color: 'var(--color-action)', Icon: CheckCircle },
-  error: { color: 'var(--color-accent)', Icon: AlertCircle },
-  info: { color: 'var(--color-muted)', Icon: Info },
+  success: 'state-accepted',
+  error: 'state-failed',
+  info: 'state-received',
 };
 
 // Dependency-free toast system: stacked bottom-right, auto-dismiss, dismissable.
@@ -37,31 +37,16 @@ export default function ToastProvider({ children }) {
   return (
     <ToastContext.Provider value={api}>
       {children}
-      <div
-        aria-live="polite"
-        style={{ position: 'fixed', right: '1rem', bottom: '1rem', zIndex: 10000, display: 'flex', flexDirection: 'column', gap: '0.5rem', maxWidth: 'min(360px, calc(100vw - 2rem))' }}
-      >
-        {toasts.map(t => {
-          const { color, Icon } = KINDS[t.kind];
-          return (
-            <div
-              key={t.id}
-              role={t.kind === 'error' ? 'alert' : 'status'}
-              className="animate-slide-in"
-              style={{ display: 'flex', alignItems: 'flex-start', gap: '0.6rem', padding: '0.75rem 0.9rem', borderRadius: 10, background: 'var(--color-tile)', border: '1px solid var(--border-color)', borderLeft: `4px solid ${color}`, boxShadow: '0 8px 24px var(--color-scrim)', fontSize: '0.9rem', color: 'var(--text-main)' }}
-            >
-              <Icon size={18} color={color} style={{ flexShrink: 0, marginTop: 1 }} />
-              <span style={{ flex: 1, wordBreak: 'break-word' }}>{t.message}</span>
-              <button
-                onClick={() => dismiss(t.id)}
-                aria-label="Dismiss notification"
-                style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)', padding: 0, display: 'flex' }}
-              >
-                <X size={16} />
-              </button>
-            </div>
-          );
-        })}
+      <div aria-live="polite" className="toasts">
+        {toasts.map(t => (
+          <div key={t.id} role={t.kind === 'error' ? 'alert' : 'status'} className={`toast toast-${t.kind}`}>
+            <Icon name={KINDS[t.kind]} />
+            <span className="toast-text">{t.message}</span>
+            <button type="button" className="icon-btn" onClick={() => dismiss(t.id)} aria-label="Dismiss notification">
+              <Icon name="state-cancelled" />
+            </button>
+          </div>
+        ))}
       </div>
     </ToastContext.Provider>
   );

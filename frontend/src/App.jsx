@@ -13,6 +13,7 @@ import AlertLogs from './pages/admin/AlertLogs';
 import Households from './pages/admin/Households';
 import Settings from './pages/admin/Settings';
 import SystemLogs from './pages/admin/SystemLogs';
+import LiveNow from './pages/admin/LiveNow';
 
 // Responder Imports
 import ResponderLayout from './pages/responder/ResponderLayout';
@@ -43,7 +44,7 @@ export default function App() {
     }
   }, []);
 
-  if (loading) return <div className="flex-center" style={{ height: '100vh', fontFamily: 'Outfit' }}>Loading Security Context...</div>;
+  if (loading) return <div className="auth" role="status">Loading Security Context...</div>;
 
   // Role-based route guard
   const ProtectedRoute = ({ children, allowedRoles }) => {
@@ -79,6 +80,7 @@ export default function App() {
           }
         >
           <Route index element={<Overview />} />
+          <Route path="live" element={<LiveNow setUser={setUser} />} />
           <Route path="logs" element={<AlertLogs />} />
           <Route path="households" element={<Households />} />
           <Route path="settings" element={<Settings />} />

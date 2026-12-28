@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
-import { PlusCircle, Home, Pencil, Trash2, X } from 'lucide-react';
+import { PlusCircle, Pencil, Trash2 } from 'lucide-react';
+import Icon from '../../components/Icon';
+import StateNote from '../../components/StateNote';
 import { useNavigate } from 'react-router-dom';
 import Pagination from '../../components/Pagination';
 import usePagination from '../../components/usePagination';
@@ -30,27 +32,27 @@ function EditHouseholdModal({ household, onClose, onSaved }) {
   };
 
   return (
-    <div style={{ position: 'fixed', inset: 0, background: 'var(--color-scrim)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', backdropFilter: 'blur(4px)' }}>
-      <div className="card animate-slide-in" style={{ width: '100%', maxWidth: 420 }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.5rem' }}>
-          <h3>Edit Household</h3>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)' }}><X size={20} /></button>
+    <div className="modal">
+      <div className="card" role="dialog" aria-modal="true" aria-labelledby="edit-title">
+        <div className="modal-head">
+          <h2 id="edit-title">Edit Household</h2>
+          <button type="button" className="icon-btn" aria-label="Close" onClick={onClose}><Icon name="state-cancelled" /></button>
         </div>
-        {error && <div style={{ marginBottom: '1rem', padding: '0.75rem 1rem', borderRadius: 8, background: 'var(--color-accent-wash)', border: '1px solid var(--color-accent-line)', color: 'var(--color-accent)', fontSize: '0.9rem' }}>{error}</div>}
-        <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-          <div>
-            <label style={{ display: 'block', marginBottom: 6, color: 'var(--text-muted)', fontSize: '0.9rem' }}>Owner Name</label>
-            <input className="input-field" required value={form.owner_name} onChange={e => setForm({ ...form, owner_name: e.target.value })} />
+        <form onSubmit={handleSave} className="form">
+          {error && <div className="banner is-error" role="alert"><div className="what"><Icon name="state-failed" />{error}</div></div>}
+          <div className="field">
+            <label htmlFor="edit-owner_name">Owner Name</label>
+            <input id="edit-owner_name" className="input-field" required value={form.owner_name} onChange={e => setForm({ ...form, owner_name: e.target.value })} />
           </div>
-          <div>
-            <label style={{ display: 'block', marginBottom: 6, color: 'var(--text-muted)', fontSize: '0.9rem' }}>Address</label>
-            <input className="input-field" required value={form.address} onChange={e => setForm({ ...form, address: e.target.value })} />
+          <div className="field">
+            <label htmlFor="edit-address">Address</label>
+            <input id="edit-address" className="input-field" required value={form.address} onChange={e => setForm({ ...form, address: e.target.value })} />
           </div>
-          <div>
-            <label style={{ display: 'block', marginBottom: 6, color: 'var(--text-muted)', fontSize: '0.9rem' }}>Phone Number</label>
-            <input className="input-field" required value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} />
+          <div className="field">
+            <label htmlFor="edit-phone">Phone Number</label>
+            <input id="edit-phone" className="input-field" required value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} />
           </div>
-          <button type="submit" className="btn btn-primary" disabled={saving} style={{ marginTop: '0.5rem' }}>
+          <button type="submit" className="btn btn-primary" disabled={saving}>
             {saving ? 'Saving…' : 'Save Changes'}
           </button>
         </form>
@@ -98,85 +100,75 @@ export default function Households() {
     }
   };
 
+  const note = loading ? 'Loading households...' : households.length === 0 ? 'No households registered yet.' : null;
+
   return (
-    <div className="animate-slide-in">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem' }}>
-        <h1 style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-          <Home size={28} color="var(--brand-color)" />
-          Registered Households
-          {households.length > 0 && (
-            <span style={{ fontSize: '0.9rem', fontWeight: 400, color: 'var(--text-muted)' }}>
-              {online} of {households.length} devices online
-            </span>
-          )}
-        </h1>
-        <button className="btn btn-primary" onClick={() => navigate('/signup/household')}>
-          <PlusCircle size={18} /> Add New Household
+    <div className="page">
+      <div className="page-head">
+        <div>
+          <h1>Registered Households</h1>
+          {households.length > 0 && <p className="muted">{online} of {households.length} devices online</p>}
+        </div>
+        <button type="button" className="btn btn-primary" onClick={() => navigate('/signup/household')}>
+          <PlusCircle size={20} aria-hidden="true" /> Add New Household
         </button>
       </div>
 
-      <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-        <div style={{ overflowX: 'auto' }}>
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Owner Name</th>
-                <th>Physical Address</th>
-                <th>Phone Number</th>
-                <th>Map Coordinates</th>
-                <th>Device Token</th>
-                <th>Status</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                <tr><td colSpan="7" style={{ textAlign: 'center', padding: '2rem' }}>Loading households...</td></tr>
-              ) : households.length === 0 ? (
+      <div className="panel">
+        {note ? (
+          <>
+            <StateNote icon={loading ? 'state-loading' : 'state-empty'}>{note}</StateNote>
+            {!loading && (
+              <div className="state-note">
+                <button type="button" className="btn btn-outline" onClick={() => navigate('/signup/household')}>Register First Device</button>
+              </div>
+            )}
+          </>
+        ) : (
+          <div className="table-wrap" tabIndex={0} role="region" aria-label="Households">
+            <table className="data-table">
+              <thead>
                 <tr>
-                  <td colSpan="7" style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-muted)' }}>
-                    No households registered yet. <br/><br/>
-                    <button className="btn btn-outline" onClick={() => navigate('/signup/household')}>Register First Device</button>
-                  </td>
+                  <th>Owner Name</th>
+                  <th>Physical Address</th>
+                  <th>Phone Number</th>
+                  <th>Map Coordinates</th>
+                  <th>Device Token</th>
+                  <th>Status</th>
+                  <th>Actions</th>
                 </tr>
-              ) : (
-                pageItems.map(h => (
+              </thead>
+              <tbody>
+                {pageItems.map(h => (
                   <tr key={h.id}>
-                    <td style={{ fontWeight: 500 }}>{h.owner_name}</td>
-                    <td style={{ color: 'var(--text-muted)' }}>{h.address}</td>
-                    <td>{h.phone}</td>
-                    <td style={{ fontSize: '0.85rem', fontFamily: 'monospace' }}>{h.lat.toFixed(4)}, {h.lng.toFixed(4)}</td>
-                    <td><code style={{ background: 'var(--color-tint)', padding: '0.2rem 0.5rem', borderRadius: '4px', color: 'var(--brand-color)' }}>{h.device_token}</code></td>
-                    <td>
-                      <span className={`badge ${h.status === 'online' ? 'badge-resolved' : 'badge-cancelled'}`}>
+                    <td data-label="Owner Name"><strong>{h.owner_name}</strong></td>
+                    <td data-label="Physical Address">{h.address}</td>
+                    <td data-label="Phone Number" className="num">{h.phone}</td>
+                    <td data-label="Map Coordinates" className="num">{h.lat.toFixed(4)}, {h.lng.toFixed(4)}</td>
+                    <td data-label="Device Token"><code>{h.device_token}</code></td>
+                    <td data-label="Status">
+                      <span className={`conn ${h.status === 'online' ? '' : 'conn-down'}`}>
+                        <Icon name={h.status === 'online' ? 'link-online' : 'state-saved-offline'} />
                         {h.status === 'online' ? 'Online' : h.status === 'never' ? 'Never seen' : 'Offline'}
                       </span>
-                      {h.seconds_since_seen != null && (
-                        <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 2 }}>{ago(h.seconds_since_seen)}</div>
-                      )}
+                      {h.seconds_since_seen != null && <div className="muted">{ago(h.seconds_since_seen)}</div>}
                     </td>
-                    <td>
-                      <div style={{ display: 'flex', gap: '0.4rem' }}>
-                        <button className="btn btn-outline" style={{ padding: '4px 10px', fontSize: '0.8rem' }} onClick={() => setEditing(h)} title="Edit">
-                          <Pencil size={14} />
+                    <td data-label="Actions">
+                      <div className="row">
+                        <button type="button" className="btn btn-outline" onClick={() => setEditing(h)} title="Edit">
+                          <Pencil size={18} aria-hidden="true" /> Edit
                         </button>
-                        <button
-                          className="btn btn-outline"
-                          style={{ padding: '4px 10px', fontSize: '0.8rem', color: 'var(--color-accent)', borderColor: 'var(--color-accent)' }}
-                          onClick={() => handleDelete(h.id)}
-                          disabled={deletingId === h.id}
-                          title="Delete"
-                        >
-                          <Trash2 size={14} />
+                        <button type="button" className="btn btn-danger" onClick={() => handleDelete(h.id)} disabled={deletingId === h.id} title="Delete">
+                          <Trash2 size={18} aria-hidden="true" /> Delete
                         </button>
                       </div>
                     </td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
         <Pagination {...paginationProps} />
       </div>
 

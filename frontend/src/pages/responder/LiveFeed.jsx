@@ -1,6 +1,10 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import axios from 'axios';
-import { CheckCircle, BellRing, BellOff, Navigation, TriangleAlert, WifiOff } from 'lucide-react';
+import { BellRing, BellOff } from 'lucide-react';
+import Icon from '../../components/Icon';
+import ServiceSign from '../../components/ServiceSign';
+import StateTag from '../../components/StateTag';
+import StateNote from '../../components/StateNote';
 import BaseMap from '../../components/BaseMap';
 import { isButton, triggerText } from '../../components/alertText';
 import { PhoneNumber, Timeline } from './cadParts';
@@ -65,20 +69,15 @@ function markStale(a, prev) {
 }
 
 // Text as well as colour for every state.
-function StateChips({ alert, me }) {
+function StateTags({ alert, me }) {
   const waiting = alert.outcome !== 'acknowledged';
   return (
     <>
-      {waiting && alert.escalated && (
-        <span className="cad-state is-escalated"><TriangleAlert size={14} aria-hidden="true" /> ESCALATED</span>
-      )}
-      {waiting && !alert.escalated && <span className="cad-state is-new">Not accepted</span>}
-      {!waiting && (
-        <span className="cad-state is-held">
-          Accepted by {alert.responder_name === me ? 'you' : alert.responder_name || 'a unit'}
-        </span>
-      )}
-      {alert.stale && <span className="cad-state is-delayed">Delayed alert</span>}
+      {waiting && alert.escalated && <StateTag state="escalated" />}
+      {waiting && !alert.escalated && <StateTag state="waiting" />}
+      {!waiting && alert.responder_name === me && <StateTag state="yours" />}
+      {!waiting && alert.responder_name !== me && <StateTag state="other">{alert.responder_name || 'a unit'}</StateTag>}
+      {alert.stale && <StateTag state="delayed" />}
     </>
   );
 }
@@ -443,48 +442,48 @@ export default function LiveFeed({ user, setUser }) {
 
   const connChip =
     connState === 'expired'
-      ? { cls: 'chip chip-off', label: 'Session expired' }
+      ? { cls: 'conn conn-down', label: 'Session expired' }
       : connState === 'lost'
-        ? { cls: 'chip chip-warn', label: 'Reconnecting' }
-        : { cls: 'chip chip-live', label: 'Live' };
+        ? { cls: 'conn conn-down', label: 'Reconnecting' }
+        : { cls: 'conn', label: 'Live' };
+
+  const toneOf = (a) => (a.outcome === 'acknowledged' ? 'held' : a.escalated ? 'escalated' : 'waiting');
 
   return (
     <div className="cad-feed">
-      <div className="cad-head">
-        <div>
-          <h1>Live incidents</h1>
-          {/* No counts until a list has loaded: "0 waiting" would read as an all-clear. */}
-          {!unknown && (
-            <div className="cad-counts">
-              <span><strong>{unacknowledged.length}</strong> waiting</span>
-              {escalatedCount > 0 && <span><strong>{escalatedCount}</strong> escalated</span>}
-              <span><strong>{active.length}</strong> accepted</span>
-              <span>Updated {new Date(lastUpdate).toLocaleTimeString()}</span>
-            </div>
-          )}
-        </div>
+      <div className="cad-head on-ink">
+        <h1>Live incidents</h1>
+        {/* No counts until a list has loaded: "0 waiting" would read as an all-clear. */}
+        {!unknown && (
+          <div className="cad-counts">
+            <span><strong>{unacknowledged.length}</strong> waiting</span>
+            {escalatedCount > 0 && <span><strong>{escalatedCount}</strong> escalated</span>}
+            <span><strong>{active.length}</strong> accepted</span>
+          </div>
+        )}
         <div className="cad-head-side">
           <span className={connChip.cls} role="status">
-            <span className="dot" style={{ background: 'currentColor' }} />
+            <Icon name={connState === 'ok' ? 'link-online' : 'state-saved-offline'} />
             {connChip.label}
           </span>
+          {!unknown && <span>Updated {new Date(lastUpdate).toLocaleTimeString()}</span>}
           {alarmActive && (
             <button type="button" className="btn btn-outline" onClick={() => { setMute(true); silenceAlarm(); }}>
-              <BellOff size={16} aria-hidden="true" /> Mute alarm
+              <BellOff size={20} aria-hidden="true" /> Mute alarm
             </button>
           )}
           {!alarmActive && muted && (
             <button type="button" className="btn btn-outline" onClick={() => setMute(false)}>
-              <BellRing size={16} aria-hidden="true" /> Alarm muted: turn on
+              <BellRing size={20} aria-hidden="true" /> Alarm muted: turn on
             </button>
           )}
         </div>
       </div>
 
       {connState !== 'ok' && (
-        <div className="cad-banner is-warn" role="alert">
+        <div className="banner is-lost on-ink" role="alert">
           <div className="what">
-            <WifiOff size={16} aria-hidden="true" />{' '}
+            <Icon name="state-saved-offline" />
             {connState === 'expired'
               ? 'Your session expired. Signing you out.'
               : 'Connection lost. New alerts may not appear. Reconnecting…'}
@@ -493,19 +492,22 @@ export default function LiveFeed({ user, setUser }) {
       )}
 
       {loadError && (
-        <div className="cad-banner is-warn" role="alert">
-          <div className="what">Could not load incidents. This list may be incomplete.</div>
+        <div className="banner is-error" role="alert">
+          <div className="what"><Icon name="state-failed" />Could not load incidents. This list may be incomplete.</div>
           <button type="button" className="btn btn-outline" onClick={() => refetchAlerts(true)}>Try again</button>
         </div>
       )}
 
       {/* Stays until every alert is accepted, whether or not the alarm is muted. */}
       {urgent && (
-        <div className={`cad-banner ${urgent.escalated ? 'is-escalated' : 'is-live'}`}>
+        <div className={`banner cad-urgent ${urgent.escalated ? 'is-escalated' : 'is-waiting'}`}>
           <div>
             <div className="what" role="alert">
-              {urgent.escalated && <><TriangleAlert size={18} aria-hidden="true" /> ESCALATED · </>}
-              {whatText(urgent)} · {urgent.location?.address || 'Unknown location'}
+              <Icon name={urgent.escalated ? 'state-no-answer' : 'state-received'} />
+              <span>
+                {urgent.escalated && 'ESCALATED · '}
+                {whatText(urgent)} · {urgent.location?.address || 'Unknown location'}
+              </span>
             </div>
             <div>
               Waiting {duration(urgent.created_at, now)}
@@ -519,205 +521,209 @@ export default function LiveFeed({ user, setUser }) {
       )}
 
       {conflictMsg && (
-        <div className="cad-banner is-warn" role="alert">
-          <div className="what">{conflictMsg}</div>
+        <div className="banner" role="alert">
+          <div className="what"><Icon name="state-accepted-other" />{conflictMsg}</div>
           <button type="button" className="btn btn-outline" onClick={() => setConflictMsg('')}>Dismiss</button>
         </div>
       )}
 
-      <div className="cad-grid">
-        <section className="panel cad-queue" aria-label="Incident queue">
-          <div className="panel-head">
-            <h2 className="eyebrow">{unknown ? 'Queue' : `Queue (${queue.length})`}</h2>
-          </div>
-          <div className="panel-body">
-            {loading ? (
-              <div className="panel-note" role="status">Loading incidents…</div>
-            ) : queue.length === 0 ? (
-              <div className="panel-note">
-                {loadError || connState !== 'ok'
-                  ? 'Incidents cannot be checked right now.'
-                  : `No active incidents. New alerts appear here${muted ? '. The alarm is muted.' : ' and sound an alarm.'}`}
-              </div>
-            ) : (
-              queue.map((a) => {
-                const isUnacked = a.outcome !== 'acknowledged';
-                const isSel = selected && selected.id === a.id;
-                return (
-                  <button
-                    key={a.id}
-                    ref={(el) => { if (el) rowRefs.current.set(a.id, el); else rowRefs.current.delete(a.id); }}
-                    type="button"
-                    aria-current={isSel ? 'true' : undefined}
-                    onClick={() => select(a.id)}
-                    className={`qrow${isSel ? ' is-selected' : ''}${isUnacked ? ' is-unacked' : ''}${isUnacked && a.escalated ? ' is-escalated' : ''}`}
-                  >
-                    <span className="qrow-line">
-                      <span className="qrow-what">{whatText(a)}</span>
-                      <span className="qrow-time">{isUnacked ? 'Waiting' : 'Open'} {duration(a.created_at, now)}</span>
-                    </span>
-                    <span className="qrow-where">{a.location?.address || 'Unknown location'}</span>
+      <section className="panel cad-queue" aria-label="Incident queue">
+        <h2 className="sr-only">{unknown ? 'Queue' : `Queue (${queue.length})`}</h2>
+        <div className="queue-head" aria-hidden="true">
+          <span>State</span><span>Where</span><span>Who</span><span>How</span><span>Open for</span>
+        </div>
+        <div className="queue-body">
+          {loading ? (
+            <StateNote icon="state-loading">Loading incidents…</StateNote>
+          ) : queue.length === 0 ? (
+            <StateNote icon={loadError || connState !== 'ok' ? 'state-unreachable' : 'state-empty'}>
+              {loadError || connState !== 'ok'
+                ? 'Incidents cannot be checked right now.'
+                : `No active incidents. New alerts appear here${muted ? '. The alarm is muted.' : ' and sound an alarm.'}`}
+            </StateNote>
+          ) : (
+            queue.map((a) => {
+              const isSel = selected && selected.id === a.id;
+              return (
+                <button
+                  key={a.id}
+                  ref={(el) => { if (el) rowRefs.current.set(a.id, el); else rowRefs.current.delete(a.id); }}
+                  type="button"
+                  aria-current={isSel ? 'true' : undefined}
+                  onClick={() => select(a.id)}
+                  className={`qrow is-${toneOf(a)}${isSel ? ' is-selected' : ''}`}
+                >
+                  <span className="qrow-state"><StateTags alert={a} me={user.username} /></span>
+                  <span className="qrow-where">
+                    <strong>{a.location?.address || 'Unknown location'}</strong>
+                    <span>{whatText(a)} · #{a.id}</span>
                     {answerLines(a).length > 0 && <span className="cad-answers">{answerLines(a).join(' · ')}</span>}
-                    <span className="qrow-line">
-                      <span className="cad-actions"><StateChips alert={a} me={user.username} /></span>
-                      <span className="muted">#{a.id}</span>
-                    </span>
-                  </button>
-                );
-              })
-            )}
-          </div>
-        </section>
+                  </span>
+                  <span>{a.location?.owner_name || 'Unknown resident'}</span>
+                  <span className="qrow-how">
+                    <Icon name={isButton(a) ? 'action-call' : 'state-clap'} />{triggerText(a)}
+                  </span>
+                  <span className="qrow-time">
+                    <span className="sr-only">{a.outcome !== 'acknowledged' ? 'Waiting' : 'Open'} </span>
+                    {duration(a.created_at, now)}
+                  </span>
+                </button>
+              );
+            })
+          )}
+        </div>
+      </section>
 
-        <section className="panel cad-detail" aria-label="Selected incident">
-          <div className="panel-head">
-            <h2 className="eyebrow">{selected ? `Incident #${selected.id}` : 'Incident'}</h2>
-          </div>
-          {/* key: a different incident starts scrolled to the top */}
-          <div className="panel-body" key={selected?.id ?? 'none'} tabIndex={0} aria-label="Incident details">
-            {!selected ? (
-              <div className="panel-note">No incident selected.</div>
-            ) : (
-              <>
-                <div className="cad-summary">
-                  <div className="cad-actions"><StateChips alert={selected} me={user.username} /></div>
-                  <div>
-                    <h3>{whatText(selected)}</h3>
-                    <div className="cad-where">{selected.location?.address || 'Unknown location'}</div>
+      <section className="panel cad-detail" aria-label="Selected incident">
+        {/* key: a different incident starts fresh */}
+        <div key={selected?.id ?? 'none'}>
+          {!selected ? (
+            <>
+              <h2 className="sr-only">Incident</h2>
+              <StateNote icon="state-empty">No incident selected.</StateNote>
+            </>
+          ) : (
+            <>
+              <div className={`incident-bar is-${toneOf(selected)}`}>
+                <ServiceSign category={selected.added ? selected.also_category : selected.category} className="sign-large" />
+                <div className="incident-title">
+                  <div className="incident-meta">
+                    <h2>Incident #{selected.id}</h2>
+                    <span>
+                      {selectedIsUnacked ? 'Not accepted' : `Accepted by ${selectedIsMine ? 'you' : selected.responder_name || 'a unit'}`}
+                    </span>
+                    <span>{selectedIsUnacked ? 'Waiting' : 'Open'} <strong>{duration(selected.created_at, now)}</strong></span>
+                    <span>
+                      Held by <strong>{selectedIsUnacked ? 'no unit yet' : selectedIsMine ? 'you' : selected.responder_name || 'a unit'}</strong>
+                    </span>
+                    {selected.stale && <span>Happened {clockTime(selected.timestamp || selected.created_at)}</span>}
                   </div>
+                  <div className="incident-where">{selected.location?.address || 'Unknown location'}</div>
+                  <h3>{whatText(selected)}</h3>
+                </div>
+                <div className="cad-actions">
+                  {selectedIsUnacked && (
+                    <button ref={acceptRef} type="button" className="btn btn-primary btn-lg" aria-keyshortcuts={keysOff ? undefined : 'A'} disabled={acceptingId === selected.id} onClick={() => handleAcknowledge(selected.id)}>
+                      <Icon name="state-accepted" />
+                      {acceptingId === selected.id ? 'Accepting…' : 'Accept incident'}
+                    </button>
+                  )}
+                  {selectedDir && (
+                    <a className="btn btn-outline" href={selectedDir} target="_blank" rel="noopener noreferrer">
+                      <Icon name="action-route" /> Directions
+                    </a>
+                  )}
+                  {(selectedIsUnacked || selectedIsMine) && !selected.added && (
+                    confirmFalseId === selected.id ? (
+                      <span role="group" aria-label="Confirm false alarm" className="cad-confirm">
+                        Close #{selected.id} as a false alarm?
+                        <button type="button" className="btn btn-outline" autoFocus onClick={() => setConfirmFalseId(null)}>
+                          Keep incident
+                        </button>
+                        <button type="button" className="btn btn-outline" onClick={() => handleFalseAlarm(selected.id)}>
+                          Yes, false alarm
+                        </button>
+                      </span>
+                    ) : (
+                      <button type="button" className="btn btn-outline" onClick={() => { setConfirmResolveId(null); setConfirmFalseId(selected.id); }}>
+                        <Icon name="state-false-alarm" /> Mark false alarm
+                      </button>
+                    )
+                  )}
+                </div>
+              </div>
+
+              <div className="cad-cols">
+                <div className="cad-col">
+                  <h3 className="col-title">Person</h3>
+                  <div className="person-name">{selected.location?.owner_name || 'Unknown resident'}</div>
+                  <PhoneNumber phone={selected.location?.phone} />
                   {answerLines(selected).length > 0 && (
                     <div className="cad-answers" role="status">
                       {answerLines(selected).map(line => <strong key={line}>{line}</strong>)}
                     </div>
                   )}
                   {selected.also_category && (
-                    <div className="muted">
-                      {categoryName({ category: selected.also_category })} also alerted by the resident's answer
-                      {selected.also_responder_name ? `: accepted by ${selected.also_responder_name}` : ': not accepted yet'}
-                      {selected.added ? `. ${categoryName(selected)} keeps the incident and closes it.` : ''}
+                    <div className="also">
+                      <ServiceSign category={selected.also_category} />
+                      <span>
+                        {categoryName({ category: selected.also_category })} also alerted by the resident's answer
+                        {selected.also_responder_name ? `: accepted by ${selected.also_responder_name}` : ': not accepted yet'}
+                        {selected.added ? `. ${categoryName(selected)} keeps the incident and closes it.` : ''}
+                      </span>
                     </div>
                   )}
-                  <div className="cad-contact">
-                    <strong>{selected.location?.owner_name || 'Unknown resident'}</strong>
-                    <PhoneNumber phone={selected.location?.phone} />
-                  </div>
-                  <div className="cad-who">
-                    <span>{selectedIsUnacked ? 'Waiting' : 'Open'} <strong className="mono">{duration(selected.created_at, now)}</strong></span>
-                    <span>
-                      Held by <strong>{selectedIsUnacked ? 'no unit yet' : selectedIsMine ? 'you' : selected.responder_name || 'a unit'}</strong>
-                    </span>
-                    {selected.stale && <span>Happened {clockTime(selected.timestamp || selected.created_at)}</span>}
-                  </div>
-                  <div className="cad-actions">
-                    {selectedIsUnacked && (
-                      <button ref={acceptRef} type="button" className="btn btn-primary btn-lg" aria-keyshortcuts={keysOff ? undefined : 'A'} disabled={acceptingId === selected.id} onClick={() => handleAcknowledge(selected.id)}>
-                        {acceptingId === selected.id ? 'Accepting…' : 'Accept incident'}
-                      </button>
-                    )}
-                    {selectedDir && (
-                      <a className="btn btn-outline" href={selectedDir} target="_blank" rel="noopener noreferrer">
-                        <Navigation size={16} aria-hidden="true" /> Directions
-                      </a>
-                    )}
-                    {(selectedIsUnacked || selectedIsMine) && !selected.added && (
-                      confirmFalseId === selected.id ? (
-                        <span role="group" aria-label="Confirm false alarm" className="cad-confirm">
-                          Close #{selected.id} as a false alarm?
-                          <button type="button" className="btn btn-outline" autoFocus onClick={() => setConfirmFalseId(null)}>
-                            Keep incident
-                          </button>
-                          <button type="button" className="btn btn-outline" onClick={() => handleFalseAlarm(selected.id)}>
-                            Yes, false alarm
-                          </button>
-                        </span>
-                      ) : (
-                        <button type="button" className="btn btn-outline" onClick={() => { setConfirmResolveId(null); setConfirmFalseId(selected.id); }}>
-                          Mark false alarm
-                        </button>
-                      )
-                    )}
-                  </div>
+                  {selected.modifier_phrase && <h3 className="col-title">Heard</h3>}
+                  {selected.modifier_phrase && <div className="heard">“{selected.modifier_phrase}”</div>}
+                  <div><span className="muted">Trigger:</span> {isButton(selected) ? 'Panic button pressed' : triggerText(selected)}</div>
                 </div>
 
-                <div className="cad-cols">
-                  <div className="cad-col">
-                    {selectedIsMine && !selected.added && (
-                      <div className="cad-box">
-                        <h3>{nextStep ? `Next: ${nextStep.label}` : 'All steps done. Resolve the incident.'}</h3>
-                        <div>
-                          {sopSteps.map((step, i) => {
-                            const prevDone = i === 0 || selected.sop?.[sopSteps[i - 1].key];
-                            return (
-                              <label key={step.key} className={`cad-step${nextStep?.key === step.key ? ' is-next' : ''}`}>
-                                <input
-                                  type="checkbox"
-                                  checked={selected.sop?.[step.key] || false}
-                                  onChange={() => handleToggleSop(selected.id, step.key)}
-                                  disabled={!prevDone}
-                                /> {step.label}
-                              </label>
-                            );
-                          })}
+                <div className="cad-col">
+                  {selectedIsMine && !selected.added && (
+                    <div className="cad-steps">
+                      <h3>{nextStep ? `Next: ${nextStep.label}` : 'All steps done. Resolve the incident.'}</h3>
+                      <div>
+                        {sopSteps.map((step, i) => {
+                          const prevDone = i === 0 || selected.sop?.[sopSteps[i - 1].key];
+                          return (
+                            <label key={step.key} className={`cad-step${nextStep?.key === step.key ? ' is-next' : ''}`}>
+                              <input
+                                type="checkbox"
+                                checked={selected.sop?.[step.key] || false}
+                                onChange={() => handleToggleSop(selected.id, step.key)}
+                                disabled={!prevDone}
+                              /> {step.label}
+                            </label>
+                          );
+                        })}
+                      </div>
+                      <div className="muted">Ticks stay on this screen only and are lost on reload.</div>
+                      <label htmlFor={`notes-${selected.id}`}>Resolution notes</label>
+                      <textarea
+                        id={`notes-${selected.id}`}
+                        className="input-field"
+                        rows={3}
+                        placeholder="What happened, for the record"
+                        value={notesDraft[selected.id] || ''}
+                        onChange={e => setNotesDraft(prev => ({ ...prev, [selected.id]: e.target.value }))}
+                      />
+                      {confirmResolveId === selected.id && !nextStep ? (
+                        <div role="group" aria-label="Confirm resolve" className="cad-confirm">
+                          Resolve #{selected.id}?
+                          <button type="button" className="btn btn-outline" autoFocus onClick={() => setConfirmResolveId(null)}>
+                            Not yet
+                          </button>
+                          <button type="button" className="btn btn-primary" onClick={() => handleResolve(selected.id)}>
+                            Yes, resolve
+                          </button>
                         </div>
-                        <div className="muted">Ticks stay on this screen only and are lost on reload.</div>
-                        <label htmlFor={`notes-${selected.id}`}>Resolution notes</label>
-                        <textarea
-                          id={`notes-${selected.id}`}
-                          className="input-field"
-                          rows={3}
-                          placeholder="What happened, for the record"
-                          value={notesDraft[selected.id] || ''}
-                          onChange={e => setNotesDraft(prev => ({ ...prev, [selected.id]: e.target.value }))}
-                          style={{ resize: 'vertical' }}
-                        />
-                        {confirmResolveId === selected.id && !nextStep ? (
-                          <div role="group" aria-label="Confirm resolve" className="cad-confirm">
-                            Resolve #{selected.id}?
-                            <button type="button" className="btn btn-outline" autoFocus onClick={() => setConfirmResolveId(null)}>
-                              Not yet
-                            </button>
-                            <button type="button" className="btn btn-primary" onClick={() => handleResolve(selected.id)}>
-                              Yes, resolve
-                            </button>
-                          </div>
-                        ) : (
-                          <button
-                            type="button"
-                            className="btn btn-primary"
-                            disabled={!!nextStep}
-                            onClick={() => { setConfirmFalseId(null); setConfirmResolveId(selected.id); }}
-                          >
-                            <CheckCircle size={16} aria-hidden="true" /> Mark resolved
-                          </button>
-                        )}
-                        {nextStep && <div className="muted">Tick every step to resolve.</div>}
-                      </div>
-                    )}
-
-                    <div className="cad-box">
-                      <h3>Alert details</h3>
-                      {selected.modifier_phrase && <div><span className="muted">Said:</span> “{selected.modifier_phrase}”</div>}
-                      <div><span className="muted">Trigger:</span> {isButton(selected) ? 'Panic button pressed' : triggerText(selected)}</div>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn btn-primary"
+                          disabled={!!nextStep}
+                          onClick={() => { setConfirmFalseId(null); setConfirmResolveId(selected.id); }}
+                        >
+                          <Icon name="state-closed" /> Mark resolved
+                        </button>
+                      )}
+                      {nextStep && <div className="muted">Tick every step to resolve.</div>}
                     </div>
-                  </div>
-
-                  <div className="cad-col">
-                    <div className="cad-box">
-                      <h3>Timeline</h3>
-                      <Timeline incident={selected} />
-                    </div>
-                    {markers.length > 0 && (
-                      <div className="cad-map">
-                        <BaseMap markers={markers} zoom={15} legend={false} />
-                      </div>
-                    )}
-                  </div>
+                  )}
+                  <h3 className="col-title">Timeline</h3>
+                  <Timeline incident={selected} />
                 </div>
-              </>
-            )}
-          </div>
-        </section>
-      </div>
+
+                {markers.length > 0 && (
+                  <div className="cad-map">
+                    <BaseMap markers={markers} zoom={15} legend={false} pin="home" />
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      </section>
 
       <div className="cad-keys">
         {!keysOff && (
