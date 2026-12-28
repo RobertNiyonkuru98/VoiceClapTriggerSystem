@@ -34,6 +34,7 @@ export const initialState = {
   calibration: { status: 'idle', threshold: null },
   linkResult: null,
   testResult: null,
+  people: null, // the household's trusted people, as the server last said; null = not loaded
 }
 
 const STATES = [
@@ -52,6 +53,14 @@ const str = (v, d = '') => (typeof v === 'string' ? v : d)
 const clamp01 = (v) => Math.min(1, Math.max(0, v))
 // the key exists only when the engine names one of the three services
 const serviceOf = (v) => (SERVICES.includes(v) ? { service: v } : {})
+// who was messaged about the alert and who says they are coming
+function peopleOf(v) {
+  if (!v || typeof v !== 'object' || !(num(v.told, 0) > 0)) return {}
+  const going = (Array.isArray(v.going) ? v.going : [])
+    .filter((p) => p && typeof p.name === 'string' && p.name)
+    .map((p) => ({ id: num(p.id), name: p.name, kind: p.kind === 'volunteer' ? 'volunteer' : 'trusted' }))
+  return { people: { told: v.told, simulated: v.simulated === true, going } }
+}
 const nowMs = (a) => num(a && a._at, Date.now())
 const WINDOWS = ['keyword', 'claps', 'modifier', 'idle']
 const MIC_STATUS = ['live', 'simulated', 'unavailable', 'error', 'no_speech']
@@ -77,6 +86,7 @@ export function reduce(state, action) {
               event_id: num(action.event_id),
               unit: typeof action.unit === 'string' && action.unit ? action.unit : null,
               ...serviceOf(action.service),
+              ...peopleOf(action.people),
               ...(action.earlier_open === true ? { earlierOpen: true } : {}),
               ...(action.by_others === true ? { byOthers: true } : {}),
               ...(action.false_alarm_failed === true ? { falseAlarmFailed: true } : {}),
@@ -92,6 +102,21 @@ export function reduce(state, action) {
       return { ...state, listening: action.on === true && typeof action.session === 'string' ? action.session : null }
     case 'quiet':
       return { ...state, quiet: action.on === true }
+    case 'people': {
+      const error = typeof action.error === 'string' ? action.error : null
+      // a refused change keeps the list that is shown
+      if (!Array.isArray(action.people)) return { ...state, people: { ...(state.people || { list: null }), error } }
+      return {
+        ...state,
+        people: {
+          list: action.people.filter((p) => p && typeof p.name === 'string'),
+          cap: num(action.cap, 5),
+          sector: str(action.sector),
+          volunteersSeeAddress: action.share_address_with_volunteers === true,
+          error,
+        },
+      }
+    }
     case 'ui/clear_link_result':
       return { ...state, linkResult: null }
     case 'ui/clear_test_result':

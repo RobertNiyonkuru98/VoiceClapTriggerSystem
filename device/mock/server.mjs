@@ -197,8 +197,25 @@ async function simulate() {
   await runFlow(id)
 }
 
+// people around the home, kept in memory
+const home = { people: [], sector: '', share_address_with_volunteers: false }
+let personId = 0
+
 function handle(ws, m) {
   switch (m.type) {
+    case 'people':
+    case 'people_add':
+    case 'people_remove':
+    case 'people_settings': {
+      let error = null
+      if (m.type === 'people_add') {
+        if (home.people.length >= 5) error = 'You can choose at most 5 people'
+        else home.people.push({ ...m.person, id: ++personId })
+      }
+      if (m.type === 'people_remove') home.people = home.people.filter((p) => p.id !== m.id)
+      if (m.type === 'people_settings') for (const k of ['sector', 'share_address_with_volunteers']) if (k in m) home[k] = m[k]
+      return send(ws, { type: 'people', ok: !error, error, cap: 5, ...home })
+    }
     case 'get_config':
       return send(ws, { type: 'config', config })
     case 'set_config': {

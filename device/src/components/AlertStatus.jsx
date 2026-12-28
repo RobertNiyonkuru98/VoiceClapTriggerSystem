@@ -6,6 +6,7 @@ import Icon from './Icon.jsx'
 import ServiceSign from './ServiceSign.jsx'
 import StateArt from './StateArt.jsx'
 import StepRow from './StepRow.jsx'
+import Helpers from './Helpers.jsx'
 
 export default function AlertStatus({ alert, send, onClose, quiet }) {
   const [confirming, setConfirming] = useState(false)
@@ -23,6 +24,7 @@ export default function AlertStatus({ alert, send, onClose, quiet }) {
         </div>
         {alert.service && <ServiceSign service={alert.service} className="sign--panel" />}
       </div>
+      <Helpers alert={alert} quiet={quiet} />
       {steps.length > 0 && (
         <ol className="step-rows" aria-label="Alert steps">
           {steps.map((s) => (

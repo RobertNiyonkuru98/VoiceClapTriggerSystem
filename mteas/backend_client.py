@@ -195,6 +195,29 @@ class BackendClient:
         except Exception:
             return False, True
 
+    # ----------------------------------------------- people around the home
+    def household_people(self, method: str = "GET", path: str = "",
+                         body: Optional[dict] = None) -> Tuple[Optional[dict], Optional[str]]:
+        """/api/devices/people... -> (the household's list, None) or (None, why not).
+        Never spooled: a choice about who is told must not be applied later by surprise."""
+        req = urllib.request.Request(
+            f"{self.base_url}/api/devices/people{path}", method=method,
+            data=None if body is None else json.dumps(body).encode(),
+            headers={"X-Device-Token": self.device_token, "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout_s) as r:
+                return json.loads(r.read()), None
+        except urllib.error.HTTPError as e:
+            try:
+                detail = json.loads(e.read())["detail"]
+                if isinstance(detail, list):          # validation errors
+                    detail = detail[0]["msg"].removeprefix("Value error, ")
+            except Exception:
+                detail = f"HTTP {e.code}"
+            return None, str(detail)
+        except Exception:
+            return None, "Cannot reach the server. Nothing was changed."
+
     # --------------------------------------------------------------- spool
     def _read_spool_locked(self) -> list:
         """Parse the spool; unparsable lines are quarantined, never raised."""

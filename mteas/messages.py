@@ -56,6 +56,16 @@ def accepted(unit: Optional[str] = None) -> str:
     return f"{who} accepted. Help is on the way."
 
 
+# -- people around the home (never a responder: nothing here may sound official) --
+PERSON_GOING = "Someone you chose says they are coming. This is not an official responder."
+VOLUNTEER_GOING = "A community first responder says they are coming. This is not an official responder."
+
+
+def person_going(name: str, kind: str) -> str:
+    who = "a community first responder" if kind == "volunteer" else "someone you chose"
+    return f"{name}, {who}, says they are coming. This is not an official responder."
+
+
 # -- the short conversation after an alert is delivered -----------------------
 QUESTIONS = {
     "hurt": "Is anyone hurt?",
@@ -111,6 +121,8 @@ VOICE_LINES = {
     "count_1": "1",
     "voice_off": VOICE_OFF,
     "listening": LISTENING,
+    "person_going": PERSON_GOING,
+    "volunteer_going": VOLUNTEER_GOING,
 }
 _EXACT = {text: name for name, text in VOICE_LINES.items()}
 _EXACT[keyword_heard(2)] = "keyword_heard"      # the recording says "two"
@@ -123,6 +135,8 @@ _PATTERNS = (
     (r"Emergency alert in \d+ seconds\. Category: general\. .*", "countdown_general"),
     (r"Detected \d+ claps?\. Need \d+\. .*", "claps_missing"),
     (r"Modifier received: .*", "modifier_heard"),
+    (r".+, someone you chose, says they are coming\. .*", "person_going"),
+    (r".+, a community first responder, says they are coming\. .*", "volunteer_going"),
 )
 
 
