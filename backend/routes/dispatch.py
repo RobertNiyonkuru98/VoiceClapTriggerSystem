@@ -11,12 +11,13 @@ from typing import Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 
 from backend.database import get_db, Event, Household
 from backend.routes.ws import manager, CATEGORY_ROLES as _CATEGORY_ROLES
 from backend.routes.admin import write_log
 from backend.ratelimit import limit
+from backend import notify
 from backend.settings import get_settings
 from pydantic import BaseModel, Field
 from sqlalchemy.exc import IntegrityError
@@ -68,7 +69,8 @@ def normalize_timestamp(raw: Optional[str]) -> str:
 
 @router.post("/dispatch", summary="Receive dispatch event from device",
              dependencies=[Depends(limit("dispatch", "MTEAS_RL_DISPATCH", 30))])
-async def receive_dispatch(payload: DispatchPayload, db: AsyncSession = Depends(get_db)):
+async def receive_dispatch(payload: DispatchPayload, background: BackgroundTasks,
+                           db: AsyncSession = Depends(get_db)):
     ts = normalize_timestamp(payload.timestamp)
 
     # Look up household by device_token
@@ -153,5 +155,10 @@ async def receive_dispatch(payload: DispatchPayload, db: AsyncSession = Depends(
             broadcast_data,
             roles=target_roles or None,   # None = broadcast to all
         )
+
+    if payload.outcome == "activated" and household:
+        # runs as soon as the answer is on its way: the people around the home are told
+        # at the same time as the responders, and can not slow the device down
+        background.add_task(notify.alert_people, event_id)
 
     return {"id": event_id, "status": "received", "timestamp": ts}

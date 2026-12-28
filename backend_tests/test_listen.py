@@ -378,4 +378,5 @@ def test_logs_only_start_and_stop_and_no_audio_is_kept(client, who):
     time.sleep(0.3)
     stored = " ".join(client.portal.call(columns))
     assert "\\x00\\x01\\x02" not in stored and "\x00\x01\x02" not in stored
-    assert set(database.Base.metadata.tables) == {"users", "households", "events", "system_logs"}
+    assert set(database.Base.metadata.tables) == {"users", "households", "events", "system_logs",
+                                                  "trusted_people", "community_responders", "alert_links"}
