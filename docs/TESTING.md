@@ -106,3 +106,10 @@ Changing one of these strings does:
 
 The device screen is pointed at the node with `?ws=`. The node runs with `--simulate`; a spoken alert
 is produced by sending it `inject_keyword`, `inject_claps` and `inject_modifier`.
+
+## Live listening
+
+The browser tests run the node through `e2e/fake_node.py`: the real node with a 440 Hz tone for a
+microphone and a recogniser that hears nothing. `e2e/tests/listen.spec.js` counts the audio frames
+each console receives. Server rules: `backend_tests/test_listen.py`; device rules:
+`tests/test_live_listen.py`.

@@ -284,6 +284,7 @@ async def listen_device(ws: WebSocket):
             except (ValueError, AttributeError):
                 return s.end("bad_frame")
             if kind == "stop":
+                _available.pop(s.event_id, None)     # until the home says so again
                 if why == "household":
                     _stopped_by_home.add(s.event_id)
                 return s.end(_HOME_REASONS.get(why, "home_stopped"))

@@ -722,6 +722,13 @@ class UiBridge:
                 return self._event("error", "not waiting for a modifier - ignored", {}, reply)
             self.node.system.inject_modifier(phrase)
 
+    def _save_config(self, reply) -> None:
+        try:
+            if self.config_path:
+                self.node.store.save(self.config_path)
+        except OSError as exc:
+            self._event("error", f"config applied but not saved: {exc.strerror or 'io error'}", {}, reply)
+
     def _cmd_set_config(self, msg, reply) -> None:
         new = msg.get("config")
         if not isinstance(new, dict):
@@ -743,6 +750,10 @@ class UiBridge:
         if clean.get("live_listening") is False:          # off takes effect at once, always
             n.cfg.live_listening = False
             n.live.stop("setting_off")
+            if set(clean) == {"live_listening"}:          # saved even during a countdown
+                with n.lock:
+                    self._save_config(reply)
+                return self.publish(self.config_msg())
         with n.lock:
             if n.system.alert.is_active():
                 return self._event("error", "cannot change config during a countdown", {}, reply)
@@ -766,11 +777,7 @@ class UiBridge:
                         n.system.keyword.engine = v
             if "countdown_seconds" in clean:
                 n.system.alert.countdown_seconds = clean["countdown_seconds"]
-            try:
-                if self.config_path:
-                    n.store.save(self.config_path)
-            except OSError as exc:
-                self._event("error", f"config applied but not saved: {exc.strerror or 'io error'}", {}, reply)
+            self._save_config(reply)
         self.publish(self.config_msg())
         self.publish(self.state_msg())
         if "quiet_alerts" in clean:
