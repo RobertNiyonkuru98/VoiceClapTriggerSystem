@@ -556,10 +556,13 @@ class UiBridge:
                 self.refresh_link()
             except Exception:
                 log.exception("link refresh failed")
-            # ask again soon while the server can not be reached
-            wait = self.link_poll_s if self._link == "linked" else min(self.link_poll_s, 10.0)
-            if self._stop.wait(wait):
-                return
+            # ask again soon while the server can not be reached, also when it was
+            # lost in the middle of a long wait
+            since = time.monotonic()
+            while time.monotonic() - since < (self.link_poll_s if self._link == "linked"
+                                              else min(self.link_poll_s, 10.0)):
+                if self._stop.wait(min(self.link_poll_s, 1.0)):
+                    return
 
     def _refresh_spool(self) -> None:
         try:
