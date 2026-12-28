@@ -82,7 +82,7 @@ The owner has no Pi or ESP32 yet; hardware verification waits for parts.
 
 ## Next steps, in order
 1. Owner runs the real-mic path above and reports what the meter, Heard line and clap dots do; tune the level scaling from that.
-2. Owner: Vercel variables, SRS update, branch protection, `render.yaml` rename, password rotation (details below), then promote `dev` to `main`.
+2. Owner: Vercel variables, SRS update, branch protection, `render.yaml` rename, password rotation (details below). (`main` now exists and is production; release by pull request from `dev`.)
 3. Hardware: TinkerCAD bring-up sketch, Pi (`--simulate`, then real mic, then kiosk), ESP32 stage 1 then stage 2 (see `docs/HARDWARE_TRACK.md`).
 4. After ANY merge to `dev`: `ruff check --select E9,F63,F7,F82 backend backend_tests mteas pi tests`, `python -m unittest discover -s tests`, `pytest backend_tests -q`, `cd device && npm test`, scratch-copy `npm run build` for `frontend/` and `device/`, and confirm CI on the merge commit (`gh run list --branch dev`).
 
@@ -103,7 +103,7 @@ The owner has no Pi or ESP32 yet; hardware verification waits for parts.
 
 ### Other owner items
 - Branch protection on `dev` and `main`: require the `backend`, `frontend`, `firmware` checks.
-- Promote `dev` to `main` when happy (triggers the deploy check workflow).
+- `main` exists and is production. A release is a pull request from `dev` to `main`, approved by the owner (the deploy check runs after CI on `main`).
 - Rename the `render.yaml` database from `mteas-db` to `mteasdb` before any Blueprint re-sync.
 - Rotate the old DB password if reused (it is in git history, commit cc04284).
 
@@ -133,4 +133,4 @@ Use the bring-up sketch added to `docs/HARDWARE_TRACK.md` (HW-0) to prove each p
 - Does the real-mic run work (device chosen, level meter moving, Heard line showing)? What does the meter do?
 - Is `household_name` = owner name acceptable, or add a display-name field?
 - Keep the PyQt fallback long term, or retire it once the web device screen runs on hardware?
-- When to promote `dev` to `main` (also deploys `/api/devices/me` and the deploy check).
+- When to release `dev` to production (`main`).

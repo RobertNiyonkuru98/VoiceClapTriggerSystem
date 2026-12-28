@@ -57,7 +57,7 @@ Last updated 2026-12-10 (all feature branches merged into `dev`). Legend: ✅ do
 | HW-3 PCB | ⬜ | |
 
 ## Still open
-1. 🔧 Promote `dev` to `main` when you are happy (Render and the deploy check follow whichever branch you point them at).
+1. 🔧 `main` exists and is production. To release, open a pull request from `dev` to `main`; the owner approves it.
 2. 🔧 Branch protection: require the `ci` checks before merging. A missing `import os` reached `dev` because two PRs were merged without it (fixed in #20).
 3. 🔧 Vercel: confirm `VITE_API_URL` / `VITE_WS_URL` point at the Render backend.
 4. 🔧 SRS addendum: header/footer already trimmed; mirror the sections into the PDF.

@@ -1,10 +1,14 @@
-# SRS Addendum — Multi-Actor Web Platform (FR 7–9)
+# SRS Addendum — Multi-Actor Web Platform and Safety Loop (FR 7–13)
 
 The original SRS models the household device only. This addendum extends it to
 cover the delivered multi-actor system: the Emergency Responder portal, the
 System Administrator portal, and the backend integration / real-time /
 persistence layer. Mirror these sections into the PDF SRS so the document
-matches the delivered product.
+matches the delivered product. Sections FR 10–13 onwards describe the code on `dev`
+(28 Dec 2026). `main` is the production branch and may be behind `dev`. Nothing here has been
+verified on real device hardware.
+
+Where this addendum and the original SRS disagree (notably NFR 5.1), this addendum applies.
 
 ## 1.4 (extension) Product Scope -- multi-actor web platform
 
@@ -52,7 +56,7 @@ matching responder role.
 
 | Req ID | Requirement | Description |
 |---|---|---|
-| FR 7.1 | Role-scoped authentication | A responder logs in with an account whose role (fire/health/police) determines which incidents they may see. |
+| FR 7.1 | Role-scoped authentication | A responder logs in with an account whose role (fire/health/police) determines which incidents they may see. An alert with no category ("Unsorted") is shown to every responder desk and any of them may accept it. |
 | FR 7.2 | Real-time alert receipt | The console receives newly dispatched alerts in real time (WebSocket) and raises an audible + on-screen alarm. |
 | FR 7.3 | Incident geolocation | Each alert shows the household location on a map with address, phone, and a directions link. |
 | FR 7.4 | Priority queue with aging | Incoming (unacknowledged) alerts are ordered oldest-first, with wait-time badges that escalate in urgency by colour. |
@@ -109,3 +113,170 @@ flowchart):
     -> Admin overview refresh.
  3. State diagram: incident lifecycle  activated -> acknowledged -> resolved
     (plus cancelled), with the 409 conflict edge.
+
+## FR 10 -- DELIBERATE BUTTON TRIGGERS
+
+| Req ID | Requirement | Description |
+|---|---|---|
+| FR 10.1 | HELP button | One press starts an alert with no voice or claps. It goes to the police (category `danger`). On screen, key H, or an optional GPIO button on a Pi. |
+| FR 10.2 | Service buttons | Police, Health and Fire buttons on the device screen send to that service. |
+| FR 10.3 | Same safety window | Button alerts use the same cancellable countdown (default 10 s, settable) with a STOP control. Extra presses during a countdown are ignored. |
+| FR 10.4 | Voice and claps | The keyword (default "help") followed by the clap pattern (default 2) still works. A spoken service word chooses the service. If no word is recognised, the clap count does: 2 health, 3 fire, 4 police. |
+| FR 10.5 | Triggers without voice | If offline speech is unavailable, voice triggers are switched off, the device says so, and the HELP button still works. |
+
+## FR 11 -- HONEST STATUS, ESCALATION AND FALSE ALARMS
+
+| Req ID | Requirement | Description |
+|---|---|---|
+| FR 11.1 | Honest status | The device shows and speaks: sending; received, waiting; no answer yet; help is coming; saved, no connection; could not be sent; closed. It says help is coming only after a responder has accepted. |
+| FR 11.2 | Status follow-up | The device checks its latest alert every 3 s for up to 15 minutes. |
+| FR 11.3 | Offline saving | An alert that cannot be delivered is saved and re-sent about every 30 s, keeping its original time. Alerts delivered late are flagged as old to responders. |
+| FR 11.4 | Escalation | An alert not accepted 60 s after the server received it (configurable) is marked ESCALATED on responder and admin screens. It only informs: nothing extra is dispatched and nobody is texted or called. |
+| FR 11.5 | Resident false alarm | After delivery, the resident can mark the alert a false alarm, with a confirm step. Responders are told. |
+| FR 11.6 | Responder false alarm | A responder can mark an alert a false alarm, with optional notes. Once accepted, only that responder or an administrator can. |
+| FR 11.7 | Statistics | False alarms are counted separately and left out of response-time figures. |
+
+## FR 12 -- THE TWO QUESTIONS AND QUIET MODE
+
+| Req ID | Requirement | Description |
+|---|---|---|
+| FR 12.1 | Questions after sending | After delivery the device asks "Is anyone hurt?" then "What is happening? Fire, medical, or danger?", by voice and large buttons. Each is repeated once, then recorded as no answer. |
+| FR 12.2 | Never blocks the alert | The alert is sent first. The questions cannot delay, change or cancel it. |
+| FR 12.3 | Answers to responders | Answers appear on the responder screen. "Fire" or "medical" also alerts that service; the original service keeps the incident and is the one that closes it. |
+| FR 12.4 | Quiet mode | A button (or a setting) stops the device speaking and listening while an alert is open, for someone who must stay silent. Questions stay on screen. |
+
+## FR 13 -- OFFLINE SPEECH
+
+| Req ID | Requirement | Description |
+|---|---|---|
+| FR 13.1 | On-device recognition | Speech is recognised on the device (Vosk, English model). No audio is sent. |
+| FR 13.2 | Online speech is opt-in only | Google recognition is used only if a person selects it in Settings; audio then leaves the machine. There is no automatic fall-back to it. |
+
+## Privacy rules
+
+1. Audio is not recorded or stored. With the default offline engine it never leaves the device.
+2. No cameras.
+3. The recognised words of a real alert (keyword, service word) **are** sent to the server with the alert, and the device keeps a local text log of triggers.
+4. A countdown that is stopped alerts nobody, but a "cancelled" record is still sent to and stored by the server.
+5. A device can read and change only its own household's alerts, and never learns a responder's name.
+6. Responders see the household name, address, phone and location for incidents shown to them.
+7. The local device screen link accepts only the same machine; the device token is masked.
+8. Not yet defined: how long data is kept, consent wording, and a data-protection review.
+
+## Non-functional changes
+
+| Req ID | Requirement | Description |
+|---|---|---|
+| NFR 5.1 (replaces the original) | Protection against accidental alerts | A voice alert needs the keyword **and** the clap pattern. A **deliberate button press** (HELP or a service button) is also a valid trigger, because someone who is tied, gagged or unable to speak must still be able to call for help. Every trigger has the cancellable countdown. |
+| NFR 6.7 | Honesty | No screen or voice line may claim help is coming before a responder accepts. |
+| NFR 6.8 | Usable without reading | Icons, spoken lines and large buttons. Only English is available today. |
+
+## User stories
+
+Status: **Done** = in the code and tested with simulated or mocked inputs (not proven on real hardware);
+**Part** = partly done; **Planned** = not built. The stories are a draft awaiting the owner's correction.
+
+| ID | As a... I can... | Status |
+|---|---|---|
+| H1 | person at home, raise an alert by voice and claps, without touching anything | Done |
+| H2 | person at home, cancel a mistake during a countdown | Done |
+| H3 | person at home, say or press which help I need | Done |
+| H4 | person at home, see and hear that my alert arrived and someone is coming | Done |
+| H5 | person at home, say it was a false alarm | Done |
+| H6 | person at home, test the device without alerting anyone | Part (dry run in the device engine) |
+| H7 | person at home, know when the device is offline and what to do | Done |
+| H8 | person who cannot speak, use a button | Done |
+| H9 | person at home, have a family member told | Planned |
+| C1 | caregiver, be told when the person I look after raises an alert | Planned |
+| O1 | owner, register my home and get a device token | Done |
+| O2 | owner, set up the device step by step | Part |
+| O3 | owner, add household members and medical notes | Planned |
+| O4 | owner, manage it from my phone | Planned |
+| R1 | responder, get a loud alert for my service (and unsorted ones) | Done |
+| R2 | responder, see where it is, who lives there, and get directions | Done |
+| R3 | responder, accept an incident so two units do not go by mistake | Done |
+| R4 | responder, follow my checklist, add notes and close | Done |
+| R5 | responder, send "on the way" and "arrived" to the household | Part (only "accepted") |
+| R6 | responder, hand over or ask for backup | Planned (a fire/medical answer adds that service) |
+| R7 | responder, call the household from the incident | Part (phone number shown as a link) |
+| R8 | responder, mark a false alarm | Done (reason is optional) |
+| A1 | administrator, approve and manage responder accounts | Done |
+| A2 | administrator, manage households and devices | Done |
+| A3 | administrator, see live counts, response times and the audit log | Done |
+| A4 | administrator, be warned when nobody accepts and escalate | Part (warning only) |
+| A5 | administrator, be told when a device is offline for long | Part (online/offline shown, no warning) |
+
+## User flows
+
+Solid lines are built; dotted lines are planned.
+
+```mermaid
+flowchart TD
+    I[Ready] -->|keyword then claps| C[Countdown]
+    I -->|HELP or service button| C
+    C -->|STOP| X[Cancelled: nobody alerted]
+    C -->|time runs out| S[Sending]
+    S -->|no connection| Q[Saved, retried]
+    Q -->|connection returns| W[Received, waiting]
+    S -->|delivered| W
+    S -->|refused| F[Could not send: shout for someone]
+    W --> A2[Two questions, answered or not]
+    W -->|60 s with no accept| E[No answer yet: escalated]
+    W -->|responder accepts| H[Help is coming]
+    E -->|responder accepts| H
+    H -->|responder closes| Z[Closed]
+    W -->|false alarm| FA[False alarm]
+    E -->|false alarm| FA
+    H -->|false alarm| FA
+    H -.->|planned| AR[On the way / arrived]
+    W -.->|planned| CG[Tell caregiver or family]
+```
+
+```mermaid
+sequenceDiagram
+    participant D as Home device
+    participant B as Backend
+    participant R as Responder
+    participant A as Admin
+    D->>B: POST /api/dispatch
+    B-->>R: new alert (WebSocket)
+    D->>B: GET alert status (every 3 s)
+    D->>B: POST answers
+    B-->>R: answers
+    opt nobody accepts in 60 s
+        B-->>R: escalation
+        B-->>A: escalation
+    end
+    R->>B: PATCH status (accept)
+    B-->>D: accepted (on next status check)
+    R->>B: PATCH status (resolved or false alarm)
+    R-->>D: PLANNED (not built): on the way, arrived, spoken messages
+```
+
+```mermaid
+flowchart LR
+    subgraph Admin
+      L[Sign in] --> O[Overview and Live now]
+      O --> M[Households, devices, accounts]
+      O --> G[Audit log and export]
+      O -.->|planned| N[Escalate or be warned of offline devices]
+    end
+```
+
+## What is not built
+
+* Suspected-emergency detection from distress sounds ("Are you OK?"). It needs consented test sounds first.
+* Live listening or talk-back. If built: off by default, only during an active alert, with a sign at home, nothing recorded.
+* Caregiver or family notification; SMS or GSM fall-back; missed check-in.
+* "On the way" and "arrived" messages from responders.
+* Kinyarwanda prompts; recorded voice files.
+* Desktop installers; Android app; public distress station; community responders.
+* Battery backup and custom circuit board. The Raspberry Pi and ESP32 code has not run on real boards.
+  The ESP32 app triggers on claps only and does not send to the server.
+
+## How this was checked
+
+Automated engine, backend (real PostgreSQL) and device-screen tests, browser tests with a real backend and a
+simulated device, and 64 firmware C checks (see `docs/WORK_LOG_*.md`). Speech recognition was measured on
+synthetic voices only. **Not verified:** a real microphone and speaker, a Pi, GPIO buttons, a touchscreen,
+real users, and the release on the production site.
