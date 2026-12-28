@@ -1,7 +1,7 @@
 """Event log routes — for the Admin and Responder dashboards.
 
-GET   /api/events                    list events (filterable)
-GET   /api/events/stats              aggregate counts
+GET   /api/events                    list events (filterable; a responder gets only their alerts)
+GET   /api/events/stats              aggregate counts (same limit)
 PATCH /api/events/{id}/status        acknowledge/resolve an alert, or mark it a false alarm
 """
 from __future__ import annotations
@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from sqlalchemy import func, or_, update
 
-from backend.answers import answer_fields, is_added_role, roles_for
+from backend.answers import answer_fields, is_added_role, roles_for, visible_events
 from backend.auth import get_current_user
 from backend.database import get_db, Event, Household
 from backend.escalation import is_escalated
@@ -33,7 +33,8 @@ async def list_events(
     user:     dict           = Depends(get_current_user),
     db:       AsyncSession   = Depends(get_db),
 ):
-    stmt = select(Event, Household).outerjoin(Household, Event.household_id == Household.id)
+    stmt = (select(Event, Household).outerjoin(Household, Event.household_id == Household.id)
+            .where(*visible_events(user["role"])))   # enforced here, not in the browser
     if outcome:
         if "," in outcome:
             stmt = stmt.where(Event.outcome.in_(outcome.split(",")))
@@ -86,13 +87,19 @@ async def event_stats(
     user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    total = (await db.execute(select(func.count(Event.id)))).scalar() or 0
-    activated = (await db.execute(select(func.count(Event.id)).where(Event.outcome == "activated"))).scalar() or 0
-    cancelled = (await db.execute(select(func.count(Event.id)).where(Event.outcome == "cancelled"))).scalar() or 0
-    false_alarm = (await db.execute(select(func.count(Event.id)).where(Event.outcome == "false_alarm"))).scalar() or 0
+    visible = visible_events(user["role"])   # a responder's counts cover their own alerts
+
+    async def count(*where) -> int:
+        stmt = select(func.count(Event.id)).where(*visible, *where)
+        return (await db.execute(stmt)).scalar() or 0
+
+    total = await count()
+    activated = await count(Event.outcome == "activated")
+    cancelled = await count(Event.outcome == "cancelled")
+    false_alarm = await count(Event.outcome == "false_alarm")
     # A false alarm is neither pending nor a normal response, even if a unit had accepted it.
     was_answered = (Event.responded_at != None) & (Event.outcome != "false_alarm")  # noqa: E711
-    responded = (await db.execute(select(func.count(Event.id)).where(was_answered))).scalar() or 0
+    responded = await count(was_answered)
     # outcome moves activated -> acknowledged -> resolved, so "pending" (nobody
     # has responded yet) is exactly the events still in the "activated" state.
     pending   = activated
@@ -100,7 +107,7 @@ async def event_stats(
     # Average trigger-to-acknowledgement latency, in seconds (ties to the SRS
     # hypothesis target of <= 8s response time in 95% of trials).
     rows = (await db.execute(
-        select(Event.timestamp, Event.responded_at).where(was_answered)
+        select(Event.timestamp, Event.responded_at).where(*visible, was_answered)
     )).all()
 
     def _parse(ts: str):

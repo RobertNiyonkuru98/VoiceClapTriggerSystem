@@ -16,6 +16,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy.future import select
 
 from backend import database
+from backend.answers import roles_for
 from backend.routes.ws import manager
 from backend.settings import get_settings
 from backend.syslog import write_log
@@ -39,16 +40,18 @@ async def escalate_once() -> list[int]:
     cutoff = datetime.now(timezone.utc) - timedelta(seconds=get_settings().escalate_seconds)
     async with database.async_session() as db:
         rows = (await db.execute(
-            select(database.Event.id, database.Event.category)
+            select(database.Event.id, database.Event.category, database.Event.answer_situation)
             .where(database.Event.outcome == "activated", database.Event.created_at <= cutoff)
             .order_by(database.Event.id)
         )).all()
     _announced.intersection_update(row.id for row in rows)   # forget handled alerts
     new = [row for row in rows if row.id not in _announced]
-    for event_id, category in new:
+    for row in new:
+        event_id = row.id
         _announced.add(event_id)
         await manager.broadcast({"type": "escalation", "id": event_id,
-                                 "category": category or "general", "escalated": True})
+                                 "category": row.category or "general", "escalated": True},
+                                roles=roles_for(row))
         write_log("WARN", "escalation", f"Event #{event_id} not acknowledged in time - escalated")
     return [row.id for row in new]
 

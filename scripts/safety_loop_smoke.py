@@ -205,7 +205,14 @@ class Trial:
             self.closed_as_false_alarm(event_id, mark)
 
     def cancel_sends_nothing(self):
-        before = {e["id"] for e in self.events()}
+        # only an admin reads cancelled records: no service was alerted to them
+        admin = self.api.call("POST", "/api/auth/login",
+                              form={"username": "admin", "password": "admin123"})["access_token"]
+
+        def every_event():
+            return self.api.call("GET", "/api/events?limit=200", admin)
+
+        before = {e["id"] for e in every_event()}
         mark = self.device.mark()
         marks = {k: f.mark() for k, f in self.responders.items()}
         self.device.send(type="button")
@@ -216,7 +223,7 @@ class Trial:
         for who, feed in self.responders.items():
             assert not feed.seen(marks[who], type="emergency_alert"), who
         assert not self.device.seen(mark, type="alert", status="sending")
-        new = [e for e in self.events() if e["id"] not in before]
+        new = [e for e in every_event() if e["id"] not in before]
         # the node records the cancellation; it must not be an alert
         assert [e["outcome"] for e in new] == ["cancelled"], new
 
