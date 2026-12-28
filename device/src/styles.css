@@ -176,6 +176,14 @@ button { font: inherit; }
   .countdown { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: stretch; }
   .btn--stop { min-height: 340px; font-size: 6rem; }
 }
+/* One column (phone): HELP stays above the tabs however long the page is, and an open question comes first */
+@media (max-width: 819px) {
+  html { scroll-padding-bottom: calc(var(--mt-target) + 100px); }
+  .home-grid { display: flex; flex-direction: column; }
+  .home-act { display: contents; }
+  .question-card { order: -1; }
+  .btn--help, .btn--help:active:not(:disabled) { position: sticky; bottom: calc(var(--mt-target) + var(--mt-line) + var(--mt-space-2)); z-index: 1; flex-shrink: 0; min-height: 80px; box-shadow: 0 0 0 var(--mt-space-2) var(--mt-bg); }
+}
 /* the 1024x600 kiosk: keep tiles, HELP and STOP on screen without scrolling */
 @media (max-height: 640px) {
   .main { padding-block: var(--mt-space-2); }
@@ -201,4 +209,11 @@ button { font: inherit; }
   .step-rows { display: flex; gap: var(--mt-space-2); text-align: center; }
   .step-row { flex: 1; min-width: 0; flex-direction: column; gap: var(--mt-space-1); padding: 0; border: 0; font-size: var(--mt-text-caption); line-height: var(--mt-leading-tight); }
   .step-square, .step-sign { width: 40px; height: 40px; }
+  /* "false alarm" and "close" share a row, so the whole card and Quiet fit */
+  .alert-card { flex-direction: row; flex-wrap: wrap; }
+  .alert-card > .panel, .alert-card > .step-rows, .alert-card > .alert-confirm { width: 100%; }
+  .alert-card > .btn:not(.btn--text) { flex: 1; }
+  .alert-card > .btn--text { margin-left: auto; padding-inline: var(--mt-space-2); }
+  .alert-card .panel--accepted .panel-icon { width: 56px; height: 56px; }
+  .btn--quiet { min-height: var(--mt-target); }
 }

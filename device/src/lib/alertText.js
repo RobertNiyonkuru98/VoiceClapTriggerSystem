@@ -25,6 +25,9 @@ export const canMarkFalse = (a) => !!a && a.event_id !== null && ['sent', 'accep
 export function alertText(alert) {
   const t = TEXT[alert.status]
   if (!t) return null
+  if (alert.status === 'cancelled' && alert.earlierOpen) {
+    return { ...t, line: 'New alert cancelled. Your earlier alert is still open.' }
+  }
   if (alert.status !== 'accepted') return t
   // an admin accepted: not a "responder"
   if (alert.unit === 'Control room') return { ...t, line: 'The control room accepted. Help is on the way.' }

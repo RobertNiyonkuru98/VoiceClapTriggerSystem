@@ -520,6 +520,8 @@ class UiBridge:
             elif outcome == "activated":
                 self._event("sent", f"Backend: {msg[9:]}", {"category": category, "outcome": outcome})
             self._refresh_spool()
+            if record.levelno >= logging.ERROR or self._link != "linked":
+                self._bg(self.refresh_link)  # the badge must not say Offline after an alert got through
         elif record.name == "mteas.node" and record.msg == "heartbeat: %s":
             self._set_link("linked" if record.levelno < logging.WARNING else "offline")
 
@@ -554,8 +556,13 @@ class UiBridge:
                 self.refresh_link()
             except Exception:
                 log.exception("link refresh failed")
-            if self._stop.wait(self.link_poll_s):
-                return
+            # ask again soon while the server can not be reached, also when it was
+            # lost in the middle of a long wait
+            since = time.monotonic()
+            while time.monotonic() - since < (self.link_poll_s if self._link == "linked"
+                                              else min(self.link_poll_s, 10.0)):
+                if self._stop.wait(min(self.link_poll_s, 1.0)):
+                    return
 
     def _refresh_spool(self) -> None:
         try:

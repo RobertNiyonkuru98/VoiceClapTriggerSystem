@@ -31,6 +31,11 @@ export default function AlertStatus({ alert, send, onClose, quiet }) {
           ))}
         </ol>
       )}
+      {alert.falseAlarmFailed && canMarkFalse(alert) && (
+        <p className="alert-question" role={quiet ? undefined : 'alert'}>
+          Could not mark it. Your alert is still open.
+        </p>
+      )}
       {canMarkFalse(alert) &&
         (confirming ? (
           <div className="alert-confirm" role="group" aria-label="Confirm false alarm">

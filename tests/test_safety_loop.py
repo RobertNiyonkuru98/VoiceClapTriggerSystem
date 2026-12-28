@@ -196,6 +196,12 @@ class FollowUpTests(unittest.TestCase):
         self.assertNotIn("accepted", self.statuses())
         self.assertIsNone(self.f.snapshot())
 
+    def test_cancelling_a_second_countdown_says_the_first_is_still_open(self):
+        self.deliver()
+        self.f.cancelled()
+        self.assertTrue(self.frames[-1]["earlier_open"])
+        self.assertEqual(self.lines[-1], messages.CANCELLED_EARLIER_OPEN)
+
     def test_false_alarm_success_and_refusal(self):
         self.assertFalse(self.f.false_alarm())                  # nothing delivered
         self.deliver()
@@ -203,6 +209,7 @@ class FollowUpTests(unittest.TestCase):
         self.assertTrue(self.f.false_alarm())
         self.assertTrue(wait_for(lambda: messages.FALSE_ALARM_FAILED in self.lines))
         self.assertEqual(self.f.snapshot()["status"], "sent")
+        self.assertTrue(wait_for(lambda: self.frames[-1].get("false_alarm_failed")))
         self.client.false_ok = True
         self.assertTrue(self.f.false_alarm())
         self.assertTrue(wait_for(lambda: self.statuses()[-1] == "false_alarm"))

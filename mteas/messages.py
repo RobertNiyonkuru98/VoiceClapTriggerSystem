@@ -15,6 +15,7 @@ QUEUED = ("No connection. Your alert is saved and we keep trying. "
 # The server refused the alert for good, or it could not be saved: nothing will be retried.
 FAILED = "Your alert could not be sent. Shout for someone nearby."
 CANCELLED = "Alert cancelled. No one was alerted."
+CANCELLED_EARLIER_OPEN = "New alert cancelled. Your earlier alert is still open."
 FALSE_ALARM = "Marked as a false alarm."
 FALSE_ALARM_FAILED = "Could not mark it as a false alarm."
 RESOLVED = "This alert is closed."

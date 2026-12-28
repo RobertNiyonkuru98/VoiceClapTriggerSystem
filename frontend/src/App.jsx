@@ -28,23 +28,43 @@ export default function App() {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
+  const [unreachable, setUnreachable] = useState(false);
+
   useEffect(() => {
     const token = localStorage.getItem('token');
-    if (token) {
-      axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
-      axios.get('/api/auth/me')
-        .then(res => setUser(res.data))
-        .catch(() => {
+    if (!token) {
+      setLoading(false);
+      return undefined;
+    }
+    axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
+    let timer = null;
+    let left = false;
+    const check = () => axios.get('/api/auth/me')
+      .then(res => { if (!left) { setUser(res.data); setLoading(false); } })
+      .catch(err => {
+        if (left) return;
+        // Only the server may end a session. A lost connection keeps it and tries again,
+        // so a desk reloaded during an outage comes back by itself and rings.
+        if ([401, 403].includes(err.response?.status)) {
           localStorage.removeItem('token');
           delete axios.defaults.headers.common['Authorization'];
-        })
-        .finally(() => setLoading(false));
-    } else {
-      setLoading(false);
-    }
+          setLoading(false);
+          return;
+        }
+        setUnreachable(true);
+        timer = setTimeout(check, 3000);
+      });
+    check();
+    return () => { left = true; clearTimeout(timer); };
   }, []);
 
-  if (loading) return <div className="auth" role="status">Loading Security Context...</div>;
+  if (loading) {
+    return (
+      <div className="auth" role="status">
+        {unreachable ? 'Cannot reach the server. Trying again…' : 'Loading Security Context...'}
+      </div>
+    );
+  }
 
   // Role-based route guard
   const ProtectedRoute = ({ children, allowedRoles }) => {
