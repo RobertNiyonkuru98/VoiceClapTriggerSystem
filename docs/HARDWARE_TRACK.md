@@ -54,7 +54,7 @@ Content-Type: application/json
   `/signup/household`). Unknown tokens get **HTTP 401**.
 * Local testing only: start the backend with `MTEAS_ALLOW_UNREGISTERED_DEVICES=1` to allow any id.
 * Limit: 30 requests/min per IP (HTTP 429 beyond that).
-* Default category map (same as the desktop app): 1 clap → danger, 2 → health, 3 → fire.
+* Default category map (same as the desktop app): 2 claps → health, 3 → fire, 4 → danger.
 
 Test your device without hardware first:
 ```bash
@@ -67,6 +67,10 @@ curl -X POST http://localhost:8000/api/dispatch -H 'content-type: application/js
 ## HW-0 — TinkerCAD Arduino (no purchase needed)
 
 **Goal:** learn the clap-pattern state machine in C before touching real audio.
+
+> **Start here instead:** `hardware/tinkercad/GUIDE.md` builds today's button device (HELP, service buttons,
+> STOP, countdown, lights, buzzer) wire by wire. The clap exercise below is older and optional; it uses
+> different pins.
 
 ### Setup (tinkercad.com → Circuits → Create → Circuit)
 1. Add an **Arduino Uno R3**.
