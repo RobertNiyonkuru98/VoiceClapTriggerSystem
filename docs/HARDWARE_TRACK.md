@@ -210,6 +210,7 @@ modifier processor) on a headless Pi. **This is the SRS "IoT wall device".**
    git clone https://github.com/RobertNiyonkuru98/VoiceClapTriggerSystem.git && cd VoiceClapTriggerSystem
    python3 -m venv .venv && source .venv/bin/activate
    pip install -r requirements-pi.txt
+   python scripts/get_speech_model.py            # offline speech model, about 40 MB, once
    python -m unittest discover -s tests          # engine + listener + client tests should pass on the Pi too
    ```
 5. **Create a household** in the admin portal and copy its `device_token`.
@@ -263,7 +264,7 @@ modifier processor) on a headless Pi. **This is the SRS "IoT wall device".**
 > The Pi node has **not** been run on real Pi hardware yet - only on Linux with a fake mic and the
 > `--simulate` path. Report anything that breaks (audio device names are the usual suspect).
 
-**Gotchas:** the Google speech engine needs internet (`vosk` is the offline option);
+**Gotchas:** speech is offline and needs the model (`python scripts/get_speech_model.py`);
 set the mic threshold by calibrating in a quiet room; use `plughw:` device names, not `hw:`.
 
 **Done when:** you say the keyword, clap twice, say "fire", and a responder browser shows the
@@ -373,12 +374,12 @@ When you finish or get stuck on any item, tell me which one and paste what you s
 `--simulate` has no microphone: the device screen shows the chip **"Simulated (no mic)"** and the level meter stays empty.
 To hear real sound and speech:
 
-1. **Python 3.11 or 3.12, 64-bit** (use the same interpreter for every step). In PowerShell, from the repo root:
+1. **Python 3.11 - 3.13, 64-bit** (the normal build, not the free-threaded "3.13t"). In PowerShell, from the repo root:
    ```powershell
-   python -m pip install pyaudio SpeechRecognition websockets pyttsx3   # pip wheels; no compiler needed on Windows
+   .\.venv\Scripts\python.exe -m pip install pyaudio vosk websockets pyttsx3   # pip wheels; no compiler needed on Windows
+   .\.venv\Scripts\python.exe scripts\get_speech_model.py                      # offline speech model, about 40 MB, once
    # (requirements-pi.txt also lists gpiozero: Raspberry Pi only, skip it on Windows and pass --no-gpio)
    ```
-   If `pyaudio` fails to install, you are probably on a Python version without a wheel yet: use 3.11/3.12.
 2. **Check the microphone first** (list inputs, then a 5 s live level bar):
    ```powershell
    python scripts/mic_check.py            # lists devices, asks for an index
@@ -395,9 +396,12 @@ To hear real sound and speech:
    switches between **Quiet** and **Hearing sound**. Say the keyword: **Heard "..." matched / not matched** appears.
 
 Notes
-- The default keyword recogniser is **Google (`recognize_google`) and needs internet**. Without internet the phrase
-  is never recognised: the level bar still moves, but nothing appears under **Heard**. `vosk` (offline) must be installed and configured separately.
-- While a phrase is being recognised (up to a few seconds) no audio is read, so the bar pauses; the screen then says
+- Speech is recognised **on this machine** (Vosk, model in `models/`); no audio is sent anywhere. If the package
+  or the model is missing, or the keyword is not an English word the model knows, the chip says **Voice triggers off**,
+  the microphone is not used and HELP still works. Nothing falls back to Google.
+- Google recognition is used only if you choose engine `google` in Settings: everything heard while listening is
+  then sent to Google.
+- While a phrase is being recognised no audio is read, so the bar pauses briefly; the screen then says
   **Recognising speech...** / **Waiting for audio**. That is expected.
 - Audio is not recorded or stored by this feature; only a 0..1 level and the recognised text reach the (local) screen.
 
@@ -410,5 +414,6 @@ Notes
 | `Permission denied` / `mic_check.py` opens but shows **no signal** | Windows Settings > Privacy & security > **Microphone**: turn on *Microphone access*, *Let apps access your microphone* and *Let desktop apps access your microphone*. Close Teams/Zoom/OBS that may hold the device. |
 | Bar moves but it is the **wrong microphone** (e.g. a webcam or virtual device) | Select the intended index in the wizard, or change the Windows default input device. |
 | Bar always **Quiet** / claps never register | The clap **threshold is too high** (marked as a line on the bar). Move closer, raise the input volume, then run **Calibrate** in a quiet room; or lower the threshold in Settings. |
-| Bar moves, **Heard** stays empty | No internet (Google engine), or speech too short/quiet. Check the node log for `Listener error`. |
+| Chip says **Voice triggers off** | Run `scripts/get_speech_model.py` and `pip install vosk`, or pick another keyword; the chip text says which. Then press **Start listening**. |
+| Bar moves, **Heard** stays empty | Speech too short, quiet or unclear, or (offline) none of the expected words. Check the node log for `Listener error`. |
 | Chip says **Simulated (no mic)** | The node was started with `--simulate`. Restart without it. |

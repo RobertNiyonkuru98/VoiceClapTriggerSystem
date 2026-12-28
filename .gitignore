@@ -17,6 +17,7 @@ build/
 *.log
 *.db
 mteas_config.json
+models/             # speech model (scripts/get_speech_model.py)
 
 # ── Frontend ─────────────────────────────────────────────────────────────────
 frontend/node_modules/

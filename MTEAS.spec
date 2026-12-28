@@ -1,11 +1,13 @@
 # -*- mode: python ; coding: utf-8 -*-
+# Run scripts/get_speech_model.py first so the offline speech model is bundled.
+from PyInstaller.utils.hooks import collect_dynamic_libs
 
 
 a = Analysis(
     ['gui\\app.py'],
     pathex=['.'],
-    binaries=[],
-    datas=[],
+    binaries=collect_dynamic_libs('vosk'),
+    datas=[('models', 'models')],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},

@@ -2,7 +2,8 @@
 -r requirements.txt
 pyaudio
 numpy
-SpeechRecognition
+vosk                # offline speech (then: python scripts/get_speech_model.py)
+SpeechRecognition   # only for the opt-in "google" engine
 pyttsx3
 PyGetWindow
 PyQt6

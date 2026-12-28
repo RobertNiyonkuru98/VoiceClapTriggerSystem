@@ -16,6 +16,7 @@ export function levelStale(levelMeta, now) {
 
 export function levelWord({ mic, level, levelMeta, window, now }) {
   if (mic.status === 'simulated') return 'No microphone (simulated)'
+  if (mic.status === 'no_speech') return 'Voice triggers off'
   if (mic.status === 'unavailable' || mic.status === 'error') return 'No microphone signal'
   if (levelStale(levelMeta, now)) {
     return window && window.name === 'keyword' && window.seconds_left === 0 ? 'Recognising speech...' : 'Waiting for audio'
@@ -52,6 +53,12 @@ export function micInfo(mic) {
   switch (mic.status) {
     case 'live':
       return { label: mic.name ? `Mic live - ${mic.name}` : 'Mic live', tone: 'ok', help: null }
+    case 'no_speech':
+      return {
+        label: 'Voice triggers off',
+        tone: 'bad',
+        help: `${mic.detail || 'Speech recognition is not available'}. No audio is sent anywhere. The HELP button still works.`,
+      }
     case 'simulated':
       return {
         label: 'Simulated (no mic)',

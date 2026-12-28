@@ -33,6 +33,6 @@ The ENGINE and the INPUT METHOD are unchanged.
   Both feed the same engine.
 - Until real hardware exists, the GUI's DISPATCH SENT panel is the IoT-device
   proxy (D6): it shows the record the device WOULD broadcast.
-- A future offline/local ASR server (replacing Google SR) lets the device work
+- Speech is recognised on the device itself (Vosk), so it works
   without internet and improves NFR1 (realtime / low latency), connecting
   "when in range" (SRS 3.4).

@@ -27,6 +27,8 @@ shows the incident as waiting. An alert with no category has no original service
 handles it normally.
 
 ## Speech recognition and privacy
+Superseded: speech is now offline by default, see `WORK_LOG_offline-speech.md`.
+
 The listener uses Google's web speech API (`SpeechRecognition.recognize_google`). **Audio leaves the
 machine**: every keyword window while listening (not only windows with the keyword), the category window
 and now the answer windows. The `engine = vosk` setting does **not** change this: the listener never uses it.

@@ -60,7 +60,7 @@ class EngineWorker(QThread):
         self.logger.on_log(lambda e: self.logEntry.emit(e))
         cfg = config_store.current
         from mteas.keyword_detector import KeywordDetector
-        kd = KeywordDetector(cfg.keyword, cfg.keyword_engine)
+        kd = KeywordDetector(cfg.keyword, cfg.speech_engine)
         self.system = EmergencySystem(config_store, self.logger,
                                       keyword_detector=kd)
         self.system.on(lambda n, d: (self.stateChanged.emit(self.system.state),
@@ -145,12 +145,13 @@ class ListenerThread(QThread):
     data reaches the GUI thread.
 
     stream_factory / recognizer / clock are injectable for tests; the defaults
-    are PyAudio and the Google recognizer.
+    are PyAudio and mteas.speech (offline unless Google was chosen).
     """
     micLevel = pyqtSignal(float)
     status = pyqtSignal(str)
     clapProgress = pyqtSignal(str)   # live clap count during capture window
     error = pyqtSignal(str)
+    speechUnavailable = pyqtSignal(str)   # why voice triggers are off
 
     def __init__(self, config: Configuration, system: EmergencySystem, voice: "Voice",
                  stream_factory=None, recognizer=None, clock=None):
@@ -193,7 +194,10 @@ class ListenerThread(QThread):
         self._listener._running = False
 
     def run(self):
-        self._listener.run()
+        problem = self._listener.speech_problem()
+        self._listener.run()          # reports the problem itself and returns
+        if problem:
+            self.speechUnavailable.emit(problem)
 
 
 class DashboardTab(QWidget):
@@ -247,6 +251,11 @@ class DashboardTab(QWidget):
         self.cancel_btn.setEnabled(False)
         self.cancel_btn.clicked.connect(self._cancel)
         lay.addWidget(self.cancel_btn)
+
+        # manual trigger: works with no microphone or speech model
+        self.help_btn = QPushButton("HELP")
+        self.help_btn.clicked.connect(lambda: self.worker.system.inject_button())
+        lay.addWidget(self.help_btn)
 
         # quiet session control (not a big control) + mic meter
         self.start_btn = QPushButton("▶ Start Listening")
@@ -357,9 +366,18 @@ class DashboardTab(QWidget):
         self.listener.status.connect(self.status_lbl.setText)
         self.listener.clapProgress.connect(self._on_clap_progress)
         self.listener.error.connect(lambda e: QMessageBox.warning(self, "Listener error", e))
+        self.listener.speechUnavailable.connect(self._on_speech_unavailable)
         self.listener.start()
         self.start_btn.setText("■ Stop Listening")
         self._render()
+
+    def _on_speech_unavailable(self, problem: str):
+        self.listener.wait()
+        self.start_btn.setText("▶ Start Listening")
+        self._render()
+        self.status_lbl.setText(f"Voice triggers are OFF: {problem}")
+        QMessageBox.warning(self, "Voice triggers off",
+                            f"{problem}\n\nNo audio is sent anywhere. The HELP button still works.")
 
     def _on_clap_progress(self, text: str):
         self._claps_text = text
@@ -565,11 +583,11 @@ class SettingsTab(QWidget):
             "Increase this if the modifier keeps failing to be recognised."
         )
 
-        self.engine = QComboBox(); self.engine.addItems(["google", "vosk"])
-        self.engine.setCurrentText(cfg.keyword_engine)
+        self.engine = QComboBox(); self.engine.addItems(["vosk", "google"])
+        self.engine.setCurrentText(cfg.speech_engine)
         self.engine.setToolTip(
-            "google = online (needs internet, more accurate)\n"
-            "vosk   = offline (works without internet)"
+            "vosk   = offline: audio stays on this computer\n"
+            "google = online: everything heard while listening is sent to Google"
         )
 
         self.channel = QComboBox(); self.channel.addItems(["simulated", "email", "backend"])
@@ -589,7 +607,7 @@ class SettingsTab(QWidget):
             (self.clap_win,    "Clap capture window (seconds):"),
             (self.mod_win,     "Modifier capture window (seconds):"),
             (self.cd,          "Countdown seconds:"),
-            (self.engine,      "Keyword engine (google = online, vosk = offline):"),
+            (self.engine,      "Speech engine (vosk = offline, google = sends audio to Google):"),
             (self.channel,     "Dispatch channel:"),
             (self.responder,   "Responder email (for email dispatch):"),
             (self.backend_url, "Backend API URL (for backend dispatch):"),
@@ -680,7 +698,7 @@ class SettingsTab(QWidget):
         self.clap_win.setValue(cfg.clap_window_seconds)
         self.mod_win.setValue(cfg.modifier_window_seconds)
         self.auto_cal.setChecked(cfg.auto_calibrate_on_start)
-        self.engine.setCurrentText(cfg.keyword_engine)
+        self.engine.setCurrentText(cfg.speech_engine)
         self.channel.setCurrentText(cfg.dispatch_channel)
         self.responder.setText(cfg.responder_email)
         self.backend_url.setText(getattr(cfg, "backend_url", "https://mteas-backend.onrender.com"))
@@ -712,7 +730,7 @@ class SettingsTab(QWidget):
         cfg.modifier_window_seconds = self.mod_win.value()
         cfg.countdown_seconds = self.cd.value()
         cfg.auto_calibrate_on_start = self.auto_cal.isChecked()
-        cfg.keyword_engine = self.engine.currentText()
+        cfg.choose_engine(self.engine.currentText())
         cfg.dispatch_channel = self.channel.currentText()
         cfg.responder_email = self.responder.text().strip()
         cfg.backend_url = self.backend_url.text().strip() or "https://mteas-backend.onrender.com"

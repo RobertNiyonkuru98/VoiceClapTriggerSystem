@@ -68,6 +68,17 @@ trace WHY a choice was made. Requirement COVERAGE is tracked separately in
 - Clap capture feeds the mic meter live; 0 claps re-prompts instead of advancing
   (was a bug: state jumped to CLAP_VERIFY/COUNTDOWN with no claps).
 
+## D9 : Speech recognition is offline by default (2026-12-28)
+- **Decision**: Vosk with the small English model recognises the keyword, the category word and the answers
+  after an alert (`mteas/speech.py`). Only the answers use a constrained grammar; on synthetic audio it made
+  "health"/"held" trigger the keyword and picked wrong categories. Google is used only when a person selects it
+  (`keyword_engine: "google"` **and** `online_speech_opt_in: true`; the settings screens set both). Saved
+  profiles that hold the old default "google" have no opt-in and run offline.
+- **No fallback**: missing package, model or keyword vocabulary means voice triggers are off and say so;
+  HELP keeps working.
+- **Rationale**: the microphone is always on in a home; its audio must not leave the machine. Supersedes the
+  recognition part of D1.
+
 ## D8 : Always-on listener + real email dispatch (2026-07-20)
 - **Product mental model (user)**: the device is ALWAYS LISTENING. One "Start
   Listening" click powers the session; the trigger then runs HANDS-FREE from real
