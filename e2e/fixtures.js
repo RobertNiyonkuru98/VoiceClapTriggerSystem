@@ -26,6 +26,15 @@ export async function newIncident(before) {
   return found.id
 }
 
+export async function closeAsFalseAlarm(id, username = 'admin', password = 'admin123') {
+  const token = await login(username, password)
+  await fetch(`${API}/api/events/${id}/status`, {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status: 'false_alarm' }),
+  })
+}
+
 // A test that failed half way must not leak a countdown or an open incident into the next.
 async function reset() {
   const node = new WebSocket(DEVICE_WS)
@@ -35,14 +44,8 @@ async function reset() {
   })
   node.send(JSON.stringify({ type: 'cancel' }))
   node.close()
-  const token = await login('admin', 'admin123')
   for (const e of await incidents()) {
-    if (e.outcome !== 'activated' && e.outcome !== 'acknowledged') continue
-    await fetch(`${API}/api/events/${e.id}/status`, {
-      method: 'PATCH',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status: 'false_alarm' }),
-    })
+    if (e.outcome === 'activated' || e.outcome === 'acknowledged') await closeAsFalseAlarm(e.id)
   }
 }
 

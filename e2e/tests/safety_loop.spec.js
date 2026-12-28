@@ -1,4 +1,4 @@
-import { test, expect, helpButton, accept, ringing, incidents, newIncident } from '../fixtures.js'
+import { test, expect, helpButton, accept, ringing, incidents, newIncident, closeAsFalseAlarm } from '../fixtures.js'
 
 const number = (id) => new RegExp(`#${id}\\b`)
 
@@ -115,4 +115,35 @@ test('a desk reloaded while the server can not be reached stays signed in', asyn
   await expect(police.getByText('Cannot reach the server. Trying again')).toBeVisible()
   await police.unroute('**/api/auth/me')
   await expect(police.getByText('No active incidents')).toBeVisible()
+})
+
+test('a responder marks a false alarm: the device says so and how to get help again', async ({ device, responder }) => {
+  const police = await responder('police')
+  await helpButton(device).click()
+  await accept(police).click()
+  await expect(device.getByText(/police responder accepted/i).first()).toBeVisible()
+  // closed by someone else while the person is on another screen
+  await device.getByRole('button', { name: 'Timeline' }).click()
+  const open = (await incidents()).find((e) => e.outcome === 'acknowledged')
+  await closeAsFalseAlarm(open.id, 'responder_police', 'police123')
+  await expect(device.getByText('This alert was marked as a false alarm. If you still need help, press HELP.')).toBeVisible()
+  await expect(helpButton(device)).toBeInViewport()
+})
+
+test('HELP on Timeline and Settings starts the same countdown; typing H does not', async ({ device }) => {
+  const stop = device.getByRole('button', { name: /^STOP/ })
+  for (const tab of ['Timeline', 'Settings']) {
+    await device.getByRole('button', { name: tab, exact: true }).click()
+    for (const size of [{ width: 390, height: 844 }, { width: 1024, height: 600 }]) {
+      await device.setViewportSize(size)
+      await expect(helpButton(device)).toBeInViewport({ ratio: 1 })
+    }
+    if (tab === 'Settings') {
+      await device.getByLabel('Keyword').press('h')
+      await expect(stop).toHaveCount(0)
+    }
+    await helpButton(device).click()
+    await stop.click()
+    await expect(device.getByText(/alert cancelled/i).first()).toBeVisible()
+  }
 })

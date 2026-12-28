@@ -96,7 +96,8 @@ Changing one of these strings does:
 - Device screen: buttons `HELP…`, `STOP…`, `No`, `Fire`, and `Health` in the
   "Call a service" group; "Is anyone hurt?", "What is happening",
   "Your alert was received", "Police/Health responder accepted. Help is on the way", "This alert is closed",
-  "Alert cancelled".
+  "Alert cancelled", "This alert was marked as a false alarm. If you still need help, press HELP.";
+  the `Timeline` and `Settings` tabs and the `Keyword` field.
 - Responder web: the text and password fields of the sign-in form, `Sign In`, "Live",
   "No active incidents", "Says: fire", `#<incident number>`, buttons `Accept incident`,
   `Mark resolved`, `Yes, resolve`, and the checkboxes `Unit en route`, `Arrived on scene`,
