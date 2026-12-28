@@ -68,6 +68,7 @@ class Node:
         self.system = EmergencySystem(store, logger, keyword_detector=kd)
         self.system.on(self._on_event)
         self.listener: Listener | None = None
+        self.listener_lock = threading.Lock()  # only one listener: two would say every line twice
         self._posts: list[threading.Thread] = []
         self.simulate = False                  # True = no microphone (set by run)
         self.listener_hooks: dict = {}         # optional observation callbacks (UI bridge fills it)
@@ -155,7 +156,7 @@ class Node:
             text = format_dispatch(build_dispatch(event, channel=cfg.dispatch_channel))
             log.warning("ALERT %s", event.get("category"))
             key = uuid.uuid4().hex
-            self.follower.begin(key, data.get("service"))
+            self.follower.begin(key, data.get("service"), data.get("named"))
             self._post({**self._payload(event), "outcome": "activated", "dispatch_text": text,
                         "client_event_id": key})
             self._led(False)
@@ -324,17 +325,19 @@ class Node:
             self.drain()
             return
 
-        self.listener = Listener(self.cfg, self.system, self.voice,
-                                 on_status=lambda m: log.info(m), lock=self.lock,
-                                 conversation=self.conversation, muted=self.listening_muted,
-                                 audio_tap=self.live, **self.listener_hooks)
-        problem = self.listener.speech_problem()
-        if problem:
-            log.error("VOICE TRIGGERS ARE OFF: %s. The HELP button still works.", problem)
-        else:
-            log.info("speech recognition: %s", "ONLINE (audio is sent to Google)"
-                     if self.cfg.speech_engine == "google" else "offline (vosk)")
-        self.listener.start()
+        with self.listener_lock:
+            if self.listener is None:       # the screen may have started one already
+                self.listener = Listener(self.cfg, self.system, self.voice,
+                                         on_status=lambda m: log.info(m), lock=self.lock,
+                                         conversation=self.conversation, muted=self.listening_muted,
+                                         audio_tap=self.live, **self.listener_hooks)
+                problem = self.listener.speech_problem()
+                if problem:
+                    log.error("VOICE TRIGGERS ARE OFF: %s. The HELP button still works.", problem)
+                else:
+                    log.info("speech recognition: %s", "ONLINE (audio is sent to Google)"
+                             if self.cfg.speech_engine == "google" else "offline (vosk)")
+                self.listener.start()
         log.info("MTEAS node up - keyword '%s', %d claps, backend %s",
                  self.cfg.keyword, self.cfg.clap_pattern, self.client.base_url)
         self.stop_event.wait()

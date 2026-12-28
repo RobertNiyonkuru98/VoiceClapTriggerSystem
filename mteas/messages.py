@@ -66,7 +66,7 @@ QUESTIONS = {
 ANSWER_WORDS = {
     "hurt": {"yes": ("yes", "yeah", "yep"), "no": ("no", "nope", "nobody")},
     "situation": {"fire": ("fire", "smoke", "burning"),
-                  "medical": ("medical", "doctor", "ambulance", "sick"),
+                  "medical": ("medical", "health", "doctor", "ambulance", "sick"),
                   "danger": ("danger", "attack", "police", "thief", "intruder")},
 }
 

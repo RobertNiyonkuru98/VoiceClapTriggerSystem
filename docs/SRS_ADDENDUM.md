@@ -140,7 +140,7 @@ flowchart):
 
 | Req ID | Requirement | Description |
 |---|---|---|
-| FR 12.1 | Questions after sending | After delivery the device asks "Is anyone hurt?" then "What is happening? Fire, medical, or danger?", by voice and large buttons. Each is repeated once, then recorded as no answer. |
+| FR 12.1 | Questions after sending | After delivery the device asks "Is anyone hurt?" then "What is happening? Fire, medical, or danger?", by voice and large buttons. Each is repeated once, then recorded as no answer. If the person already named the service (a service button, or a service word after the claps), the second question is not asked: that service is recorded as the answer. |
 | FR 12.2 | Never blocks the alert | The alert is sent first. The questions cannot delay, change or cancel it. |
 | FR 12.3 | Answers to responders | Answers appear on the responder screen. "Fire" or "medical" also alerts that service; the original service keeps the incident and is the one that closes it. |
 | FR 12.4 | Quiet mode | A button (or a setting) stops the device speaking and listening while an alert is open, for someone who must stay silent. Questions stay on screen. |
