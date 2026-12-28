@@ -26,7 +26,7 @@ function AddForm({ people, send }) {
       <TextField label="Who they are to you" required maxLength={40} value={person.relation} onChange={set('relation')} placeholder="Neighbour, sister, friend" />
       <label className="check">
         <input type="checkbox" checked={person.share_address} onChange={(e) => setPerson((p) => ({ ...p, share_address: e.target.checked }))} />
-        They may see this home's address
+        They may see the address of this home
       </label>
       <button type="submit" className="btn btn--primary">
         Add person
@@ -47,7 +47,7 @@ function Volunteers({ people, send }) {
       </button>
       <label className="check">
         <input type="checkbox" checked={people.volunteersSeeAddress} onChange={(e) => send(msg.peopleSettings({ share_address_with_volunteers: e.target.checked }))} />
-        Volunteers may see this home's address
+        Volunteers may see the address of this home
       </label>
     </fieldset>
   )
