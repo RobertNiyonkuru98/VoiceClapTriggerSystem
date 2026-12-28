@@ -98,6 +98,7 @@ export default function BaseMap({
   zoom = 13,
   height = '100%',
   onMarkerClick = null,
+  legend = true,          // false hides the count badge and legend (small maps)
 }) {
   const containerRef = useRef(null);
   const mapRef       = useRef(null);
@@ -181,7 +182,7 @@ export default function BaseMap({
         iconSize: [34, 42],
         iconAnchor: [17, 42],
       });
-      const lm = L.marker([m.lat, m.lng], { icon })
+      const lm = L.marker([m.lat, m.lng], { icon, title: m.label || 'Map marker' })
         .addTo(map)
         .on('click', () => { setPopup(m); onMarkerClick?.(m); });
       markersRef.current.push(lm);
@@ -299,14 +300,14 @@ export default function BaseMap({
       )}
 
       {/* Incident count badge */}
-      {ready && markers.length > 0 && (
+      {legend && ready && markers.length > 0 && (
         <div style={{ position: 'absolute', top: 12, left: 12, zIndex: 1000, background: 'var(--color-action)', color: 'var(--color-tile)', padding: '4px 12px', borderRadius: 20, fontWeight: 700, fontSize: '0.8rem', pointerEvents: 'none', boxShadow: '0 2px 8px rgba(0,0,0,0.15)' }}>
           {markers.length} {markers.length === 1 ? 'Location' : 'Locations'}
         </div>
       )}
 
       {/* Legend */}
-      {ready && visibleTypes.length > 0 && (
+      {legend && ready && visibleTypes.length > 0 && (
         <div style={{ position: 'absolute', bottom: 40, left: 12, zIndex: 1000, background: 'var(--color-tile)', backdropFilter: 'blur(12px)', border: '1px solid var(--color-rule)', borderRadius: 10, padding: '10px 14px', minWidth: 150, boxShadow: 'var(--glass-shadow)' }}>
           <div style={{ fontSize: '0.75rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)', letterSpacing: '0.08em', marginBottom: 8 }}>Legend</div>
           {visibleTypes.map(type => (

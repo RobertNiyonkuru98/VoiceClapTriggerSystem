@@ -1,0 +1,141 @@
+/* Responder terminal only (.cad). Colours come from the tokens in index.css. */
+
+.cad { font-size: 14px; }
+.cad .sidebar { overflow-y: auto; }
+.cad .page-container { padding: var(--space-6); }
+
+.cad h1 { font-size: 22px; line-height: 1.25; }
+.cad h2 { font-size: 20px; line-height: 1.3; }
+.cad h3 { font-size: 16px; line-height: 1.3; }
+
+.cad .btn { font-size: 14px; height: auto; min-height: 44px; text-align: center; }
+.cad .btn-lg { font-size: 16px; min-height: 48px; padding: 0 var(--space-7); }
+.cad .btn:focus-visible,
+.cad a:focus-visible,
+.cad .qrow:focus-visible,
+.cad input:focus-visible { outline: 3px solid var(--color-action); outline-offset: 2px; }
+.cad .qrow:focus-visible { outline-offset: -3px; }
+.cad .input-field { font-size: 14px; min-height: 44px; }
+.cad .eyebrow { font-size: 14px; letter-spacing: 0.06em; }
+.cad .mono { font-size: 14px; }
+.cad .muted { color: var(--color-muted); }
+
+/* Navigation */
+.cad-brand { padding: var(--space-6); text-align: center; border-bottom: 1px solid var(--color-rule); }
+.cad-brand .unit { color: var(--color-action); font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; }
+.cad-nav { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-4); flex: 1; }
+.cad-link {
+  display: flex; align-items: center; gap: var(--space-3); min-height: 44px; padding: 0 var(--space-5);
+  border: 0; border-radius: var(--radius-control); background: transparent; cursor: pointer;
+  font: 500 14px var(--font-ui); color: var(--color-muted); white-space: nowrap;
+}
+.cad-link.active { background: var(--color-wash); color: var(--color-action); font-weight: 600; }
+.cad-link.logout { margin-top: auto; color: var(--color-ink); }
+.cad-credit { color: var(--color-muted); text-align: center; padding-top: var(--space-3); }
+
+/* Live feed */
+.cad-feed { height: 100%; display: flex; flex-direction: column; gap: var(--space-4); }
+.cad-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; flex-shrink: 0; }
+.cad-head-side { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.cad-counts { display: flex; gap: var(--space-5); flex-wrap: wrap; color: var(--color-muted); }
+
+.cad .chip, .cad-state {
+  display: inline-flex; align-items: center; gap: var(--space-2); padding: 2px var(--space-3);
+  border-radius: var(--radius-pill); border: 1px solid var(--color-rule); font-size: 14px; font-weight: 700; white-space: nowrap;
+}
+.cad .chip-warn { color: var(--color-amber-deep); border-color: var(--color-amber); background: var(--color-amber-wash); }
+.cad .chip-off { color: var(--color-accent-deep); border-color: var(--color-accent); background: var(--color-accent-wash); }
+.cad-state.is-new { color: var(--color-accent-deep); border-color: var(--color-accent); background: var(--color-tile); }
+.cad-state.is-escalated { color: var(--color-tile); border-color: var(--color-accent); background: var(--color-accent); }
+.cad-state.is-held { color: var(--color-action); border-color: var(--color-action-line); background: var(--color-wash); }
+.cad-state.is-delayed { color: var(--color-amber-deep); border-color: var(--color-amber); background: var(--color-amber-wash); white-space: normal; }
+
+.cad-banner {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; flex-shrink: 0;
+  padding: var(--space-3) var(--space-5); border-radius: var(--radius-tile); border: 2px solid var(--color-rule);
+}
+.cad-banner.is-live { border-color: var(--color-accent); background: var(--color-accent-wash); }
+.cad-banner.is-escalated { border-color: var(--color-accent); background: var(--color-accent); color: var(--color-tile); }
+.cad-banner.is-escalated .btn { background: var(--color-tile); color: var(--color-ink); border-color: var(--color-tile); }
+.cad-banner.is-escalated .btn:focus-visible { outline-color: var(--color-ink); }
+.cad-banner.is-warn { border-color: var(--color-amber); background: var(--color-amber-wash); color: var(--color-ink); }
+.cad-banner .what { font-size: 16px; font-weight: 700; }
+.cad-banner .btn { background: var(--color-tile); border-color: var(--color-ink); }
+
+.cad-grid { display: grid; grid-template-columns: minmax(270px, 340px) minmax(0, 1fr); gap: var(--space-5); flex: 1; min-height: 0; }
+.cad .panel-head { min-height: 44px; }
+.cad .panel-note { padding: var(--space-6); color: var(--color-muted); }
+
+/* Queue */
+.cad .qrow { font-size: 14px; padding: var(--space-4) var(--space-5); border-left-width: 6px; line-height: 1.45; }
+.cad .qrow.is-unacked { border-left-color: var(--color-accent); }
+.cad .qrow.is-escalated { background: var(--color-accent-wash); }
+.cad .qrow.is-selected { box-shadow: inset 0 0 0 2px var(--color-ink); }
+.qrow-line { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
+.qrow-what { font-weight: 700; }
+.qrow-time { font-family: var(--font-mono); font-weight: 500; }
+.qrow-where { display: block; font-size: 16px; font-weight: 600; margin: 2px 0; }
+
+/* Incident */
+.cad-detail { container-type: inline-size; }
+.cad-summary { padding: var(--space-5) var(--space-6); border-bottom: 1px solid var(--color-rule); display: flex; flex-direction: column; gap: var(--space-3); }
+.cad-where { font-size: 20px; font-weight: 600; line-height: 1.35; }
+.cad-who { display: flex; gap: var(--space-7); flex-wrap: wrap; align-items: center; }
+.cad-actions { display: flex; gap: var(--space-3); flex-wrap: wrap; align-items: center; }
+.cad-confirm { display: flex; gap: var(--space-3); flex-wrap: wrap; align-items: center; font-weight: 600; }
+.cad-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); padding: var(--space-5) var(--space-6); align-items: start; }
+.cad-col { display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; }
+@container (min-width: 620px) {
+  .cad-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.cad-box { border: 1px solid var(--color-rule); border-radius: var(--radius-tile); padding: var(--space-5); display: flex; flex-direction: column; gap: var(--space-3); }
+.cad-phone { display: flex; gap: var(--space-3); flex-wrap: wrap; align-items: center; }
+.cad-phone .number { flex-basis: 100%; font-family: var(--font-mono); font-size: 18px; font-weight: 500; user-select: all; margin-right: var(--space-2); }
+.cad-step { display: flex; align-items: center; gap: var(--space-4); min-height: 44px; cursor: pointer; }
+.cad-step input { width: 22px; height: 22px; accent-color: var(--color-action); }
+.cad-step.is-next { font-weight: 700; }
+.cad-timeline { list-style: none; display: flex; flex-direction: column; gap: var(--space-2); }
+.cad-timeline li { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: var(--space-3); }
+.cad-timeline time, .cad-timeline .no-time { font-family: var(--font-mono); color: var(--color-muted); }
+.cad-map { height: 240px; flex-shrink: 0; border-radius: var(--radius-tile); overflow: hidden; }
+.cad-keys { display: flex; gap: var(--space-4); flex-wrap: wrap; align-items: center; color: var(--color-muted); flex-shrink: 0; }
+.cad-keys label { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 32px; cursor: pointer; }
+.cad kbd { font-family: var(--font-mono); border: 1px solid var(--color-rule); border-radius: 4px; padding: 0 var(--space-2); background: var(--color-tile); color: var(--color-ink); }
+
+/* History */
+.cad .data-table th, .cad .data-table td { font-size: 14px; vertical-align: top; }
+
+/* Below desktop: navigation becomes a top bar to give the width to the incident. */
+@media (max-width: 1279px) {
+  .cad.app-layout { flex-direction: column; }
+  .cad .sidebar { width: auto; flex-direction: row; flex-wrap: wrap; align-items: center; border-right: 0; border-bottom: 1px solid var(--color-rule); overflow: visible; }
+  .cad-brand { display: flex; align-items: baseline; gap: var(--space-3); padding: var(--space-2) var(--space-6); border: 0; flex-wrap: wrap; }
+  .cad-nav { flex-direction: row; flex-wrap: wrap; justify-content: flex-end; padding: var(--space-2) var(--space-4); }
+  .cad-link.logout { margin-top: 0; }
+  .cad-credit, .cad-nav hr { display: none; }
+}
+
+/* Phones: one column, the page scrolls. */
+@media (max-width: 700px) {
+  .cad .page-container { padding: var(--space-4); }
+  .cad-nav { justify-content: flex-start; }
+  .cad-link { padding: 0 var(--space-3); }
+  .cad-link svg { display: none; }
+  .cad-feed { height: auto; }
+  .cad-grid { grid-template-columns: minmax(0, 1fr); }
+  .cad-grid .panel, .cad-grid .panel-body { overflow: visible; }
+  .cad-keys { display: none; }
+
+  .cad .data-table thead { display: none; }
+  .cad .data-table, .cad .data-table tbody, .cad .data-table tr, .cad .data-table td { display: block; width: 100%; }
+  .cad .data-table tr { border-bottom: 2px solid var(--color-rule); padding: var(--space-3) 0; }
+  .cad .data-table td { border: 0; padding: var(--space-2) var(--space-5); }
+  .cad .data-table td::before { content: attr(data-label); display: block; color: var(--color-muted); }
+}
+
+@media (pointer: coarse) {
+  .cad .leaflet-control-zoom a { width: 44px; height: 44px; line-height: 44px; }
+  .cad-keys label { min-height: 44px; }
+}
+.cad-contact { display: flex; gap: var(--space-5); flex-wrap: wrap; align-items: center; }
+.cad-contact .cad-phone .number { flex-basis: auto; }
