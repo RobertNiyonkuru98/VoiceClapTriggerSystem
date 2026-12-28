@@ -59,6 +59,7 @@ class EmergencySystem:
         self._pending_category: Optional[str] = None
         self._pending_claps: int = 0
         self._pending_modifier: Optional[str] = None
+        self._pending_keyword: Optional[str] = None   # None = the configured keyword
 
     # ---- observer (GUI hook) ----
     def on(self, cb: Observer) -> None:
@@ -78,6 +79,7 @@ class EmergencySystem:
         self._pending_category = None
         self._pending_claps = 0
         self._pending_modifier = None
+        self._pending_keyword = None
         self._emit("state", {"state": self.state})
         self._emit("reset", {})
 
@@ -85,6 +87,7 @@ class EmergencySystem:
     def inject_keyword(self, phrase: Optional[str] = None) -> None:
         phrase = (phrase or self.config.keyword).lower()
         self.logger.log_keyword(phrase)
+        self._pending_keyword = None
         self.state = STATE_CLAP
         self._emit("keyword", {"phrase": phrase})
         self._emit("state", {"state": self.state})
@@ -125,6 +128,25 @@ class EmergencySystem:
         })
         self._emit("state", {"state": self.state})
 
+    def inject_button(self) -> bool:
+        """Deliberate alert from a HELP button: no voice or claps, same
+        cancellable countdown and dispatch path. False if one is already counting."""
+        if self.alert.is_active():
+            return False
+        self._pending_keyword = "button"
+        self._pending_claps = 0
+        self._pending_modifier = None
+        self._pending_category = "danger"
+        self.state = STATE_COUNTDOWN
+        self.alert.countdown_seconds = self.config.countdown_seconds
+        self.alert.begin()
+        self._emit("countdown_start", {
+            "seconds": self.config.countdown_seconds,
+            "category": self._pending_category,
+        })
+        self._emit("state", {"state": self.state})
+        return True
+
     def tick_countdown(self) -> int:
         remaining = self.alert.tick()
         self._emit("countdown_tick", {"remaining": remaining})
@@ -136,7 +158,7 @@ class EmergencySystem:
         if self.alert.is_active():
             self.alert.cancel()
             event = EmergencyEvent(
-                keyword=self.config.keyword,
+                keyword=self._pending_keyword or self.config.keyword,
                 clap_count=self._pending_claps,
                 modifier_phrase=self._pending_modifier,
                 category=self._pending_category,
@@ -151,7 +173,7 @@ class EmergencySystem:
     def _trigger_alert(self) -> None:
         # D4: SIMULATED alert only — never launches/kills real processes.
         event = EmergencyEvent(
-            keyword=self.config.keyword,
+            keyword=self._pending_keyword or self.config.keyword,
             clap_count=self._pending_claps,
             modifier_phrase=self._pending_modifier,
             category=self._pending_category,

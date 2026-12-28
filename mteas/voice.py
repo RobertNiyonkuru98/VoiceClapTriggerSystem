@@ -13,6 +13,7 @@ class Voice:
         import threading as _threading
         self._engine = None
         self._q = _queue.Queue()
+        self.generation = 0      # bumps on every utterance (the listener checks it)
         try:
             import pyttsx3
             e = pyttsx3.init()
@@ -48,7 +49,13 @@ class Voice:
                     self._q.task_done()
                 except Exception:
                     break
+        self.generation += 1
         self._q.put(text)
+
+    @property
+    def busy(self) -> bool:
+        """True while something is queued or being spoken."""
+        return self._q.unfinished_tasks > 0
 
     def wait(self, timeout: float = 15.0) -> None:
         """Block the calling thread until all queued speech has played.

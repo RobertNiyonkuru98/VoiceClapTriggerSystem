@@ -20,12 +20,15 @@ import signal
 import sys
 import threading
 import time
+import uuid
 
+from mteas import messages
 from mteas.backend_client import BackendClient
 from mteas.configuration import ConfigStore
 from mteas.dispatch import build_dispatch, format_dispatch
 from mteas.emergency_system import EmergencySystem
 from mteas.event_logger import EventLogger
+from mteas.followup import AlertFollower
 from mteas.keyword_detector import KeywordDetector
 from mteas.listener import Listener
 from mteas.voice import SilentVoice, Voice
@@ -42,6 +45,9 @@ class Node:
         self.lock = threading.RLock()          # guards the (non thread-safe) engine
         self.stop_event = threading.Event()
         self.led = None
+        self.follower = AlertFollower(client, self._say, stop_event=self.stop_event)
+        client.on_delivered = self._on_delivered
+        client.on_rejected = self._on_rejected
         logger = EventLogger(log_path)
         kd = KeywordDetector(self.cfg.keyword, self.cfg.keyword_engine)
         self.system = EmergencySystem(store, logger, keyword_detector=kd)
@@ -53,6 +59,17 @@ class Node:
         self.serve_ui = False                  # True when the UI bridge is up (set by main)
         self.flush_interval = 30.0
         self.heartbeat_interval = 60.0
+
+    def _say(self, text: str, interrupt: bool = True) -> None:
+        self.voice.speak(text, interrupt=interrupt)
+
+    def _on_delivered(self, payload: dict, event_id) -> None:
+        if payload.get("outcome") == "activated":
+            self.follower.delivered(payload.get("client_event_id"), event_id)
+
+    def _on_rejected(self, payload: dict) -> None:
+        if payload.get("outcome") == "activated":
+            self.follower.failed(payload.get("client_event_id"))
 
     # ------------------------------------------------------------- events
     def _on_event(self, name: str, data: dict) -> None:
@@ -68,12 +85,16 @@ class Node:
             event = data["event"]
             text = format_dispatch(build_dispatch(event, channel=cfg.dispatch_channel))
             log.warning("ALERT %s", event.get("category"))
-            self.voice.speak("Emergency triggered. Help is on the way.")
-            self._post({**self._payload(event), "outcome": "activated", "dispatch_text": text})
+            key = uuid.uuid4().hex
+            self.follower.begin(key)
+            self._post({**self._payload(event), "outcome": "activated", "dispatch_text": text,
+                        "client_event_id": key})
             self._led(False)
         elif name == "cancelled":
             log.info("Emergency cancelled")
-            self.voice.speak("Emergency cancelled.")
+            earlier = self.follower.cancelled()
+            if earlier:
+                log.info("an earlier alert is still %s", earlier["status"])
             self._post({**self._payload(data.get("event", {})), "outcome": "cancelled"})
             self._led(False)
         elif name == "clap_fail":
@@ -88,7 +109,18 @@ class Node:
     def _post(self, payload: dict) -> None:
         # off-thread: never block the countdown/listener on the network
         def run():
-            ok, msg, _ = self.client.send(payload)
+            alert = payload.get("outcome") == "activated"
+            key = payload.get("client_event_id")
+            try:
+                ok, msg, retryable = self.client.send(payload)
+            except Exception as exc:          # e.g. the spool file cannot be written
+                ok, msg, retryable = False, f"send failed ({type(exc).__name__})", False
+            if alert and ok:
+                self.follower.delivered(key, None)      # no-op if on_delivered already ran
+            elif alert and (retryable or "saved offline" in msg):
+                self.follower.queued(key)
+            elif alert:
+                self.follower.failed(key)
             (log.info if ok else log.error)("backend: %s", msg)
         t = threading.Thread(target=run, daemon=True)
         self._posts = [p for p in self._posts if p.is_alive()] + [t]
@@ -109,6 +141,12 @@ class Node:
         with self.lock:
             if self.system.cancel():
                 log.info("CANCEL pressed")
+
+    def button(self) -> None:
+        """HELP button: start the cancellable countdown (ignored if one is running)."""
+        with self.lock:
+            if self.system.inject_button():
+                log.info("HELP button pressed")
 
     def _ticker(self) -> None:
         while not self.stop_event.wait(1.0):
@@ -138,7 +176,8 @@ class Node:
             if self.stop_event.wait(self.heartbeat_interval):
                 return
 
-    def _setup_gpio(self, cancel_pin: int | None, led_pin: int | None) -> None:
+    def _setup_gpio(self, cancel_pin: int | None, led_pin: int | None,
+                    help_pin: int | None = None) -> None:
         try:
             from gpiozero import LED, Button
         except Exception:
@@ -154,6 +193,14 @@ class Node:
                 log.warning("GPIO unavailable (%s) - no GPIO cancel button, "
                             "press Enter in the terminal to cancel", exc)
                 return
+        if help_pin is not None:
+            try:
+                helper = Button(help_pin, pull_up=True, bounce_time=0.05)
+                helper.when_pressed = self.button
+                self._help_btn = helper
+                log.info("HELP button on GPIO %d", help_pin)
+            except Exception as exc:
+                log.warning("GPIO HELP button unavailable (%s) - continuing without it", exc)
         if led_pin is not None:
             try:
                 self.led = LED(led_pin)
@@ -177,10 +224,11 @@ class Node:
             self.cancel()
 
     # ----------------------------------------------------------------- run
-    def run(self, cancel_pin=None, led_pin=None, use_gpio=True, simulate=False) -> None:
+    def run(self, cancel_pin=None, led_pin=None, use_gpio=True, simulate=False,
+            help_pin=None) -> None:
         self.simulate = simulate
         if use_gpio:
-            self._setup_gpio(cancel_pin, led_pin)
+            self._setup_gpio(cancel_pin, led_pin, help_pin)
         threading.Thread(target=self._ticker, daemon=True).start()
         threading.Thread(target=self._spool_flusher, daemon=True).start()
         if not simulate:
@@ -225,6 +273,7 @@ def main(argv=None) -> int:
     ap.add_argument("--backend-url")
     ap.add_argument("--device-token")
     ap.add_argument("--cancel-pin", type=int, default=17, help="BCM GPIO for the CANCEL button (default 17)")
+    ap.add_argument("--help-pin", type=int, help="BCM GPIO for a HELP button (off by default)")
     ap.add_argument("--led-pin", type=int, help="BCM GPIO for an alert LED")
     ap.add_argument("--no-gpio", action="store_true")
     ap.add_argument("--countdown", type=int, help="override countdown seconds")
@@ -266,7 +315,8 @@ def main(argv=None) -> int:
             log.error("UI bridge not started: %s", exc)
             ui = None
     try:
-        node.run(cancel_pin=args.cancel_pin, led_pin=args.led_pin, use_gpio=not args.no_gpio, simulate=args.simulate)
+        node.run(cancel_pin=args.cancel_pin, led_pin=args.led_pin, use_gpio=not args.no_gpio, simulate=args.simulate,
+                 help_pin=args.help_pin)
     finally:
         if ui:
             ui.stop()

@@ -71,7 +71,13 @@ try {
   tx({ type: 'cancel' }); await until(() => state.engine.state === 'cancelled', 'manual cancel')
   tx({ type: 'stop' })
 
-  for (const t of ['state', 'link', 'spool', 'event', 'config', 'level', 'mics', 'calibration', 'link_result', 'test_result', 'heard', 'window', 'mic'])
+  // HELP button -> countdown -> sending -> sent -> false alarm
+  tx({ type: 'button' }); await until(() => state.engine.state === 'countdown', 'button countdown')
+  assert.equal(state.engine.category, 'danger')
+  await until(() => state.alert?.status === 'sent', 'alert sent')
+  tx({ type: 'false_alarm' }); await until(() => state.alert?.status === 'false_alarm', 'false alarm')
+
+  for (const t of ['alert', 'state', 'link', 'spool', 'event', 'config', 'level', 'mics', 'calibration', 'link_result', 'test_result', 'heard', 'window', 'mic'])
     assert.ok(types.has(t), `mock emitted ${t}`)
   for (const s of ['idle', 'listening', 'collecting_claps', 'waiting_modifier', 'countdown', 'sent', 'cancelled'])
     assert.ok(states.has(s), `mock emitted state ${s}`)

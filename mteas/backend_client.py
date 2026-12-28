@@ -48,6 +48,17 @@ class BackendClient:
         self.spool_max = spool_max
         self._spool_lock = threading.Lock()
         self._flush_lock = threading.Lock()
+        # Optional observers; they never change what is sent, retried or spooled.
+        #   on_delivered(payload, event_id|None)   on_rejected(payload)  (dropped from the spool)
+        self.on_delivered: Optional[Callable[[dict, Optional[int]], None]] = None
+        self.on_rejected: Optional[Callable[[dict], None]] = None
+
+    def _notify(self, hook, *args) -> None:
+        if hook:
+            try:
+                hook(*args)
+            except Exception:
+                log.exception("delivery observer failed")
 
     # ---------------------------------------------------------------- send
     def _post_once(self, payload: dict) -> Result:
@@ -62,7 +73,10 @@ class BackendClient:
         try:
             with urllib.request.urlopen(req, timeout=self.timeout_s) as r:
                 data = json.loads(r.read() or b"{}")
-                return True, f"delivered (event #{data.get('id', '?')})", False, 200
+                result = True, f"delivered (event #{data.get('id', '?')})", False, 200
+                eid = data.get("id")
+                self._notify(self.on_delivered, payload, eid if isinstance(eid, int) else None)
+                return result
         except urllib.error.HTTPError as e:
             if e.code == 401:
                 return False, "REJECTED - unknown device token", False, 401
@@ -137,6 +151,31 @@ class BackendClient:
             return False, None, f"HTTP {e.code}", e.code
         except Exception as e:
             return False, None, f"unreachable ({type(e).__name__})", None
+
+    # -------------------------------------------------------- alert status
+    def alert_status(self, event_id: int) -> Optional[dict]:
+        """GET /api/devices/alerts/{id}; None on any error (incl. 404 on an older backend)."""
+        req = urllib.request.Request(
+            f"{self.base_url}/api/devices/alerts/{int(event_id)}", method="GET",
+            headers={"X-Device-Token": self.device_token})
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout_s) as r:
+                data = json.loads(r.read() or b"{}")
+                return data if isinstance(data, dict) else None
+        except Exception:
+            return None
+
+    def false_alarm(self, event_id: int) -> bool:
+        """POST .../false-alarm; True only if the server confirms it (409/404/offline = False)."""
+        req = urllib.request.Request(
+            f"{self.base_url}/api/devices/alerts/{int(event_id)}/false-alarm", method="POST",
+            data=b"", headers={"X-Device-Token": self.device_token})
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout_s) as r:
+                data = json.loads(r.read() or b"{}")
+                return isinstance(data, dict) and data.get("status") == "false_alarm"
+        except Exception:
+            return False
 
     # --------------------------------------------------------------- spool
     def _read_spool_locked(self) -> list:
@@ -213,6 +252,7 @@ class BackendClient:
                     done.append(p)
                 elif code in _PERMANENT_REJECT:
                     log.error("spool: dropping alert rejected with HTTP %s", code)
+                    self._notify(self.on_rejected, p)
                     done.append(p)
             if done:
                 with self._spool_lock:

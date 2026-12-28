@@ -76,10 +76,30 @@ async function countdown(id, category) {
   return true
 }
 
+// Alert follow-up, as the bridge sends it: sending -> sent -> accepted (or queued when offline).
+let alert = null
+let alertRun = 0
+function pushAlert(status, unit = null, eventId = alert?.event_id ?? null) {
+  const frame = { type: 'alert', status, event_id: eventId, unit }
+  if (status !== 'cancelled') alert = ['resolved', 'false_alarm'].includes(status) ? null : frame
+  all(frame)
+}
+async function followUp(run) {
+  await wait(1500)
+  if (run === alertRun && alert?.status === 'sent') pushAlert('escalated')
+  await wait(4000)
+  if (run === alertRun && alert?.status === 'escalated') pushAlert('accepted', 'health')
+}
+
 async function deliver(category) {
+  const run = ++alertRun
+  pushAlert('sending', null, null)
   if (linkStatus === 'linked') {
     ev('sent', 'Alert sent', { category })
+    pushAlert('sent', null, run)
+    followUp(run)
   } else {
+    pushAlert('queued')
     spool += 1
     pushSpool()
     ev('sent', 'Alert saved, will send when online', { category, spooled: true })
@@ -135,6 +155,7 @@ function cancelFlow() {
   flowId++
   if (!wasActive) return
   ev('cancelled', 'Cancelled', {})
+  pushAlert('cancelled', null, null)
   pushState({ state: 'cancelled', countdown: null, countdown_total: null, message: 'Cancelled - nothing was sent', category: null })
   const id = flowId
   wait(3000).then(() => id === flowId && reset())
@@ -197,6 +218,12 @@ function handle(ws, m) {
       return reset()
     case 'cancel':
       return cancelFlow()
+    case 'button':
+      if (st.state === 'countdown') return
+      return void runFlow(++flowId, { skipInput: true, category: 'danger' })
+    case 'false_alarm':
+      if (alert?.event_id != null) pushAlert('false_alarm')
+      return
     case 'simulate':
       return void simulate()
     case 'inject_keyword':
@@ -275,6 +302,7 @@ wss.on('connection', (ws) => {
   send(ws, { type: 'spool', count: spool })
   send(ws, { type: 'state', required: config.required_claps, ...st })
   send(ws, micFrame())
+  if (alert) send(ws, alert)
   ws.on('message', (raw) => {
     try {
       const m = JSON.parse(raw.toString())

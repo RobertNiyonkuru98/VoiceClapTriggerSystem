@@ -39,6 +39,7 @@ from mteas.dispatch import build_dispatch, format_dispatch
 from mteas.clap_detector import block_energy
 from mteas.listener import Listener, PyAudioStream
 from mteas import dispatcher as dispatcher_mod
+from mteas import messages
 from mteas.voice import Voice
 from gui import theme
 
@@ -407,14 +408,19 @@ class DashboardTab(QWidget):
                 f"Category: {cat}. Press cancel to abort."
             )
         elif name == "alert":
-            self._show_numeral("Alert sent")
             event = data.get("event", {})
             cfg = self.worker.config_store.current
             d = build_dispatch(event, channel=cfg.dispatch_channel)
             dispatch_text = format_dispatch(d)
-            self.dispatch_view.setPlainText(dispatch_text)
+            # Nothing has been delivered or seen yet: never claim "sent" or help here.
+            simulated = cfg.dispatch_channel == "simulated"
+            self._show_numeral("Test" if simulated else "Sending")
+            word = "SIMULATED" if simulated else "SENDING"
+            shown = (dispatch_text.replace("DISPATCH SENT", f"DISPATCH {word}")
+                     .replace("Status  : SENT", f"Status  : {word}"))
+            self.dispatch_view.setPlainText(shown)
             self.last_lbl.setText(f"Last event: ALERT ({event.get('category')})")
-            self.voice.speak("Emergency triggered. Help is on the way.")
+            self.voice.speak(messages.TEST_MODE if simulated else messages.SENDING)
             # POST to backend if configured (non-blocking daemon thread)
             if cfg.dispatch_channel == "backend":
                 self._post_to_backend(cfg.backend_url, {
@@ -426,7 +432,7 @@ class DashboardTab(QWidget):
                     "dispatch_text": dispatch_text,
                     "device_id":    cfg.device_token or "local",
                 })
-            QMessageBox.warning(self, "Emergency Alert", dispatch_text)
+            QMessageBox.warning(self, "Emergency Alert", shown)
         elif name == "cancelled":
             self._show_numeral("Cancelled")
             self.dispatch_view.setPlainText("DISPATCH CANCELLED - no alert sent.")
