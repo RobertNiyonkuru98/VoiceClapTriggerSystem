@@ -14,9 +14,12 @@ from typing import Dict, List, Optional
 # Default emergency categories and the spoken words that map to them (FR3.2).
 DEFAULT_CATEGORIES: Dict[str, List[str]] = {
     "fire": ["fire", "burning", "smoke", "flame"],
-    "health": ["health", "medical", "sick", "hurt", "injured", "help", "emergency"],
-    "danger": ["danger", "attack", "violence", "safe", "threat"],
+    "health": ["health", "medical", "ambulance", "sick", "hurt", "injured", "help", "emergency"],
+    "danger": ["danger", "police", "attack", "violence", "safe", "threat"],
 }
+
+# Naming a service must always reach it, also with category lists saved earlier.
+SERVICE_WORDS = {"police": "danger", "ambulance": "health"}
 
 
 @dataclass
@@ -68,6 +71,10 @@ class Configuration:
         known = {k: v for k, v in data.items() if k in cls.__dataclass_fields__}
         cfg = cls(**known)
         cfg.keyword_engine = cfg.speech_engine
+        used = {w for words in cfg.categories.values() for w in words}
+        for word, category in SERVICE_WORDS.items():
+            if word not in used:
+                cfg.categories[category] = cfg.categories.get(category, []) + [word]
         return cfg
 
 
