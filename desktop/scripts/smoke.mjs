@@ -2,7 +2,7 @@
 // Screens, routing, alarm, map and permissions are real; the backend's answers are
 // faked, so this proves nothing about a real login.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { execSync, spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
@@ -28,6 +28,9 @@ async function connect() {
     } catch { /* not listening yet */ }
     await new Promise((r) => setTimeout(r, 1000));
   }
+  // Say why: did the app exit, and what was WebView2 started with?
+  console.error(`app exit code: ${app.exitCode}`);
+  console.error(execSync('powershell -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object Name -match \'MTEAS|msedgewebview2\' | ForEach-Object CommandLine"').toString());
   throw new Error('the app never opened its debugging port');
 }
 

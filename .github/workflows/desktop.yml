@@ -45,6 +45,14 @@ jobs:
           $setup = Get-ChildItem desktop/src-tauri/target/release/bundle/nsis/*-setup.exe
           Start-Process $setup.FullName -ArgumentList '/S' -Wait
           if (-not (Test-Path "$env:LOCALAPPDATA\MTEAS\MTEAS.exe")) { throw 'not installed' }
+      # The runner is elevated, where WebView2 may ignore the environment variable.
+      # This machine-wide policy opens the debugging port for this throwaway runner only.
+      - name: Open the debugging port for the test
+        shell: pwsh
+        run: |
+          $key = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          New-Item $key -Force | Out-Null
+          New-ItemProperty $key -Name 'MTEAS.exe' -Value '--remote-debugging-port=9222' -Force | Out-Null
       - name: Try the installed app
         working-directory: desktop
         run: npm run smoke
