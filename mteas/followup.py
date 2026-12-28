@@ -108,9 +108,13 @@ class AlertFollower:
         """A countdown was cancelled. Returns the frame of an earlier alert that
         is still active (so the screen can show it again), else None."""
         with self._lock:
-            self.say(messages.CANCELLED, interrupt=True)
-            self._publish({"type": "alert", "status": "cancelled", "event_id": None, "unit": None})
-            return self.snapshot()
+            earlier = self.snapshot()
+            msg = {"type": "alert", "status": "cancelled", "event_id": None, "unit": None}
+            if earlier:                     # "no one was alerted" would be untrue
+                msg["earlier_open"] = True
+            self.say(messages.CANCELLED_EARLIER_OPEN if earlier else messages.CANCELLED, interrupt=True)
+            self._publish(msg)
+            return earlier
 
     # --------------------------------------------------------------- status
     def _live(self, a: dict) -> bool:

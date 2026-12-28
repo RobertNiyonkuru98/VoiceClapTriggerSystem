@@ -43,3 +43,8 @@ test('a false alarm the server did not take is shown, and cleared by the next st
   assert.equal(s.alert.falseAlarmFailed, true)
   assert.equal(reduce(s, frame('false_alarm')).alert.falseAlarmFailed, undefined)
 })
+
+test('cancelling a second countdown does not claim no one was alerted', () => {
+  const s = reduce(initialState, frame('cancelled', { earlier_open: true }))
+  assert.equal(alertText(s.alert).line, 'New alert cancelled. Your earlier alert is still open.')
+})

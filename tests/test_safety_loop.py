@@ -196,6 +196,12 @@ class FollowUpTests(unittest.TestCase):
         self.assertNotIn("accepted", self.statuses())
         self.assertIsNone(self.f.snapshot())
 
+    def test_cancelling_a_second_countdown_says_the_first_is_still_open(self):
+        self.deliver()
+        self.f.cancelled()
+        self.assertTrue(self.frames[-1]["earlier_open"])
+        self.assertEqual(self.lines[-1], messages.CANCELLED_EARLIER_OPEN)
+
     def test_false_alarm_success_and_refusal(self):
         self.assertFalse(self.f.false_alarm())                  # nothing delivered
         self.deliver()
