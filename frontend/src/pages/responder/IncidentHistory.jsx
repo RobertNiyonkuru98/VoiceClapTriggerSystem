@@ -1,91 +1,94 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
-import { History, Search } from 'lucide-react';
+import { PhoneNumber, Timeline } from './cadParts';
+import { whatText } from './cadText';
 
 export default function IncidentHistory({ user }) {
   const [history, setHistory] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [status, setStatus] = useState('loading'); // 'loading' | 'ok' | 'error'
   const [search, setSearch] = useState('');
 
-  useEffect(() => {
-    // Fetch all resolved events
-    axios.get('/api/events?outcome=resolved')
+  const load = useCallback(() => (
+    axios.get('/api/events?outcome=resolved,false_alarm')
       .then(res => {
-        // Filter to only those responded by this user (or this role category if general history is preferred)
-        const myHistory = res.data.filter(a => a.responder_name === user.username);
-        setHistory(myHistory);
+        // Only the incidents this account accepted or closed.
+        setHistory(res.data.filter(a => a.responder_name === user.username));
+        setStatus('ok');
       })
-      .catch(console.error)
-      .finally(() => setLoading(false));
-  }, [user.username]);
+      .catch(e => { console.error(e); setStatus('error'); })
+  ), [user.username]);
 
-  const filtered = history.filter(h => 
-    h.location?.address?.toLowerCase().includes(search.toLowerCase()) || 
-    h.id.toString().includes(search)
+  useEffect(() => { load(); }, [load]);
+
+  const term = search.trim().toLowerCase();
+  const filtered = history.filter(h =>
+    h.location?.address?.toLowerCase().includes(term) ||
+    h.id.toString().includes(term.replace('#', ''))
   );
 
+  let note = null;
+  if (status === 'loading') note = 'Loading history…';
+  else if (filtered.length === 0) {
+    note = term ? 'No incidents match your search.' : 'You have no closed incidents yet.';
+  }
+
   return (
-    <div className="animate-slide-in">
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '2rem' }}>
-        <h1 style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-          <History size={24} /> Incident History
-        </h1>
-        
-        <div style={{ position: 'relative', width: '250px' }}>
-          <Search size={16} color="var(--text-muted)" style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)' }} />
-          <input 
-            type="text" 
-            placeholder="Search address or ID..." 
-            className="input-field" 
-            style={{ paddingLeft: '35px' }}
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-          />
-        </div>
+    <div>
+      <div className="cad-head" style={{ marginBottom: 'var(--space-5)' }}>
+        <h1>Incident history</h1>
+        <input
+          type="search"
+          aria-label="Search by address or incident number"
+          placeholder="Search address or number"
+          className="input-field"
+          style={{ maxWidth: 320 }}
+          value={search}
+          onChange={e => setSearch(e.target.value)}
+        />
       </div>
 
-      <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-        {loading ? (
-          <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-muted)' }}>Loading history...</div>
-        ) : filtered.length === 0 ? (
-          <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-muted)' }}>
-            {search ? 'No incidents matched your search.' : 'You have not responded to any incidents yet.'}
-          </div>
-        ) : (
-          <div style={{ overflowX: 'auto' }}>
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Incident ID</th>
-                  <th>Date & Time</th>
-                  <th>Location</th>
-                  <th>Outcome</th>
-                  <th>Dispatched Details</th>
-                  <th>Resolution Notes</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map(inc => (
-                  <tr key={inc.id}>
-                    <td><strong>#{inc.id}</strong></td>
-                    <td style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>
-                      {new Date(inc.created_at).toLocaleString()}
-                    </td>
-                    <td>{inc.location?.address || 'Unknown'}</td>
-                    <td><span className="badge badge-resolved">Resolved</span></td>
-                    <td style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-                      {inc.dispatch_text || 'Standard Dispatch'}
-                    </td>
-                    <td style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-                      {inc.responder_notes || '—'}
-                    </td>
+      {status === 'error' ? (
+        <div className="cad-banner is-warn" role="alert">
+          <div className="what">Could not load your history.</div>
+          <button type="button" className="btn btn-outline" onClick={() => { setStatus('loading'); load(); }}>Try again</button>
+        </div>
+      ) : (
+        <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+          {note ? (
+            <div className="panel-note" role="status">{note}</div>
+          ) : (
+            <div style={{ overflowX: 'auto' }} tabIndex={0} role="region" aria-label="Closed incidents">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Incident</th>
+                    <th>Location and caller</th>
+                    <th>Timeline</th>
+                    <th>Notes</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+                </thead>
+                <tbody>
+                  {filtered.map(inc => (
+                    <tr key={inc.id}>
+                      <td data-label="Incident">
+                        <strong>#{inc.id} · {whatText(inc)}</strong>
+                        <div>{inc.outcome === 'resolved' ? 'Resolved' : 'False alarm'}</div>
+                      </td>
+                      <td data-label="Location and caller">
+                        <div><strong>{inc.location?.address || 'Unknown location'}</strong></div>
+                        {inc.location?.owner_name && <div className="muted">{inc.location.owner_name}</div>}
+                        <PhoneNumber phone={inc.location?.phone} />
+                      </td>
+                      <td data-label="Timeline"><Timeline incident={inc} /></td>
+                      <td data-label="Notes">{inc.responder_notes || <span className="muted">None</span>}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

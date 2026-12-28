@@ -63,6 +63,7 @@
   --color-action-line: color-mix(in srgb, var(--color-action) 30%, transparent);
   --color-amber-wash: color-mix(in srgb, var(--color-amber) 12%, transparent);
   --color-amber-deep: color-mix(in srgb, var(--color-amber) 70%, var(--color-ink));
+  --color-accent-deep: color-mix(in srgb, var(--color-accent) 75%, var(--color-ink));
   --color-tint: color-mix(in srgb, var(--color-ink) 4%, transparent);
   --color-scrim: color-mix(in srgb, var(--color-ink) 55%, transparent);
 

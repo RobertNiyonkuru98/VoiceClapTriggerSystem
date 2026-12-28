@@ -1,9 +1,10 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import axios from 'axios';
-import { CheckCircle, BellRing, Navigation, FileText } from 'lucide-react';
+import { CheckCircle, BellRing, BellOff, Navigation, TriangleAlert, WifiOff } from 'lucide-react';
 import BaseMap from '../../components/BaseMap';
-import EscalatedBadge from '../../components/EscalatedBadge';
 import { isButton, triggerText } from '../../components/alertText';
+import { PhoneNumber, Timeline } from './cadParts';
+import { whatText, duration, clockTime } from './cadText';
 
 // --- Sound Alarm Helper ----------------------------------------------------
 const beepBase64 = "data:audio/wav;base64,UklGRq4AAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YYoAAACBAHAAUwA4ABwABADz/9f/u/+N/1z/L/8R//z++P7v/t/+zP63/qT+hf5k/jz+Hf4F/u/90P2v/Yz9Y/08/RP94/2r/Y/9Zv1T/R39/Pzu/M78rvx8/Fv8LvwC/Nj7sPtp+xn77/rR+rH6mfpw+kz6Evrs+bz5hvk2+fL4yvil+Hf4Qfj398z3mfdu90/3Kvce9wv3Fvc/91T3cPeY97v38Pce+D34WPiG+KP4zPjv+BL5K/lM+Wf5jvms+cj58vka+jv6XfqE+qz60/r9+iP7Svt2+5v7wPv0+x/8QPxu/JX8xPz9/DD9Xv2R/cL9AP4w/mP+mv7J/vz+Jv9J/3r/of/L//T/IgBTgG8AhQCGAHcAZABdADwAJgAPAPD/4f/N/73/pP+C/2T/R/8a/wj//v7l/s/+qf6B/mb+OP4Y/gT+8f3b/bX9kf1q/T39Hf0H/ef8v/yd/Gr8Uvww/P/76fvG+7P7evuJ+4X7T/tU+xr72frh+qb6q/pp+nn6Pvpe+gv6Cvrs+ez51/mv+ZL5Wvkx+RL52vjg+Lr4yPh++I/4Ufhx+BD4PPju9wn4nveM9y33WPf39uT2qfal9kb2dPYG9hz2xfbQ9nb2mPY+9nr2CPZF9rr29PaB93v3NPgC+O348/il+e/5fvoO+337G/xy/MT8Ef1V/ZP90v0P/lX+lf7b/hr/Yf+x//b/KABQgG8AhgB5AHAAYQBCACkAFgD5/9//w/+u/6P/k/+H/2n/TP8k/wX/5v7C/qb+nv6K/nr+Wv5M/iz+KP4a/hj+CP7+/d/95P3G/cz9p/2//YH9kv1p/YH9OP1H/R/9If0I/Rb9+fz2/OD8+vzL/Oz8rfz2/JL86fxy/OT8Yvzj/E/89fwy/CL9Gvw1/ff7Pf3i+0X9uvtO/Yz7UP1S+0v9Hvsn/QX7A/3s+g/9zvoi/af6H/2B+if9Yvot/TT6Ov0N+kv94fpn/aj6j/1z+r79J/rh/dv6CP6P+jX+Tfph/hb6nf7m+tn+xvr6/qv6LP+G+kz/Yfp3/z/6r/8U+uf/6vkD/7b5H/97+T//QflX/wr5bv/I+Hn/hvib/z74vf/v99b/kvj0/zb4CP/K9yH/Ufcu//P2NP+Q9jL/LPcw/8D2JP9M9x7/+fUM/5H2//8e9un/v/Xa/0b2tP/79YL/kfVo/xH2Of+W9Rv/EfYA/3z26/8B98n/hfe+/wL4q/9w+KT/6vir/1L5rf+8+af/Hfqk/4D6pf/b+qn/M/ut/4T7uv/Q+73/Fvy9/1f8sf+a/LL/2Pyv/xL9tP9B/bX/cf2//5b9wf+9/cj/4P3Q/wD+6v8v/vn/Uv4F/3n+Dv+c/g7/wP4R/+D+D/8N/xj/O/8Y/2L/GP+S/xb/yf8T/w8AA/9SAAj/hAAJ/70ACf/4AAH/LgEH/2IBDf+fART/xQEW/wACEf84AhX/cgIW/6cCIv/BAiD/4QIf/w8DLf82Ayv/VQMo/4QDPv+wAzP/ywM0//cDLv8bBC3/PwQt/1kELv+FBCr/pgQt/8QEOv/wBDP/EgUw/z0FMP9bBS3/kwUw/78FOP/yBTf/FAY4/zkGOv9UBjj/eAYz/6EGNf/FBjz/7wY+/yIHQ/84B0L/VwdI/3UHRv+UB0H/sgdA/8sHQv/0B0T/EgdB/ysHPf9IB0T/Xgc8/2sHN/+VB0D/pgdH/8cHTf/WB1P/7wdP/wEITv8XCEv/OAhL/1QISv9rCEj/dAhB/4YIT/+hCEr/uAhE/8cISf/mCET/9Qg//wwJPv8sCUH/QQlA/1MJQf9mCTn/bQk9/4QJQv+QCUz/qQlc/7sJWv/JCV7/4wlh//4Je/8ZCoA/MQqN/0QKov9aCsL/cQrv/4YK/P+cCgj/rwos/8QKM//UClT/4wpd/+4Kaf/3Cnt/AAtzfxYLeIsmC36XNAt4uD8LarNRCoKSRQqEiUYKcYJTCnFxWwpnZGMKX0xqCldQWwpRR1gKTUJbCkhIXgpLUGIKVlxuCmhnfQpveYsKfpiVCoeupAqSwbcKqNjACsLvyQrZ/N4K5vzTCvb+vwry+4kK6P1qCuv6Xgrn+lwK5vpeCuX5Ywrf92UK3fdmCtP0XwrW8VEKzvNMCtj1VQrd9VsK4PViCuf1ZQrn9W0K5/RtCuvyaQro8GUK5u1MCubuQQrq6zIK6+stCuvrIwrw7BoK8e8gCvHwHgrx8xsK8O8mCvPvJwry7ycK8O4hCuzsHQrq7BgK6usaCufpGgrl6RoK4+QYCtzjHgrY4R8K1N4jCtXeKQrd4TEK4OE0CuDiNQrj4zcK5uU8CunmQAro5UQK6+VDCu3nRAru5EUK7uNG"
@@ -11,6 +12,8 @@ const beepBase64 = "data:audio/wav;base64,UklGRq4AAABXQVZFZm10IBAAAAABAAEAQB8AAE
 const MUTE_KEY = 'cad_alarm_muted';
 const readMuted = () => { try { return localStorage.getItem(MUTE_KEY) === '1'; } catch { return false; } };
 const writeMuted = (v) => { try { localStorage.setItem(MUTE_KEY, v ? '1' : '0'); } catch { /* storage unavailable */ } };
+const KEYS_KEY = 'cad_shortcuts_off';
+const readKeysOff = () => { try { return localStorage.getItem(KEYS_KEY) === '1'; } catch { return false; } };
 
 let alarmAudio = null;
 function playAlarm() {
@@ -30,40 +33,30 @@ function stopAlarm() {
 // checklist shared by fire/health/police with role-appropriate steps.
 const SOP_STEPS = {
   fire_responder: [
-    { key: 'enRoute',   label: 'Unit En Route' },
-    { key: 'arrived',   label: 'Arrived on Scene' },
-    { key: 'contained', label: 'Fire Contained / Scene Safe' },
+    { key: 'enRoute',   label: 'Unit en route' },
+    { key: 'arrived',   label: 'Arrived on scene' },
+    { key: 'contained', label: 'Fire contained, scene safe' },
   ],
   health_responder: [
-    { key: 'enRoute',  label: 'Unit En Route' },
-    { key: 'arrived',  label: 'Arrived on Scene' },
-    { key: 'assessed', label: 'Patient Assessed' },
+    { key: 'enRoute',  label: 'Unit en route' },
+    { key: 'arrived',  label: 'Arrived on scene' },
+    { key: 'assessed', label: 'Patient assessed' },
   ],
   police_responder: [
-    { key: 'enRoute', label: 'Unit En Route' },
-    { key: 'arrived', label: 'Arrived on Scene' },
-    { key: 'secured', label: 'Scene Secured' },
+    { key: 'enRoute', label: 'Unit en route' },
+    { key: 'arrived', label: 'Arrived on scene' },
+    { key: 'secured', label: 'Scene secured' },
   ],
 };
 const DEFAULT_SOP_STEPS = [
-  { key: 'enRoute', label: 'Unit En Route' },
-  { key: 'arrived', label: 'Arrived on Scene' },
+  { key: 'enRoute', label: 'Unit en route' },
+  { key: 'arrived', label: 'Arrived on scene' },
 ];
 
 // Police responders serve both "police" and "danger" (button presses use "danger").
 function isForRole(category, role) {
   const prefix = role.split('_')[0];
   return category === prefix || (prefix === 'police' && category === 'danger');
-}
-
-// --- Wait-time aging badge ---------------------------------------------------
-function waitBadge(createdAt, now) {
-  const elapsed = Math.max(0, Math.floor((now - new Date(createdAt).getTime()) / 1000));
-  const mins = Math.floor(elapsed / 60);
-  const secs = elapsed % 60;
-  const label = mins > 0 ? `${mins}m ${secs}s` : `${secs}s`;
-  const color = elapsed >= 180 ? 'var(--color-accent)' : elapsed >= 60 ? 'var(--color-amber)' : 'var(--color-action)';
-  return { label, color };
 }
 
 // --- Delayed-alert detection -------------------------------------------------
@@ -73,16 +66,26 @@ const STALE_MS = 5 * 60 * 1000;
 function markStale(a, prev) {
   const orig = new Date(a.timestamp || a.created_at).getTime();
   const derived = a.outcome === 'activated' && Number.isFinite(orig) && Date.now() - orig > STALE_MS;
-  return { ...a, stale: a.stale === true || prev?.stale === true || derived };
+  // Checklist ticks and the escalation mark live on this screen only: keep them across refetches.
+  return { ...a, sop: prev?.sop, escalated: a.escalated === true || prev?.escalated === true, stale: a.stale === true || prev?.stale === true || derived };
 }
 
-function DelayedBadge({ alert }) {
-  if (!alert.stale) return null;
-  const when = new Date(alert.timestamp || alert.created_at);
+// Text as well as colour for every state.
+function StateChips({ alert, me }) {
+  const waiting = alert.outcome !== 'acknowledged';
   return (
-    <span title="This alert reached the system late" style={{ fontSize: '0.7rem', fontWeight: 700, padding: '2px 8px', borderRadius: 999, background: 'rgba(138,106,31,0.1)', color: 'var(--color-amber)', border: '1px solid rgba(138,106,31,0.35)', whiteSpace: 'nowrap' }}>
-      DELAYED ALERT - occurred {when.toLocaleString()}
-    </span>
+    <>
+      {waiting && alert.escalated && (
+        <span className="cad-state is-escalated"><TriangleAlert size={14} aria-hidden="true" /> ESCALATED</span>
+      )}
+      {waiting && !alert.escalated && <span className="cad-state is-new">Not accepted</span>}
+      {!waiting && (
+        <span className="cad-state is-held">
+          Accepted by {alert.responder_name === me ? 'you' : alert.responder_name || 'a unit'}
+        </span>
+      )}
+      {alert.stale && <span className="cad-state is-delayed">Delayed alert</span>}
+    </>
   );
 }
 
@@ -92,17 +95,6 @@ const RECONNECT_MAX_MS = 30000;
 function directionsUrl(location) {
   if (!location || typeof location.lat !== 'number' || typeof location.lng !== 'number') return null;
   return `https://www.google.com/maps/dir/?api=1&destination=${location.lat},${location.lng}`;
-}
-
-function Fact({ label, value, mono }) {
-  return (
-    <div>
-      <div className="eyebrow">{label}</div>
-      <div className={mono ? 'mono' : undefined} style={{ fontSize: mono ? 11 : 12, color: 'var(--color-ink)' }}>
-        {value || '—'}
-      </div>
-    </div>
-  );
 }
 
 // ---------------------------------------------------------------------------
@@ -117,6 +109,13 @@ export default function LiveFeed({ user, setUser }) {
   const [confirmFalseId, setConfirmFalseId] = useState(null);
   const [connState, setConnState] = useState('ok'); // 'ok' | 'lost' | 'expired'
   const [selectedId, setSelectedId] = useState(null);
+  const [loadError, setLoadError] = useState(false);
+  const [acceptingId, setAcceptingId] = useState(null);
+  const [confirmResolveId, setConfirmResolveId] = useState(null);
+  const [keysOff, setKeysOff] = useState(readKeysOff);
+  const acceptRef = useRef(null);
+  const rowRefs = useRef(new Map());
+  const [focusAccept, setFocusAccept] = useState(0);
   const [lastUpdate, setLastUpdate] = useState(() => Date.now());
   const flashInterval = useRef(null);
   const mutedRef = useRef(readMuted());
@@ -135,10 +134,12 @@ export default function LiveFeed({ user, setUser }) {
           .filter(a => isForRole(a.category, user.role))
           .map(a => markStale(a, prevById.get(a.id)));
         setAlerts(myAlerts);
+        setLoadError(false);
+        setLastUpdate(Date.now());
         const fresh = myAlerts.filter(a => !prevById.has(a.id) && a.outcome !== 'acknowledged');
         if (alarmOnNew && fresh.length > 0) triggerAlarm(fresh[0]);
       })
-      .catch(console.error);
+      .catch(e => { console.error(e); setLoadError(true); });
   };
 
   // --- Live wait-time ticker -------------------------------------------------
@@ -242,6 +243,7 @@ export default function LiveFeed({ user, setUser }) {
           triggerAlarm(myAlerts[0]);
         }
       })
+      .catch(e => { console.error(e); setLoadError(true); })
       .finally(() => setLoading(false));
 
     return () => { closedByUs = true; clearTimeout(retryTimer); if (ws) ws.close(); stopAlarm(); clearInterval(flashInterval.current); };
@@ -281,12 +283,14 @@ export default function LiveFeed({ user, setUser }) {
   // --- Actions -------------------------------------------------------------
   const handleAcknowledge = async (id) => {
     setConflictMsg('');
+    setAcceptingId(id);
     try {
       await axios.patch(`/api/events/${id}/status`, {
         status: 'acknowledged',
         responder_name: user.username
       });
       setAlerts(prev => prev.map(a => a.id === id ? { ...a, outcome: 'acknowledged', responder_name: user.username } : a));
+      setSelectedId(id);
 
       // Stop alarm if no more unacknowledged alerts
       const stillUnacked = alerts.filter(a => a.id !== id && a.outcome !== 'acknowledged');
@@ -296,8 +300,11 @@ export default function LiveFeed({ user, setUser }) {
         setConflictMsg(e.response.data?.detail || 'Another unit already took this incident.');
         refetchAlerts();
       } else {
+        setConflictMsg(`Could not accept incident #${id}. It is still waiting. Please try again.`);
         console.error(e);
       }
+    } finally {
+      setAcceptingId(null);
     }
   };
 
@@ -311,6 +318,8 @@ export default function LiveFeed({ user, setUser }) {
   };
 
   const handleResolve = async (id) => {
+    setConflictMsg('');
+    setConfirmResolveId(null);
     try {
       await axios.patch(`/api/events/${id}/status`, { status: 'resolved', notes: notesDraft[id] || '' });
       setAlerts(prev => prev.filter(a => a.id !== id));
@@ -320,6 +329,7 @@ export default function LiveFeed({ user, setUser }) {
         setConflictMsg(e.response.data?.detail || 'This incident has changed.');
         refetchAlerts();
       } else {
+        setConflictMsg(`Could not resolve incident #${id}. Please try again.`);
         console.error(e);
       }
     }
@@ -344,20 +354,79 @@ export default function LiveFeed({ user, setUser }) {
   };
 
   // --- Layout --------------------------------------------------------------
-  // Queue priority: unacknowledged first, oldest first (the longer an alert has
-  // waited, the higher its priority). Acknowledged follow.
+  // Queue priority: escalated, then waiting (oldest first), then mine, then other units'.
+  const byAge = (a, b) => new Date(a.created_at) - new Date(b.created_at);
   const unacknowledged = alerts
     .filter(a => a.outcome !== 'acknowledged')
-    .sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
-  const active = alerts.filter(a => a.outcome === 'acknowledged');
+    .sort((a, b) => Number(!!b.escalated) - Number(!!a.escalated) || byAge(a, b));
+  const active = alerts
+    .filter(a => a.outcome === 'acknowledged')
+    .sort((a, b) => Number(b.responder_name === user.username) - Number(a.responder_name === user.username) || byAge(a, b));
   const queue = [...unacknowledged, ...active];
 
   const selected =
     alerts.find(a => a.id === selectedId) || unacknowledged[0] || active[0] || null;
+  // Pin what is on screen, so a change elsewhere never swaps the incident under the dispatcher.
+  if (selected && selected.id !== selectedId) setSelectedId(selected.id);
   const selectedIsUnacked = selected && selected.outcome !== 'acknowledged';
-  const selectedAllDone = selected ? sopSteps.every(s => selected.sop?.[s.key]) : false;
+  const selectedIsMine = !!selected && !selectedIsUnacked && selected.responder_name === user.username;
+  const nextStep = selected ? sopSteps.find(s => !selected.sop?.[s.key]) : null;
   const selectedDir = selected ? directionsUrl(selected.location) : null;
-  const freshCount = unacknowledged.length;
+  const escalatedCount = unacknowledged.filter(a => a.escalated).length;
+  const urgent = unacknowledged[0] || null;
+  const unknown = queue.length === 0 && (loading || loadError);
+
+  const select = (id) => {
+    setSelectedId(id);
+    setConfirmFalseId(null);
+    setConfirmResolveId(null);
+  };
+
+  // Memoised on position only: the one-second ticker must not reset the map under the user.
+  const loc = selected?.location;
+  const markers = useMemo(() => (loc ? [{
+    id: selected.id, lat: loc.lat, lng: loc.lng, type: selected.category === 'danger' ? 'police' : selected.category,
+    label: `Incident #${selected.id}`, sublabel: loc.address, meta: { Phone: loc.phone },
+  }] : []), [selected?.id, selected?.category, loc?.lat, loc?.lng, loc?.address, loc?.phone]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // "Review and accept": runs after the chosen incident has rendered.
+  useEffect(() => {
+    if (!focusAccept) return;
+    acceptRef.current?.focus();
+    acceptRef.current?.scrollIntoView({ block: 'center' });
+  }, [focusAccept]);
+
+  // Keys: move through the queue and accept. Nothing that closes an incident has a shortcut.
+  const onKey = useRef(null);
+  onKey.current = (e) => {
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === 'Escape') { setConfirmFalseId(null); setConfirmResolveId(null); return; }
+    if (keysOff || e.target.closest?.('input, textarea, select, .leaflet-container')) return;
+    const key = e.key.toLowerCase();
+    const inQueue = e.target === document.body || !!e.target.closest?.('.cad-queue');
+    const step = key === 'j' || (key === 'arrowdown' && inQueue) ? 1
+      : key === 'k' || (key === 'arrowup' && inQueue) ? -1 : 0;
+    if (step && queue.length) {
+      e.preventDefault();
+      const at = queue.findIndex(a => a.id === selected?.id);
+      const next = queue[Math.min(queue.length - 1, Math.max(0, at + step))];
+      select(next.id);
+      rowRefs.current.get(next.id)?.focus();
+    } else if (key === 'a' && !e.repeat && selectedIsUnacked && acceptingId === null && confirmFalseId === null) {
+      e.preventDefault();
+      handleAcknowledge(selected.id);
+    }
+  };
+  useEffect(() => {
+    const listener = (e) => onKey.current(e);
+    window.addEventListener('keydown', listener);
+    return () => window.removeEventListener('keydown', listener);
+  }, []);
+
+  const toggleKeys = () => {
+    try { localStorage.setItem(KEYS_KEY, keysOff ? '0' : '1'); } catch { /* storage unavailable */ }
+    setKeysOff(!keysOff);
+  };
 
   const connChip =
     connState === 'expired'
@@ -367,117 +436,118 @@ export default function LiveFeed({ user, setUser }) {
         : { cls: 'chip chip-live', label: 'Live' };
 
   return (
-    <div className="animate-slide-in" style={{ height: 'calc(100vh - 120px)', display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
-
-      {/* Header: eyebrow, title, facts strip, connection chip */}
-      <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 'var(--space-4)', flexShrink: 0 }}>
+    <div className="cad-feed">
+      <div className="cad-head">
         <div>
-          <div className="eyebrow">Dispatch · {user.role.replace('_', ' ')}</div>
-          <h1 style={{ margin: 0 }}>CAD Terminal</h1>
-          <div style={{ display: 'flex', gap: 'var(--space-5)', marginTop: 'var(--space-2)', fontSize: 11, color: 'var(--color-muted)' }}>
-            <span>{freshCount} incoming</span>
-            <span>{active.length} active</span>
-            <span className="mono">updated {new Date(lastUpdate).toLocaleTimeString()}</span>
-          </div>
+          <h1>Live incidents</h1>
+          {/* No counts until a list has loaded: "0 waiting" would read as an all-clear. */}
+          {!unknown && (
+            <div className="cad-counts">
+              <span><strong>{unacknowledged.length}</strong> waiting</span>
+              {escalatedCount > 0 && <span><strong>{escalatedCount}</strong> escalated</span>}
+              <span><strong>{active.length}</strong> accepted</span>
+              <span>Updated {new Date(lastUpdate).toLocaleTimeString()}</span>
+            </div>
+          )}
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)' }}>
+        <div className="cad-head-side">
           <span className={connChip.cls} role="status">
             <span className="dot" style={{ background: 'currentColor' }} />
             {connChip.label}
           </span>
           {alarmActive && (
-            <button className="btn btn-primary" onClick={() => { setMute(true); silenceAlarm(); }}>
-              <BellRing size={16} /> Silence alarm
+            <button type="button" className="btn btn-outline" onClick={() => { setMute(true); silenceAlarm(); }}>
+              <BellOff size={16} aria-hidden="true" /> Mute alarm
             </button>
           )}
           {!alarmActive && muted && (
-            <button className="btn btn-outline" onClick={() => setMute(false)}>
-              <BellRing size={16} /> Alarm muted — unmute
+            <button type="button" className="btn btn-outline" onClick={() => setMute(false)}>
+              <BellRing size={16} aria-hidden="true" /> Alarm muted: turn on
             </button>
           )}
         </div>
       </div>
 
-      {/* Alarm banner: full-width on any new unacked alert */}
-      {alarmActive && (() => {
-        const target = unacknowledged[0] || active[0] || null;
-        return (
-          <div
-            role="alert"
-            style={{
-              display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--space-4)',
-              padding: 'var(--space-3) var(--space-5)', flexShrink: 0,
-              borderRadius: 'var(--radius-tile)', border: '1px solid rgba(180,85,45,0.45)',
-              borderLeft: '4px solid var(--color-accent)', background: 'rgba(180,85,45,0.08)',
-            }}
-          >
-            <div style={{ fontWeight: 600 }}>
-              <span style={{ color: 'var(--color-accent)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                {target?.category || 'general'}
-              </span>
-              {' — '}
-              {target?.location?.address || 'Unknown location'}
-            </div>
-            {target && (
-              <button className="btn btn-primary" onClick={() => setSelectedId(target.id)}>
-                View
-              </button>
-            )}
+      {connState !== 'ok' && (
+        <div className="cad-banner is-warn" role="alert">
+          <div className="what">
+            <WifiOff size={16} aria-hidden="true" />{' '}
+            {connState === 'expired'
+              ? 'Your session expired. Signing you out.'
+              : 'Connection lost. New alerts may not appear. Reconnecting…'}
           </div>
-        );
-      })()}
-
-      {conflictMsg && (
-        <div role="alert" style={{ flexShrink: 0, padding: 'var(--space-3) var(--space-4)', borderRadius: 'var(--radius-control)', background: 'rgba(138,106,31,0.08)', border: '1px solid rgba(138,106,31,0.35)', color: 'var(--color-amber)', fontSize: 12, fontWeight: 600 }}>
-          {conflictMsg}
         </div>
       )}
 
-      {/* Workbench: queue 320 · active incident fluid · SOP 260 */}
-      <div className="wb-grid">
+      {loadError && (
+        <div className="cad-banner is-warn" role="alert">
+          <div className="what">Could not load incidents. This list may be incomplete.</div>
+          <button type="button" className="btn btn-outline" onClick={() => refetchAlerts(true)}>Try again</button>
+        </div>
+      )}
 
-        {/* Queue */}
-        <section className="panel">
+      {/* Stays until every alert is accepted, whether or not the alarm is muted. */}
+      {urgent && (
+        <div className={`cad-banner ${urgent.escalated ? 'is-escalated' : 'is-live'}`}>
+          <div>
+            <div className="what" role="alert">
+              {urgent.escalated && <><TriangleAlert size={18} aria-hidden="true" /> ESCALATED · </>}
+              {whatText(urgent)} · {urgent.location?.address || 'Unknown location'}
+            </div>
+            <div>
+              Waiting {duration(urgent.created_at, now)}
+              {unacknowledged.length > 1 && ` · ${unacknowledged.length - 1} more waiting`}
+            </div>
+          </div>
+          <button type="button" className="btn btn-outline" onClick={() => { select(urgent.id); setFocusAccept(n => n + 1); }}>
+            Review and accept
+          </button>
+        </div>
+      )}
+
+      {conflictMsg && (
+        <div className="cad-banner is-warn" role="alert">
+          <div className="what">{conflictMsg}</div>
+          <button type="button" className="btn btn-outline" onClick={() => setConflictMsg('')}>Dismiss</button>
+        </div>
+      )}
+
+      <div className="cad-grid">
+        <section className="panel cad-queue" aria-label="Incident queue">
           <div className="panel-head">
-            <span className="eyebrow">Queue ({queue.length})</span>
+            <h2 className="eyebrow">{unknown ? 'Queue' : `Queue (${queue.length})`}</h2>
           </div>
           <div className="panel-body">
             {loading ? (
-              <div style={{ padding: 'var(--space-5)', color: 'var(--color-muted)', fontSize: 12 }}>Loading…</div>
+              <div className="panel-note" role="status">Loading incidents…</div>
             ) : queue.length === 0 ? (
-              <div style={{ padding: 'var(--space-5)', color: 'var(--color-muted)', fontSize: 12 }}>
-                No active incidents. Listening…
+              <div className="panel-note">
+                {loadError || connState !== 'ok'
+                  ? 'Incidents cannot be checked right now.'
+                  : `No active incidents. New alerts appear here${muted ? '. The alarm is muted.' : ' and sound an alarm.'}`}
               </div>
             ) : (
-              queue.map((a, idx) => {
-                const badge = waitBadge(a.created_at, now);
+              queue.map((a) => {
                 const isUnacked = a.outcome !== 'acknowledged';
                 const isSel = selected && selected.id === a.id;
-                const isOldestUnacked = isUnacked && idx === 0;
                 return (
                   <button
                     key={a.id}
+                    ref={(el) => { if (el) rowRefs.current.set(a.id, el); else rowRefs.current.delete(a.id); }}
                     type="button"
-                    onClick={() => setSelectedId(a.id)}
-                    className={`qrow${isSel ? ' is-selected' : ''}${isOldestUnacked ? ' is-unacked' : ''}`}
+                    aria-current={isSel ? 'true' : undefined}
+                    onClick={() => select(a.id)}
+                    className={`qrow${isSel ? ' is-selected' : ''}${isUnacked ? ' is-unacked' : ''}${isUnacked && a.escalated ? ' is-escalated' : ''}`}
                   >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', marginBottom: 4 }}>
-                      <span className="dot" style={{ background: `var(--${a.category === 'fire' ? 'fire' : a.category === 'health' ? 'health' : 'police'}-color)` }} />
-                      <span style={{ fontWeight: 600, textTransform: 'uppercase', fontSize: 11, letterSpacing: '0.05em' }}>
-                        {a.category || 'general'}
-                      </span>
-                      <span className="mono" style={{ marginLeft: 'auto', color: isUnacked ? badge.color : 'var(--color-muted)' }}>
-                        {isUnacked ? 'waiting ' : ''}{badge.label}
-                      </span>
-                    </div>
-                    <div style={{ fontSize: 12, color: 'var(--color-ink)' }}>
-                      {a.location?.address || 'Unknown location'}
-                    </div>
-                    <div style={{ fontSize: 10, color: 'var(--color-muted)' }}>
-                      #{a.id} · {isUnacked ? 'Unacknowledged' : `Acknowledged by ${a.responder_name || 'unit'}`}
-                      {isButton(a) ? ' · Button pressed' : ''}
-                    </div>
-                    {isUnacked && a.escalated && <div style={{ marginTop: 4 }}><EscalatedBadge /></div>}
+                    <span className="qrow-line">
+                      <span className="qrow-what">{whatText(a)}</span>
+                      <span className="qrow-time">{isUnacked ? 'Waiting' : 'Open'} {duration(a.created_at, now)}</span>
+                    </span>
+                    <span className="qrow-where">{a.location?.address || 'Unknown location'}</span>
+                    <span className="qrow-line">
+                      <span className="cad-actions"><StateChips alert={a} me={user.username} /></span>
+                      <span className="muted">#{a.id}</span>
+                    </span>
                   </button>
                 );
               })
@@ -485,153 +555,147 @@ export default function LiveFeed({ user, setUser }) {
           </div>
         </section>
 
-        {/* Active incident */}
-        <section className="panel">
+        <section className="panel cad-detail" aria-label="Selected incident">
           <div className="panel-head">
-            <span className="eyebrow">Active incident</span>
-            {selected && <span className="mono" style={{ color: 'var(--color-muted)' }}>#{selected.id}</span>}
+            <h2 className="eyebrow">{selected ? `Incident #${selected.id}` : 'Incident'}</h2>
           </div>
-          <div className="panel-body">
+          {/* key: a different incident starts scrolled to the top */}
+          <div className="panel-body" key={selected?.id ?? 'none'} tabIndex={0} aria-label="Incident details">
             {!selected ? (
-              <div style={{ padding: 'var(--space-6)', color: 'var(--color-muted)', fontSize: 12 }}>
-                No incident selected. Incoming alerts appear here.
-              </div>
+              <div className="panel-note">No incident selected.</div>
             ) : (
-              <div style={{ padding: 'var(--space-6)', display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
-                <div>
-                  <h1 style={{ margin: 0, textTransform: 'capitalize' }}>{selected.category || 'general'}</h1>
-                  <div style={{ color: 'var(--color-muted)', fontSize: 12 }}>
-                    {selected.location?.address || 'Unknown location'}
+              <>
+                <div className="cad-summary">
+                  <div className="cad-actions"><StateChips alert={selected} me={user.username} /></div>
+                  <div>
+                    <h3>{whatText(selected)}</h3>
+                    <div className="cad-where">{selected.location?.address || 'Unknown location'}</div>
                   </div>
-                  {selected.stale && <div style={{ marginTop: 6 }}><DelayedBadge alert={selected} /></div>}
-                  {selectedIsUnacked && selected.escalated && <div style={{ marginTop: 6 }}><EscalatedBadge /></div>}
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 'var(--space-3)', borderTop: '1px solid var(--color-rule)', paddingTop: 'var(--space-4)' }}>
-                  <Fact label="Resident" value={selected.location?.owner_name} />
-                  <Fact label="Phone" value={selected.location?.phone} mono />
-                  <Fact label="Reported" value={selected.modifier_phrase ? `“${selected.modifier_phrase}”` : '—'} />
-                  <Fact label="Trigger" value={triggerText(selected)} mono />
-                </div>
-
-                {selected.dispatch_text && (
-                  <div style={{ fontSize: 12, color: 'var(--color-muted)', background: 'var(--color-canvas)', border: '1px solid var(--color-rule)', borderRadius: 'var(--radius-control)', padding: 'var(--space-3) var(--space-4)' }}>
-                    {selected.dispatch_text}
+                  <div className="cad-who">
+                    <span>{selectedIsUnacked ? 'Waiting' : 'Open'} <strong className="mono">{duration(selected.created_at, now)}</strong></span>
+                    <span>
+                      Held by <strong>{selectedIsUnacked ? 'no unit yet' : selectedIsMine ? 'you' : selected.responder_name || 'a unit'}</strong>
+                    </span>
+                    {selected.stale && <span>Happened {clockTime(selected.timestamp || selected.created_at)}</span>}
                   </div>
-                )}
-
-                <div style={{ display: 'flex', gap: 'var(--space-3)', alignItems: 'center', flexWrap: 'wrap' }}>
-                  {selectedIsUnacked ? (
-                    <button className="btn btn-primary" onClick={() => handleAcknowledge(selected.id)}>
-                      Acknowledge
-                    </button>
-                  ) : (
-                    <span className="chip chip-live">Acknowledged by {selected.responder_name || 'unit'}</span>
-                  )}
-                  {selectedDir && (
-                    <a className="btn btn-outline" href={selectedDir} target="_blank" rel="noopener noreferrer">
-                      <Navigation size={14} /> Directions
-                    </a>
-                  )}
-                  {(selectedIsUnacked || selected.responder_name === user.username) && (
-                    confirmFalseId === selected.id ? (
-                      <span role="group" aria-label="Confirm false alarm" style={{ display: 'flex', gap: 'var(--space-3)', alignItems: 'center', flexWrap: 'wrap' }}>
-                        <span style={{ fontSize: 12, fontWeight: 600 }}>Close #{selected.id} as a false alarm?</span>
-                        <button type="button" className="btn btn-outline" onClick={() => handleFalseAlarm(selected.id)}>
-                          Yes, false alarm
-                        </button>
-                        <button type="button" className="btn btn-outline" autoFocus onClick={() => setConfirmFalseId(null)}>
-                          Keep incident
-                        </button>
-                      </span>
-                    ) : (
-                      <button type="button" className="btn btn-outline" onClick={() => setConfirmFalseId(selected.id)}>
-                        Mark false alarm
+                  <div className="cad-actions">
+                    {selectedIsUnacked && (
+                      <button ref={acceptRef} type="button" className="btn btn-primary btn-lg" aria-keyshortcuts={keysOff ? undefined : 'A'} disabled={acceptingId === selected.id} onClick={() => handleAcknowledge(selected.id)}>
+                        {acceptingId === selected.id ? 'Accepting…' : 'Accept incident'}
                       </button>
-                    )
-                  )}
+                    )}
+                    {selectedDir && (
+                      <a className="btn btn-outline" href={selectedDir} target="_blank" rel="noopener noreferrer">
+                        <Navigation size={16} aria-hidden="true" /> Directions
+                      </a>
+                    )}
+                    {(selectedIsUnacked || selectedIsMine) && (
+                      confirmFalseId === selected.id ? (
+                        <span role="group" aria-label="Confirm false alarm" className="cad-confirm">
+                          Close #{selected.id} as a false alarm?
+                          <button type="button" className="btn btn-outline" autoFocus onClick={() => setConfirmFalseId(null)}>
+                            Keep incident
+                          </button>
+                          <button type="button" className="btn btn-outline" onClick={() => handleFalseAlarm(selected.id)}>
+                            Yes, false alarm
+                          </button>
+                        </span>
+                      ) : (
+                        <button type="button" className="btn btn-outline" onClick={() => { setConfirmResolveId(null); setConfirmFalseId(selected.id); }}>
+                          Mark false alarm
+                        </button>
+                      )
+                    )}
+                  </div>
                 </div>
 
-                <div style={{ border: '1px solid var(--color-rule)', borderRadius: 'var(--radius-tile)', overflow: 'hidden', height: 236 }}>
-                  <BaseMap
-                    markers={alerts.filter(a => a.location).map(a => ({
-                      id: a.id,
-                      lat: a.location.lat,
-                      lng: a.location.lng,
-                      type: a.category,
-                      label: `Dispatch #${a.id}`,
-                      sublabel: a.location.address,
-                      meta: { Phone: a.location.phone, Time: new Date(a.created_at).toLocaleTimeString() }
-                    }))}
-                    triangulate={true}
-                  />
+                <div className="cad-cols">
+                  <div className="cad-col">
+                    {selectedIsMine && (
+                      <div className="cad-box">
+                        <h3>{nextStep ? `Next: ${nextStep.label}` : 'All steps done. Resolve the incident.'}</h3>
+                        <div>
+                          {sopSteps.map((step, i) => {
+                            const prevDone = i === 0 || selected.sop?.[sopSteps[i - 1].key];
+                            return (
+                              <label key={step.key} className={`cad-step${nextStep?.key === step.key ? ' is-next' : ''}`}>
+                                <input
+                                  type="checkbox"
+                                  checked={selected.sop?.[step.key] || false}
+                                  onChange={() => handleToggleSop(selected.id, step.key)}
+                                  disabled={!prevDone}
+                                /> {step.label}
+                              </label>
+                            );
+                          })}
+                        </div>
+                        <div className="muted">Ticks stay on this screen only and are lost on reload.</div>
+                        <label htmlFor={`notes-${selected.id}`}>Resolution notes</label>
+                        <textarea
+                          id={`notes-${selected.id}`}
+                          className="input-field"
+                          rows={3}
+                          placeholder="What happened, for the record"
+                          value={notesDraft[selected.id] || ''}
+                          onChange={e => setNotesDraft(prev => ({ ...prev, [selected.id]: e.target.value }))}
+                          style={{ resize: 'vertical' }}
+                        />
+                        {confirmResolveId === selected.id && !nextStep ? (
+                          <div role="group" aria-label="Confirm resolve" className="cad-confirm">
+                            Resolve #{selected.id}?
+                            <button type="button" className="btn btn-outline" autoFocus onClick={() => setConfirmResolveId(null)}>
+                              Not yet
+                            </button>
+                            <button type="button" className="btn btn-primary" onClick={() => handleResolve(selected.id)}>
+                              Yes, resolve
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            className="btn btn-primary"
+                            disabled={!!nextStep}
+                            onClick={() => { setConfirmFalseId(null); setConfirmResolveId(selected.id); }}
+                          >
+                            <CheckCircle size={16} aria-hidden="true" /> Mark resolved
+                          </button>
+                        )}
+                        {nextStep && <div className="muted">Tick every step to resolve.</div>}
+                      </div>
+                    )}
+
+                    <div className="cad-box">
+                      <h3>{selected.location?.owner_name || 'Unknown resident'}</h3>
+                      <PhoneNumber phone={selected.location?.phone} />
+                      {selected.modifier_phrase && <div><span className="muted">Said:</span> “{selected.modifier_phrase}”</div>}
+                      <div><span className="muted">Trigger:</span> {isButton(selected) ? 'Panic button pressed' : triggerText(selected)}</div>
+                      {selected.dispatch_text && <div className="muted">{selected.dispatch_text}</div>}
+                    </div>
+                  </div>
+
+                  <div className="cad-col">
+                    <div className="cad-box">
+                      <h3>Timeline</h3>
+                      <Timeline incident={selected} />
+                    </div>
+                    {markers.length > 0 && (
+                      <div className="cad-map">
+                        <BaseMap markers={markers} zoom={15} legend={false} />
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </div>
+              </>
             )}
           </div>
         </section>
+      </div>
 
-        {/* SOP checklist */}
-        <section className="panel">
-          <div className="panel-head">
-            <span className="eyebrow">SOP checklist</span>
-          </div>
-          <div className="panel-body">
-            {!selected ? (
-              <div style={{ padding: 'var(--space-5)', color: 'var(--color-muted)', fontSize: 12 }}>
-                Select an incident to see the SOP.
-              </div>
-            ) : selectedIsUnacked ? (
-              <div style={{ padding: 'var(--space-5)', color: 'var(--color-muted)', fontSize: 12 }}>
-                Acknowledge the incident to begin the standard operating procedure.
-              </div>
-            ) : (
-              <div style={{ padding: 'var(--space-5)', display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
-                <div>
-                  {sopSteps.map((step, i) => {
-                    const prevDone = i === 0 || selected.sop?.[sopSteps[i - 1].key];
-                    return (
-                      <label key={step.key} style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', padding: 'var(--space-2) 0', cursor: 'pointer', fontSize: 12 }}>
-                        <input
-                          type="checkbox"
-                          checked={selected.sop?.[step.key] || false}
-                          onChange={() => handleToggleSop(selected.id, step.key)}
-                          disabled={!prevDone}
-                        /> {step.label}
-                      </label>
-                    );
-                  })}
-                </div>
-
-                <div>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, color: 'var(--color-muted)', marginBottom: 4 }}>
-                    <FileText size={12} /> Resolution notes
-                  </label>
-                  <textarea
-                    className="input-field"
-                    rows={3}
-                    placeholder="What happened / outcome for the record…"
-                    value={notesDraft[selected.id] || ''}
-                    onChange={e => setNotesDraft(prev => ({ ...prev, [selected.id]: e.target.value }))}
-                    style={{ resize: 'vertical', fontFamily: 'inherit' }}
-                  />
-                </div>
-
-                <button
-                  className="btn btn-primary"
-                  disabled={!selectedAllDone}
-                  onClick={() => handleResolve(selected.id)}
-                  style={{ width: '100%' }}
-                >
-                  <CheckCircle size={16} /> Mark resolved
-                </button>
-                {!selectedAllDone && (
-                  <div style={{ fontSize: 10, color: 'var(--color-muted)' }}>Complete all SOP steps to resolve.</div>
-                )}
-              </div>
-            )}
-          </div>
-        </section>
+      <div className="cad-keys">
+        {!keysOff && (
+          <span><kbd>↑</kbd> <kbd>↓</kbd> or <kbd>J</kbd> <kbd>K</kbd> move through the queue · <kbd>A</kbd> accept the open incident</span>
+        )}
+        <label><input type="checkbox" checked={!keysOff} onChange={toggleKeys} /> Keyboard shortcuts</label>
       </div>
     </div>
   );
