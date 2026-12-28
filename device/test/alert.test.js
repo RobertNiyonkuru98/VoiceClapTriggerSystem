@@ -37,3 +37,9 @@ test('false alarm only for a delivered, open alert', () => {
   assert.deepEqual(msg.button(), { type: 'button' })
   assert.deepEqual(msg.falseAlarm(), { type: 'false_alarm' })
 })
+
+test('a false alarm the server did not take is shown, and cleared by the next status', () => {
+  const s = reduce(initialState, frame('sent', { false_alarm_failed: true }))
+  assert.equal(s.alert.falseAlarmFailed, true)
+  assert.equal(reduce(s, frame('false_alarm')).alert.falseAlarmFailed, undefined)
+})

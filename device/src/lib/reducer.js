@@ -76,6 +76,7 @@ export function reduce(state, action) {
               event_id: num(action.event_id),
               unit: typeof action.unit === 'string' && action.unit ? action.unit : null,
               ...serviceOf(action.service),
+              ...(action.false_alarm_failed === true ? { falseAlarmFailed: true } : {}),
             },
           }
         : state

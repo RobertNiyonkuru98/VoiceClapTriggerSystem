@@ -69,7 +69,6 @@ export default function Home({ state, send, dispatch }) {
         ) : (
           <>
             <div className="home-state">
-              <QuestionCard question={question} quiet={quiet} send={send} />
               {alert && (
                 <AlertStatus alert={alert} quiet={quiet} send={send} onClose={() => dispatch({ type: 'ui/close_alert' })} />
               )}
@@ -86,7 +85,7 @@ export default function Home({ state, send, dispatch }) {
             </div>
             <div className="home-act">
               {/* while a question is open its answers are the only choices named after services */}
-              {!question && <ServiceTiles send={send} />}
+              {question ? <QuestionCard question={question} quiet={quiet} send={send} /> : <ServiceTiles send={send} />}
               <button type="button" className="btn btn--help" onClick={() => send(msg.button())}>
                 <span className="help-word">
                   <Icon name="action-call" />
