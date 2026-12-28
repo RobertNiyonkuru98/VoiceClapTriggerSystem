@@ -70,7 +70,7 @@ test('sentences are human, never raw objects', () => {
   assert.equal(e('clap', { count: 2, required: 2 }), '2 of 2 claps heard')
   assert.equal(e('modifier', { category: 'health' }), 'Category chosen: Health')
   assert.equal(e('activation', { countdown: 8 }), 'Countdown started - alert in 8 seconds')
-  assert.equal(e('cancelled'), 'Cancelled - nothing was sent')
+  assert.equal(e('cancelled'), 'Cancelled - no one was alerted')
   assert.equal(e('sent', { category: 'health' }), 'Alert sent (Health)')
   for (const k of ['keyword', 'clap', 'modifier', 'activation', 'cancelled', 'sent', 'error', 'zzz'])
     assert.ok(!e(k, { nested: { a: 1 } }).includes('[object'))

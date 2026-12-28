@@ -14,7 +14,7 @@ QUEUED = ("No connection. Your alert is saved and we keep trying. "
           "If you can, shout for someone nearby.")
 # The server refused the alert for good, or it could not be saved: nothing will be retried.
 FAILED = "Your alert could not be sent. Shout for someone nearby."
-CANCELLED = "Alert cancelled. Nothing was sent."
+CANCELLED = "Alert cancelled. No one was alerted."
 FALSE_ALARM = "Marked as a false alarm."
 FALSE_ALARM_FAILED = "Could not mark it as a false alarm."
 RESOLVED = "This alert is closed."
@@ -22,5 +22,7 @@ TEST_MODE = "Test mode. Nothing was sent."
 
 
 def accepted(unit: Optional[str] = None) -> str:
+    if unit == "Control room":          # an admin accepted: not a "responder"
+        return "The control room accepted. Help is on the way."
     who = f"A {unit} responder" if unit else "A responder"
     return f"{who} accepted. Help is on the way."

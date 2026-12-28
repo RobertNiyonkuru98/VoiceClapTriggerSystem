@@ -41,7 +41,7 @@ export function eventSentence(ev) {
       return isNum(s) ? `Countdown started - alert in ${s} seconds` : 'Countdown started'
     }
     case 'cancelled':
-      return 'Cancelled - nothing was sent'
+      return 'Cancelled - no one was alerted'
     case 'sent': {
       const c = pretty(pick(d, 'category'))
       return c ? `Alert sent (${c})` : 'Alert sent'

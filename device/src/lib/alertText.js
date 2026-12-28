@@ -13,7 +13,7 @@ const TEXT = {
   escalated: { icon: 'clock', tone: 'pending', line: 'No answer yet. We are still trying.' },
   accepted: { icon: 'check', tone: 'ok', line: null },
   resolved: { icon: 'closed', tone: 'calm', line: 'This alert is closed.' },
-  cancelled: { icon: 'cross', tone: 'calm', line: 'Alert cancelled. Nothing was sent.' },
+  cancelled: { icon: 'cross', tone: 'calm', line: 'Alert cancelled. No one was alerted.' },
   false_alarm: { icon: 'cross', tone: 'calm', line: 'Marked as a false alarm.' },
 }
 
@@ -26,6 +26,8 @@ export function alertText(alert) {
   const t = TEXT[alert.status]
   if (!t) return null
   if (alert.status !== 'accepted') return t
+  // an admin accepted: not a "responder"
+  if (alert.unit === 'Control room') return { ...t, line: 'The control room accepted. Help is on the way.' }
   const who = alert.unit ? `A ${alert.unit} responder` : 'A responder'
   return { ...t, line: `${who} accepted. Help is on the way.` }
 }

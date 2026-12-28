@@ -9,7 +9,8 @@ Options come from flags, then env vars, then mteas_config.json:
     MTEAS_BACKEND_URL, MTEAS_DEVICE_TOKEN
 GPIO (cancel button / LED) needs `gpiozero`; without it use --no-gpio (or press
 Enter in the terminal to cancel). `--simulate` skips the mic and runs one
-scripted emergency, handy for testing the backend path.
+scripted emergency, handy for testing the backend path. It is silent unless
+`--ui-port` is also given (then prompts are spoken, unless `--no-voice`).
 """
 from __future__ import annotations
 
@@ -278,7 +279,7 @@ def main(argv=None) -> int:
     ap.add_argument("--no-gpio", action="store_true")
     ap.add_argument("--countdown", type=int, help="override countdown seconds")
     ap.add_argument("--no-voice", action="store_true", help="disable spoken prompts")
-    ap.add_argument("--simulate", action="store_true", help="no mic: run one scripted emergency and exit (with --ui-port: stay up for the UI)")
+    ap.add_argument("--simulate", action="store_true", help="no mic: run one scripted emergency silently and exit (with --ui-port: stay up for the UI and speak)")
     ap.add_argument("--spool", default="mteas_spool.jsonl", help="file for alerts that could not be sent")
     ap.add_argument("--log-file", default="emergency_events.log")
     ap.add_argument("--ui-port", type=int, default=0,
@@ -299,7 +300,9 @@ def main(argv=None) -> int:
         return 2
 
     client = BackendClient(cfg.backend_url, cfg.device_token, spool_path=args.spool)
-    voice = SilentVoice() if (args.no_voice or args.simulate) else Voice()
+    # a bare --simulate is a scripted, silent test run; with the UI it is a demo and speaks
+    silent = args.no_voice or (args.simulate and not args.ui_port)
+    voice = SilentVoice() if silent else Voice()
     node = Node(store, client, voice, args.log_file)
     node.simulate = args.simulate
     for sig in (signal.SIGINT, signal.SIGTERM):

@@ -20,7 +20,7 @@ npm run dev       # terminal 2: http://127.0.0.1:5174  (add ?dev=1 for the devel
 The mock starts with no device token, so the **setup wizard** opens first. In the wizard any
 `http(s)://` URL with a token of 8+ characters passes the link check. `Auto-run full flow`
 (Developer tab) cycles: run 1 expires and sends, run 2 goes offline and spools (badge shows),
-run 3 reconnects and flushes. Press CANCEL (or Esc / Space) in any countdown to see "Cancelled - nothing was sent".
+run 3 reconnects and flushes. Press CANCEL (or Esc / Space) in any countdown to see "Cancelled - no one was alerted".
 
 Other scripts: `npm run lint`, `npm run build`, `npm test` (reducer unit tests),
 `npm run check:mock` (starts the mock and pushes every frame type through the reducer).
