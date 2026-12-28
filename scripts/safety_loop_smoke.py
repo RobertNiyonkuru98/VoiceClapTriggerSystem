@@ -5,6 +5,7 @@ Starts a throwaway PostgreSQL cluster, a local backend and
 `python -m pi.node --simulate --no-gpio --ui-port N`, drives the node over its
 UI bridge and acts as the responders over REST and the responder WebSocket.
 Everything is on 127.0.0.1, in a temp directory that is removed afterwards.
+With --database-url it uses that (empty, local) database instead of its own cluster.
 
     python scripts/safety_loop_smoke.py \
         --backend-python /path/venv/bin/python --device-python /path/venv/bin/python
@@ -381,9 +382,12 @@ def main() -> int:
     ap.add_argument("--backend-python", default=sys.executable)
     ap.add_argument("--device-python", default=sys.executable)
     ap.add_argument("--pg-bin", default="/usr/lib/postgresql/16/bin")
+    ap.add_argument("--database-url", help="empty local database to use instead of starting PostgreSQL")
     ap.add_argument("--escalate", type=int, default=6, help="MTEAS_ESCALATE_SECONDS")
     ap.add_argument("--countdown", type=int, default=3)
     args = ap.parse_args()
+    if args.database_url and urllib.parse.urlsplit(args.database_url).hostname not in ("localhost", "127.0.0.1"):
+        ap.error("--database-url must point at this machine")
 
     tmp = Path(tempfile.mkdtemp(prefix="mteas-smoke-"))
     pg_bin, pg_data = Path(args.pg_bin), tmp / "pg"
@@ -402,20 +406,23 @@ def main() -> int:
            if not k.startswith("MTEAS_") and k not in ("DATABASE_URL", "ENV", "PYTHONPATH")}
     env.update(PYTHON_DOTENV_DISABLED="1", PYTHONUNBUFFERED="1")
     try:
-        subprocess.run([pg_bin / "initdb", "-D", pg_data, "-U", "postgres", "-A", "trust"],
-                       check=True, capture_output=True)
-        subprocess.run([pg_bin / "pg_ctl", "-D", pg_data, "-l", tmp / "pg.log", "-w", "-o",
-                        f"-p {pg_port} -k {tmp} -c listen_addresses=127.0.0.1 -c shared_buffers=16MB",
-                        "start"], check=True, capture_output=True)
-        pg_started = True
-        subprocess.run([pg_bin / "createdb", "-h", "127.0.0.1", "-p", str(pg_port), "-U", "postgres",
-                        "mteas"], check=True, capture_output=True)
+        database_url = args.database_url
+        if not database_url:
+            subprocess.run([pg_bin / "initdb", "-D", pg_data, "-U", "postgres", "-A", "trust"],
+                           check=True, capture_output=True)
+            subprocess.run([pg_bin / "pg_ctl", "-D", pg_data, "-l", tmp / "pg.log", "-w", "-o",
+                            f"-p {pg_port} -k {tmp} -c listen_addresses=127.0.0.1 -c shared_buffers=16MB",
+                            "start"], check=True, capture_output=True)
+            pg_started = True
+            subprocess.run([pg_bin / "createdb", "-h", "127.0.0.1", "-p", str(pg_port), "-U", "postgres",
+                            "mteas"], check=True, capture_output=True)
+            database_url = f"postgresql+asyncpg://postgres@127.0.0.1:{pg_port}/mteas"
 
         base = f"http://127.0.0.1:{api_port}"
         start("backend", [args.backend_python, "-m", "uvicorn", "backend.main:app",
                           "--host", "127.0.0.1", "--port", str(api_port)], REPO,
               {**env, "ENV": "development", "MTEAS_ESCALATE_SECONDS": str(args.escalate),
-               "DATABASE_URL": f"postgresql+asyncpg://postgres@127.0.0.1:{pg_port}/mteas"})
+               "DATABASE_URL": database_url})
         api = Api(base)
 
         def up():

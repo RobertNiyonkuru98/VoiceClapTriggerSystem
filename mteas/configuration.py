@@ -21,6 +21,10 @@ DEFAULT_CATEGORIES: Dict[str, List[str]] = {
 # Naming a service must always reach it, also with category lists saved earlier.
 SERVICE_WORDS = {"police": "danger", "ambulance": "health"}
 
+# Service when no word is recognised, by clap count (same as the firmware). Without
+# it the alert is "general", which no responder console lists.
+DEFAULT_CLAP_CATEGORIES = {"2": "health", "3": "fire", "4": "danger"}
+
 
 @dataclass
 class Configuration:
@@ -51,7 +55,9 @@ class Configuration:
     # recognised (or none is spoken) so an emergency is never silently left
     # as "general" just because speech recognition missed the modifier.
     # Keys are the clap count as a string (JSON requires string keys).
-    clap_category_map: Dict[str, str] = field(default_factory=dict)
+    clap_category_map: Dict[str, str] = field(
+        default_factory=lambda: dict(DEFAULT_CLAP_CATEGORIES)
+    )
 
     @property
     def speech_engine(self) -> str:
