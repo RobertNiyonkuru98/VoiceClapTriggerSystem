@@ -5,6 +5,7 @@ The device screen has its own copy of these lines in device/src/lib/alertText.js
 """
 from __future__ import annotations
 
+import re
 from typing import Optional
 
 SENDING = "Sending your alert."
@@ -23,6 +24,28 @@ FALSE_ALARM_BY_OTHERS = ("This alert was marked as a false alarm. "
 FALSE_ALARM_FAILED = "Could not mark it as a false alarm."
 RESOLVED = "This alert is closed."
 TEST_MODE = "Test mode. Nothing was sent."
+VOICE_OFF = "Voice triggers are off. Please use the help button."
+SAY_MODIFIER = "Speak the modifier word now, or stay silent."
+
+
+def keyword_heard(claps: int) -> str:
+    return f"Keyword heard. Begin the {claps} clap sequence."
+
+
+def claps_heard(count: int) -> str:
+    return f"You clapped {count} times."
+
+
+def modifier_received(word: str) -> str:
+    return f"Modifier received: {word}."
+
+
+def countdown(seconds: int, category: str) -> str:
+    return f"Emergency alert in {seconds} seconds. Category: {category}. Press stop to cancel."
+
+
+def claps_missing(count: int, required: int) -> str:
+    return f"Detected {count} claps. Need {required}. Please say the keyword and try again."
 
 
 def accepted(unit: Optional[str] = None) -> str:
@@ -45,3 +68,65 @@ ANSWER_WORDS = {
                   "medical": ("medical", "doctor", "ambulance", "sick"),
                   "danger": ("danger", "attack", "police", "thief", "intruder")},
 }
+
+
+# -- recorded voice -----------------------------------------------------------
+# File name (without .wav) -> what that recording says, in English. A recording
+# can not contain a changing word or number, so those lines are worded without.
+VOICE_LINES = {
+    "sending": SENDING,
+    "delivered": DELIVERED,
+    "escalated": ESCALATED,
+    "queued": QUEUED,
+    "failed": FAILED,
+    "cancelled": CANCELLED,
+    "cancelled_earlier_open": CANCELLED_EARLIER_OPEN,
+    "false_alarm": FALSE_ALARM,
+    "false_alarm_by_others": FALSE_ALARM_BY_OTHERS,
+    "false_alarm_failed": FALSE_ALARM_FAILED,
+    "resolved": RESOLVED,
+    "test_mode": TEST_MODE,
+    "accepted": accepted(),
+    "accepted_police": accepted("Police"),
+    "accepted_health": accepted("Health"),
+    "accepted_fire": accepted("Fire"),
+    "accepted_control_room": accepted("Control room"),
+    "question_hurt": QUESTIONS["hurt"],
+    "question_situation": QUESTIONS["situation"],
+    "keyword_heard": "Keyword heard. Clap two times.",
+    "claps_2": claps_heard(2),
+    "claps_3": claps_heard(3),
+    "claps_4": claps_heard(4),
+    "claps_missing": "I did not hear enough claps. Please say the keyword and try again.",
+    "say_modifier": SAY_MODIFIER,
+    "modifier_heard": "I heard your word.",
+    "countdown_police": "Police alert soon. Press stop to cancel.",
+    "countdown_health": "Health alert soon. Press stop to cancel.",
+    "countdown_fire": "Fire alert soon. Press stop to cancel.",
+    "countdown_general": "Sending your alert soon. Press stop to cancel.",
+    "count_5": "5",
+    "count_3": "3",
+    "count_2": "2",
+    "count_1": "1",
+    "voice_off": VOICE_OFF,
+}
+_EXACT = {text: name for name, text in VOICE_LINES.items()}
+_EXACT[keyword_heard(2)] = "keyword_heard"      # the recording says "two"
+_EXACT["Emergency cancelled."] = "cancelled"    # desktop app
+# Lines with a changing part. The desktop app words the countdown a bit differently.
+_PATTERNS = (
+    (r"Emergency alert in \d+ seconds\. Category: (police|danger)\. .*", "countdown_police"),
+    (r"Emergency alert in \d+ seconds\. Category: health\. .*", "countdown_health"),
+    (r"Emergency alert in \d+ seconds\. Category: fire\. .*", "countdown_fire"),
+    (r"Emergency alert in \d+ seconds\. Category: general\. .*", "countdown_general"),
+    (r"Detected \d+ claps?\. Need \d+\. .*", "claps_missing"),
+    (r"Modifier received: .*", "modifier_heard"),
+)
+
+
+def voice_name(text: str) -> Optional[str]:
+    """The recording that stands for a spoken line, or None (computer speech)."""
+    name = _EXACT.get(text)
+    if name:
+        return name
+    return next((n for pattern, n in _PATTERNS if re.fullmatch(pattern, text)), None)

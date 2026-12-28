@@ -158,7 +158,7 @@ class Listener:
             if not busy:
                 self.system.reset()
         if not busy and not self.muted():
-            self.voice.speak("Voice triggers are off. Please use the help button.")
+            self.voice.speak(messages.VOICE_OFF)
 
     def _recognise(self, frames: List[bytes], words) -> str:
         """`words`: the only words expected in this window (offline grammar), None = any."""
@@ -257,7 +257,7 @@ class Listener:
             return
 
         self.on_status(f"Heard '{phrase}' - clap now")
-        self.voice.speak(f"Keyword heard. Begin the {cfg.clap_pattern} clap sequence.")
+        self.voice.speak(messages.keyword_heard(cfg.clap_pattern))
         if not self._inject(STATE_IDLE, self.system.inject_keyword, phrase):
             return
         self.voice.wait()
@@ -268,14 +268,14 @@ class Listener:
         if count < cfg.clap_pattern:
             self.on_status(f"Only {count}/{cfg.clap_pattern} claps detected - say the keyword and try again.")
             return
-        self.voice.speak(f"You clapped {count} times.")
+        self.voice.speak(messages.claps_heard(count))
         self.on_status(f"Claps: {count} - modifier next (optional)")
 
         with self._lock:
             in_modifier = self.system.state == STATE_MODIFIER
         if in_modifier:
             self.voice.wait()
-            self.voice.speak("Speak the modifier word now, or stay silent.")
+            self.voice.speak(messages.SAY_MODIFIER)
             self.voice.wait()  # else the recognizer hears our own TTS prompt
             self._capture_modifier(stream, cfg)
 
@@ -362,7 +362,7 @@ class Listener:
         self._window("idle", None)
         if mod:
             self.on_status(f"Modifier heard: '{mod}'")
-            self.voice.speak(f"Modifier received: {mod}.")
+            self.voice.speak(messages.modifier_received(mod))
         else:
             self.on_status("No modifier heard - proceeding to countdown")
         # Always advance the state machine, or it stays stuck in MODIFIER.

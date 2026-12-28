@@ -17,7 +17,10 @@ build/
 *.log
 *.db
 mteas_config.json
-models/             # speech model (scripts/get_speech_model.py)
+# speech model (scripts/get_speech_model.py)
+models/
+# recorded voice lines; if the recordings are our own, add them with: git add -f
+voices/
 
 # ── Frontend ─────────────────────────────────────────────────────────────────
 frontend/node_modules/

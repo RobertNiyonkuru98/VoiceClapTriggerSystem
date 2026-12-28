@@ -5,6 +5,9 @@ import sys
 import time
 
 import logging
+from typing import Callable
+
+from . import recorded
 
 log = logging.getLogger("mteas.voice")
 
@@ -13,12 +16,16 @@ class Voice:
     """Non-blocking TTS feedback (decision D9). A daemon worker thread
     serializes all speech through one pyttsx3 engine so the GUI thread and
     the ListenerThread are never stalled. Call wait() in a background thread
-    when the next step must not start until the prompt has finished."""
+    when the next step must not start until the prompt has finished.
 
-    def __init__(self):
+    `language` returns the folder of recorded lines to use ("" = none). A line
+    with a recording is played; any other is read out by the computer."""
+
+    def __init__(self, language: Callable[[], str] = lambda: ""):
         import queue as _queue
         import threading as _threading
         self._engine = None
+        self._language = language
         self._q = _queue.Queue()
         self.generation = 0      # bumps on every utterance (the listener checks it)
         self._seq = self._playing = self._cut = 0
@@ -46,8 +53,7 @@ class Voice:
             log.warning("Speech is off: text-to-speech could not start (%s: %s)",
                         type(exc).__name__, exc)
         ready.set()
-        if self._engine is not None:
-            self._worker()
+        self._worker()                  # recordings play even without text-to-speech
 
     def _on_word(self, *_args, **_kw) -> None:
         if self._playing <= self._cut:
@@ -59,9 +65,12 @@ class Voice:
             if item is None:
                 self._q.task_done()
                 return
-            self._playing, text = item
+            self._playing, text, path = item
             try:
-                if self._playing > self._cut:
+                if path is not None and self._playing > self._cut:
+                    if recorded.play(path, lambda: self._playing <= self._cut):
+                        text = None         # played (or stopped)
+                if text is not None and self._engine is not None and self._playing > self._cut:
                     self._engine.say(text)
                     self._engine.runAndWait()
             except Exception:
@@ -69,15 +78,16 @@ class Voice:
             self._q.task_done()
 
     def speak(self, text: str, interrupt: bool = True) -> None:
-        """Queue text for TTS. If interrupt=True, flush any stale pending
+        """Queue a line (its recording if there is one, else TTS). If interrupt=True, flush any stale pending
         utterances so the latest message plays as soon as possible."""
-        if self._engine is None:
+        path = recorded.find(self._language(), text)
+        if self._engine is None and path is None:
             return
         if interrupt:
             self._flush()
         self.generation += 1
         self._seq += 1
-        self._q.put((self._seq, text))
+        self._q.put((self._seq, text, path))
 
     def _flush(self) -> None:
         while not self._q.empty():
@@ -88,9 +98,7 @@ class Voice:
                 break
 
     def stop(self) -> None:
-        """Drop queued speech and cut the current sentence at the next word (best effort)."""
-        if self._engine is None:
-            return
+        """Drop queued speech and cut the current sentence (computer speech: at the next word)."""
         self._cut = self._seq
         self._flush()
 

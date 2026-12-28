@@ -6,7 +6,7 @@ Chain: mic -> keyword -> claps -> modifier -> countdown (spoken, CANCEL button)
        -> POST /api/dispatch (retries + offline spool).
 
 Options come from flags, then env vars, then mteas_config.json:
-    MTEAS_BACKEND_URL, MTEAS_DEVICE_TOKEN
+    MTEAS_BACKEND_URL, MTEAS_DEVICE_TOKEN, MTEAS_VOICE_LANGUAGE
 GPIO (cancel button / LED) needs `gpiozero`; without it use --no-gpio (or press
 Enter in the terminal to cancel). `--simulate` skips the mic and runs one
 scripted emergency, handy for testing the backend path. It is silent unless
@@ -119,9 +119,8 @@ class Node:
         if name == "countdown_start":
             self.conversation.interrupt()
             self._led(True)
-            self.voice.speak(f"Emergency alert in {data.get('seconds')} seconds. "
-                             f"Category: {data.get('service') or data.get('category') or 'general'}. "
-                             "Press stop to cancel.")
+            what = data.get("service") or data.get("category") or "general"
+            self.voice.speak(messages.countdown(data.get("seconds"), what))
         elif name == "countdown_tick":
             if data.get("remaining") in (5, 3, 2, 1):
                 self.voice.speak(str(data["remaining"]))
@@ -142,8 +141,7 @@ class Node:
             self._post({**self._payload(data.get("event", {})), "outcome": "cancelled"})
             self._led(False)
         elif name == "clap_fail":
-            self.voice.speak(f"Detected {data.get('count', 0)} claps. Need {data.get('required', 2)}. "
-                             "Please say the keyword and try again.")
+            self.voice.speak(messages.claps_missing(data.get("count", 0), data.get("required", 2)))
 
     @staticmethod
     def _payload(event: dict) -> dict:
@@ -329,6 +327,7 @@ def main(argv=None) -> int:
     ap.add_argument("--no-gpio", action="store_true")
     ap.add_argument("--countdown", type=int, help="override countdown seconds")
     ap.add_argument("--no-voice", action="store_true", help="disable spoken prompts")
+    ap.add_argument("--voice-language", help="play recordings from voices/<name>/ (else computer speech)")
     ap.add_argument("--simulate", action="store_true", help="no mic: run one scripted emergency silently and exit (with --ui-port: stay up for the UI and speak)")
     ap.add_argument("--spool", default="mteas_spool.jsonl", help="file for alerts that could not be sent")
     ap.add_argument("--log-file", default="emergency_events.log")
@@ -342,6 +341,8 @@ def main(argv=None) -> int:
     cfg.dispatch_channel = "backend"
     cfg.backend_url = args.backend_url or os.environ.get("MTEAS_BACKEND_URL") or cfg.backend_url
     cfg.device_token = args.device_token or os.environ.get("MTEAS_DEVICE_TOKEN") or cfg.device_token
+    cfg.voice_language = (args.voice_language or os.environ.get("MTEAS_VOICE_LANGUAGE")
+                          or cfg.voice_language)
     if args.countdown:
         cfg.countdown_seconds = args.countdown
     if not cfg.device_token:
@@ -352,7 +353,7 @@ def main(argv=None) -> int:
     client = BackendClient(cfg.backend_url, cfg.device_token, spool_path=args.spool)
     # a bare --simulate is a scripted, silent test run; with the UI it is a demo and speaks
     silent = args.no_voice or (args.simulate and not args.ui_port)
-    voice = SilentVoice() if silent else Voice()
+    voice = SilentVoice() if silent else Voice(lambda: cfg.voice_language)
     node = Node(store, client, voice, args.log_file)
     node.simulate = args.simulate
     for sig in (signal.SIGINT, signal.SIGTERM):

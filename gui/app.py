@@ -40,6 +40,7 @@ from mteas.clap_detector import block_energy
 from mteas.listener import Listener, PyAudioStream
 from mteas import dispatcher as dispatcher_mod
 from mteas import messages
+from mteas import recorded
 from mteas.voice import Voice
 from gui import theme
 
@@ -312,7 +313,7 @@ class DashboardTab(QWidget):
         worker.stateChanged.connect(self._on_state)
         worker.systemEvent.connect(self._on_event)
         worker.logEntry.connect(lambda e: None)
-        self.voice = Voice()   # persistent TTS for GUI-thread narration
+        self.voice = Voice(lambda: worker.config_store.current.voice_language)   # GUI-thread narration
         self.listener_status = ""
         self._link_state = "connecting" if self._has_token() else "offline"
         self._spool_count = 0
@@ -590,6 +591,16 @@ class SettingsTab(QWidget):
             "google = online: everything heard while listening is sent to Google"
         )
 
+        self.voice_lang = QComboBox()
+        self.voice_lang.addItem("Computer voice", "")
+        for name in recorded.languages():
+            self.voice_lang.addItem(f"Recordings: {name}", name)
+        self._show_voice_language(cfg.voice_language)
+        self.voice_lang.setToolTip(
+            "Play recordings from voices/<name>/. A line without a recording\n"
+            "is read by the computer."
+        )
+
         self.channel = QComboBox(); self.channel.addItems(["simulated", "email", "backend"])
         self.channel.setCurrentText(cfg.dispatch_channel)
         self.responder = QLineEdit(cfg.responder_email)
@@ -608,6 +619,7 @@ class SettingsTab(QWidget):
             (self.mod_win,     "Modifier capture window (seconds):"),
             (self.cd,          "Countdown seconds:"),
             (self.engine,      "Speech engine (vosk = offline, google = sends audio to Google):"),
+            (self.voice_lang,  "Spoken lines:"),
             (self.channel,     "Dispatch channel:"),
             (self.responder,   "Responder email (for email dispatch):"),
             (self.backend_url, "Backend API URL (for backend dispatch):"),
@@ -690,6 +702,11 @@ class SettingsTab(QWidget):
             ccc_lay.addLayout(row)
         lay.addWidget(clap_cat_box)
 
+    def _show_voice_language(self, name: str):
+        if self.voice_lang.findData(name) < 0:       # set by hand, e.g. a folder path
+            self.voice_lang.addItem(f"Recordings: {name}", name)
+        self.voice_lang.setCurrentIndex(self.voice_lang.findData(name))
+
     def _load_profile(self, name):
         self.worker.config_store.set_active(name)
         cfg = self.worker.config_store.current
@@ -699,6 +716,7 @@ class SettingsTab(QWidget):
         self.mod_win.setValue(cfg.modifier_window_seconds)
         self.auto_cal.setChecked(cfg.auto_calibrate_on_start)
         self.engine.setCurrentText(cfg.speech_engine)
+        self._show_voice_language(cfg.voice_language)
         self.channel.setCurrentText(cfg.dispatch_channel)
         self.responder.setText(cfg.responder_email)
         self.backend_url.setText(getattr(cfg, "backend_url", "https://mteas-backend.onrender.com"))
@@ -731,6 +749,7 @@ class SettingsTab(QWidget):
         cfg.countdown_seconds = self.cd.value()
         cfg.auto_calibrate_on_start = self.auto_cal.isChecked()
         cfg.choose_engine(self.engine.currentText())
+        cfg.voice_language = self.voice_lang.currentData()
         cfg.dispatch_channel = self.channel.currentText()
         cfg.responder_email = self.responder.text().strip()
         cfg.backend_url = self.backend_url.text().strip() or "https://mteas-backend.onrender.com"
