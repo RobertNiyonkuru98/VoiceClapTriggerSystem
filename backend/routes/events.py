@@ -20,6 +20,7 @@ from backend.database import get_db, Event, Household
 from backend.escalation import is_escalated
 from backend.routes.admin import write_log
 from backend.routes.ws import manager
+from backend.routes import listen
 from backend.routes.dispatch import _CATEGORY_ROLES
 
 router = APIRouter()
@@ -236,6 +237,8 @@ async def update_event_status(
         )
     await db.commit()
     await db.refresh(event)
+    if new_status != "acknowledged":
+        listen.end_event(event.id)
     if new_status == "false_alarm":
         write_log("INFO", "events", f"Event #{event_id} marked false alarm by {user['username']}")
 

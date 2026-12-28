@@ -52,6 +52,8 @@ class BackendClient:
         #   on_delivered(payload, event_id|None)   on_rejected(payload)  (dropped from the spool)
         self.on_delivered: Optional[Callable[[dict, Optional[int]], None]] = None
         self.on_rejected: Optional[Callable[[dict], None]] = None
+        # live listening: (event_id) -> may the server offer "Listen" for it?
+        self.listen_allowed: Optional[Callable[[int], bool]] = None
 
     def _notify(self, hook, *args) -> None:
         if hook:
@@ -159,6 +161,8 @@ class BackendClient:
             f"{self.base_url}/api/devices/alerts/{int(event_id)}", method="GET",
             headers={"X-Device-Token": self.device_token})
         try:
+            if self.listen_allowed and self.listen_allowed(int(event_id)):
+                req.add_header("X-Listen-Allowed", "1")
             with urllib.request.urlopen(req, timeout=self.timeout_s) as r:
                 data = json.loads(r.read() or b"{}")
                 return data if isinstance(data, dict) else None

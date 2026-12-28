@@ -22,6 +22,7 @@ export const initialState = {
   alert: null, // { status, event_id, unit } from the engine
   question: null, // { q, event_id } while the engine is asking
   quiet: false, // screen only: no speech, no listening
+  listening: null, // session id while a responder can hear this home
   events: [], // newest first
   config: null,
   level: 0,
@@ -63,8 +64,8 @@ export function reduce(state, action) {
     case 'ui/conn':
       // the engine re-sends an active alert on connect, so never keep a stale one
       return action.status === 'open'
-        ? { ...state, conn: action.status, alert: null, question: null, quiet: false }
-        : { ...state, conn: action.status }
+        ? { ...state, conn: action.status, alert: null, question: null, quiet: false, listening: null }
+        : { ...state, conn: action.status, listening: null }
     case 'ui/close_alert':
       return { ...state, alert: null }
     case 'alert':
@@ -87,6 +88,8 @@ export function reduce(state, action) {
         ...state,
         question: Object.hasOwn(QUESTIONS, action.q) ? { q: action.q, event_id: num(action.event_id) } : null,
       }
+    case 'listening':
+      return { ...state, listening: action.on === true && typeof action.session === 'string' ? action.session : null }
     case 'quiet':
       return { ...state, quiet: action.on === true }
     case 'ui/clear_link_result':

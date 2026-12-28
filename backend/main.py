@@ -17,13 +17,14 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from backend import escalation, syslog
 from backend.database import init_db
-from backend.settings import get_settings, validate_startup
+from backend.settings import cors_origins as _cors_origins, validate_startup
 from backend.routes.dispatch import router as dispatch_router
 from backend.routes.events import router as events_router
 from backend.routes.auth import router as auth_router
 from backend.routes.ws import router as ws_router
 from backend.routes.admin import router as admin_router
 from backend.routes.devices import router as devices_router
+from backend.routes.listen import router as listen_router
 
 
 @asynccontextmanager
@@ -51,17 +52,6 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-def _cors_origins() -> list[str]:
-    """Allowed browser origins. Extra origins via MTEAS_CORS_ORIGINS (comma-separated)."""
-    cfg = get_settings()
-    # The second entry is the Windows desktop app (desktop/): Tauri serves it from this
-    # fixed origin. `.localhost` names only ever resolve to the user's own machine.
-    origins = ["https://voice-clap-trigger-system.vercel.app", "http://tauri.localhost"]
-    if not cfg.is_production:
-        origins += ["http://localhost:5173", "http://127.0.0.1:5173"]
-    return origins + cfg.cors_origins_extra
-
-
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_cors_origins(),
@@ -76,6 +66,7 @@ app.include_router(events_router,   prefix="/api",       tags=["Events"])
 app.include_router(ws_router,                            tags=["WebSocket"])
 app.include_router(admin_router,    prefix="/api/admin", tags=["Admin"])
 app.include_router(devices_router,  prefix="/api",       tags=["Devices"])
+app.include_router(listen_router,                           tags=["Live listening"])
 
 
 @app.get("/", tags=["Health"])

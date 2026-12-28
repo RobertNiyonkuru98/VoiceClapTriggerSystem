@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Slider, Stepper, TextField } from './Controls.jsx'
 import { msg } from '../lib/protocol.js'
+import { LISTENING } from '../lib/alertText.js'
 
 function Group({ title, children }) {
   return (
@@ -85,6 +86,18 @@ function Form({ config, send }) {
   )
 }
 
+// Applies at once, not with "Save": turning it off must never wait.
+function Listening({ on, send }) {
+  return (
+    <Group title={LISTENING.title}>
+      <button type="button" className={`btn${on ? ' btn--primary' : ''}`} aria-pressed={on} onClick={() => send(msg.setConfig({ live_listening: !on }))}>
+        {on ? LISTENING.on : LISTENING.off}
+      </button>
+      <p className="help">{LISTENING.explain}</p>
+    </Group>
+  )
+}
+
 export default function Settings({ state, send, onRunWizard, dev, onToggleDev }) {
   const { config } = state
   return (
@@ -92,7 +105,10 @@ export default function Settings({ state, send, onRunWizard, dev, onToggleDev })
       <p className="eyebrow">Settings</p>
       <h1 id="set-title">Device settings</h1>
       {config ? (
-        <Form key={JSON.stringify({ ...config })} config={config} send={send} />
+        <>
+          <Listening on={config.live_listening === true} send={send} />
+          <Form key={JSON.stringify({ ...config })} config={config} send={send} />
+        </>
       ) : (
         <p className="muted">Waiting for the device configuration...</p>
       )}

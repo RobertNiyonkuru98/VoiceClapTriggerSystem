@@ -152,9 +152,26 @@ flowchart):
 | FR 13.1 | On-device recognition | Speech is recognised on the device (Vosk, English model). No audio is sent. |
 | FR 13.2 | Online speech is opt-in only | Google recognition is used only if a person selects it in Settings; audio then leaves the machine. There is no automatic fall-back to it. |
 
+## FR 14 -- LIVE LISTENING (one way, opt-in)
+
+Design and privacy detail: `docs/LIVE_LISTENING.md`. **Not to be released before the data-protection
+check in that file is done.**
+
+| Req ID | Requirement | Description |
+|---|---|---|
+| FR 14.1 | Off by default | Only a person at the home device can turn it on (Settings or setup, with a plain explanation). No server or responder can. |
+| FR 14.2 | Who can hear | Only during an open alert of that household, only after a responder has accepted it, only that responder or the accepting responder of an added service. Never an administrator. One listener at a time. |
+| FR 14.3 | Deliberate | Nothing is sent until that responder presses "Listen". |
+| FR 14.4 | Visible at home | A screen shows "A responder can hear you" and a large "Stop listening to me" button, and the device says it once. Without a screen showing the sign, no audio is sent. |
+| FR 14.5 | Stops | On resolve, false alarm, cancel, quiet mode, "Stop listening to me" (final for that alert), the setting turned off, the responder stopping or leaving, or after 5 minutes of listening in total per alert. |
+| FR 14.6 | Nothing kept | Audio is relayed and played, never stored. The server logs only that a session started or stopped, and by whom. |
+| FR 14.7 | One way | The home hears nothing from the responder. |
+| FR 14.8 | Degrades silently | With an older device or server the responder is not offered "Listen"; alerts work as before. |
+
 ## Privacy rules
 
-1. Audio is not recorded or stored. With the default offline engine it never leaves the device.
+1. Audio is not recorded or stored. With the default offline engine it never leaves the device, except
+   during live listening (FR 14), which the household must have turned on.
 2. No cameras.
 3. The recognised words of a real alert (keyword, service word) **are** sent to the server with the alert, and the device keeps a local text log of triggers.
 4. A countdown that is stopped alerts nobody, but a "cancelled" record is still sent to and stored by the server.
@@ -187,6 +204,7 @@ Status: **Done** = in the code and tested with simulated or mocked inputs (not p
 | H7 | person at home, know when the device is offline and what to do | Done |
 | H8 | person who cannot speak, use a button | Done |
 | H9 | person at home, have a family member told | Planned |
+| H10 | person at home, choose whether a responder may listen, see when they can, and stop it | Done |
 | C1 | caregiver, be told when the person I look after raises an alert | Planned |
 | O1 | owner, register my home and get a device token | Done |
 | O2 | owner, set up the device step by step | Part |
@@ -200,6 +218,7 @@ Status: **Done** = in the code and tested with simulated or mocked inputs (not p
 | R6 | responder, hand over or ask for backup | Planned (a fire/medical answer adds that service) |
 | R7 | responder, call the household from the incident | Part (phone number shown as a link) |
 | R8 | responder, mark a false alarm | Done (reason is optional) |
+| R9 | responder, listen to the home of an incident I accepted, if the home allows it | Done |
 | A1 | administrator, approve and manage responder accounts | Done |
 | A2 | administrator, manage households and devices | Done |
 | A3 | administrator, see live counts, response times and the audit log | Done |
@@ -266,7 +285,7 @@ flowchart LR
 ## What is not built
 
 * Suspected-emergency detection from distress sounds ("Are you OK?"). It needs consented test sounds first.
-* Live listening or talk-back. If built: off by default, only during an active alert, with a sign at home, nothing recorded.
+* Talk-back (two-way voice). Live listening is one way only (FR 14).
 * Caregiver or family notification; SMS or GSM fall-back; missed check-in.
 * "On the way" and "arrived" messages from responders.
 * Kinyarwanda prompts; recorded voice files.

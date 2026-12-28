@@ -6,6 +6,9 @@ export const msg = {
   falseAlarm: () => ({ type: 'false_alarm' }),
   answer: (q, answer) => ({ type: 'answer', q, answer }),
   quiet: (on) => ({ type: 'quiet', on }),
+  stopListening: () => ({ type: 'stop_listening' }),
+  // "the sign is on screen": the engine sends no audio without it
+  listeningShown: (session) => ({ type: 'listening_shown', session }),
   start: () => ({ type: 'start' }),
   stop: () => ({ type: 'stop' }),
   simulate: () => ({ type: 'simulate' }),

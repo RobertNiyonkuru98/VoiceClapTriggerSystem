@@ -49,11 +49,12 @@ export default defineConfig({
         MTEAS_ESCALATE_SECONDS: '3600',
         MTEAS_RL_LOGIN: '0',
         MTEAS_RL_DISPATCH: '0',
+        MTEAS_RL_LISTEN: '0',
       },
     }),
     server({
       command:
-        `${python} -m pi.node --simulate --no-gpio --no-voice --countdown 5` +
+        `${python} e2e/fake_node.py --simulate --no-gpio --no-voice --countdown 5` +
         ` --ui-port ${DEVICE_WS_PORT} --backend-url ${API} --device-token ${TOKEN}` +
         ' --config e2e/.run/config.json --spool e2e/.run/spool.jsonl --log-file e2e/.run/events.log',
       cwd: '..',

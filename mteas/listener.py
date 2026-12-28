@@ -57,6 +57,24 @@ class PyAudioStream:
             self._pa.terminate()
 
 
+class _Tapped:
+    """The one microphone stream, with a copy of each block for live listening."""
+
+    def __init__(self, stream, feed):
+        self.stream, self.feed = stream, feed
+
+    def read(self, n: int, *args, **kwargs) -> bytes:
+        data = self.stream.read(n, *args, **kwargs)
+        try:
+            self.feed(data)
+        except Exception:          # it must never disturb the triggers
+            pass
+        return data
+
+    def close(self) -> None:
+        self.stream.close()
+
+
 class Listener:
     def __init__(
         self,
@@ -75,6 +93,7 @@ class Listener:
         on_window: Optional[Callable[[str, Optional[float]], None]] = None,
         conversation=None,
         muted: Callable[[], bool] = lambda: False,
+        audio_tap=None,
     ):
         self.config = config
         self.system = system
@@ -94,6 +113,10 @@ class Listener:
         self.on_window = on_window
         self.conversation = conversation      # questions after an alert (optional)
         self.muted = muted                    # quiet mode: do not listen at all
+        # live listening (mteas.live_listen): feed(block) and tapping()
+        self.audio_tap = audio_tap
+        self.has_stream = False
+        self._carry: List[bytes] = []
         self._lock = lock or nullcontext()
         self._running = False
         self._thread: Optional[threading.Thread] = None
@@ -123,7 +146,10 @@ class Listener:
             stream = None
             try:
                 stream = self.stream_factory()
+                if self.audio_tap is not None:
+                    stream = _Tapped(stream, self.audio_tap.feed)
                 self.calibrate(stream)
+                self.has_stream = True
                 while self._running and not self.speech_problem():
                     self.run_cycle(stream)
             except Exception as exc:
@@ -133,6 +159,8 @@ class Listener:
                     self.system.reset()
                 self._sleep(5.0)
             finally:
+                self.has_stream = False
+                self._carry = []
                 if stream is not None:
                     try:
                         stream.close()
@@ -166,6 +194,33 @@ class Listener:
         if getattr(self.recognizer, "takes_words", False):
             return self.recognizer(frames, rate, words=words)
         return self.recognizer(frames, rate)
+
+    def _while_blocked(self, stream, cfg, fn, keep: bool = False):
+        """Run a slow call (speech recognition, waiting for our own voice). While
+        live listening is on, keep reading the microphone so the responder still
+        hears; `keep` saves those blocks for the next keyword window."""
+        if self.audio_tap is None or not self.audio_tap.tapping():
+            return fn()
+        result: list = []
+        def run():
+            try:
+                result.append((True, fn()))
+            except BaseException as exc:
+                result.append((False, exc))
+        worker = threading.Thread(target=run, daemon=True)
+        worker.start()
+        generation = getattr(self.voice, "generation", 0)
+        frames: List[bytes] = []
+        limit = int(cfg.modifier_window_seconds * cfg.mic_sample_rate / cfg.mic_block_size) + 1
+        while worker.is_alive():
+            frames.append(stream.read(cfg.mic_block_size, exception_on_overflow=False))
+            del frames[:-limit]
+        ok, value = result[0]
+        if not ok:
+            raise value
+        if keep and getattr(self.voice, "generation", 0) == generation:
+            self._carry = frames
+        return value
 
     def _sleep(self, seconds: float) -> None:
         end = time.time() + seconds
@@ -227,7 +282,8 @@ class Listener:
         # Never listen for the keyword over the device's own voice (alert status
         # lines contain "help"): wait it out, and drop a window it spoke into.
         if getattr(self.voice, "busy", False):
-            self.voice.wait()
+            self._carry = []
+            self._while_blocked(stream, cfg, self.voice.wait)
             self._flush(stream, cfg, 3)
         spoken = getattr(self.voice, "generation", 0)
 
@@ -235,7 +291,7 @@ class Listener:
             self._capture_answer(stream, cfg, bd, spoken)
             return
 
-        frames: List[bytes] = []
+        frames, self._carry = self._carry, []
         start = self.clock()
         while self.clock() - start < cfg.modifier_window_seconds and self._running:
             data = stream.read(cfg.mic_block_size)
@@ -250,17 +306,18 @@ class Listener:
         self._window("keyword", 0.0)      # recognising (the recogniser may block on the network)
         # Open vocabulary on purpose: offered only the keyword and "[unk]", Vosk
         # hears it in other words ("health" and "held" become "help").
-        phrase = self._recognise(frames, None)
+        phrase = self._while_blocked(stream, cfg, lambda: self._recognise(frames, None), keep=True)
         matched = keyword_recognized(phrase, cfg.keyword)
         self._heard("keyword", phrase, matched)
         if not matched:
             return
+        self._carry = []
 
         self.on_status(f"Heard '{phrase}' - clap now")
         self.voice.speak(messages.keyword_heard(cfg.clap_pattern))
         if not self._inject(STATE_IDLE, self.system.inject_keyword, phrase):
             return
-        self.voice.wait()
+        self._while_blocked(stream, cfg, self.voice.wait)
 
         count = self._capture_claps(stream, cfg, bd)
         if count is None:        # engine was cancelled/reset/restarted meanwhile
@@ -274,9 +331,9 @@ class Listener:
         with self._lock:
             in_modifier = self.system.state == STATE_MODIFIER
         if in_modifier:
-            self.voice.wait()
+            self._while_blocked(stream, cfg, self.voice.wait)
             self.voice.speak(messages.SAY_MODIFIER)
-            self.voice.wait()  # else the recognizer hears our own TTS prompt
+            self._while_blocked(stream, cfg, self.voice.wait)  # else the recognizer hears our own TTS prompt
             self._capture_modifier(stream, cfg)
 
     def _answer_token(self):
@@ -298,7 +355,8 @@ class Listener:
                 or self._answer_token() != token):
             return
         answers = messages.ANSWER_WORDS.get(token[1], {}).values() if token else []
-        phrase = self._recognise(frames, [w for ws in answers for w in ws])
+        words = [w for ws in answers for w in ws]
+        phrase = self._while_blocked(stream, cfg, lambda: self._recognise(frames, words))
         if phrase:
             self.conversation.heard(token, phrase)
 
@@ -356,7 +414,7 @@ class Listener:
             self._window("modifier", max(0.0, cfg.modifier_window_seconds - (self.clock() - start)))
         self._window("modifier", 0.0)     # recognising
         # open vocabulary too: a grammar picked the wrong service from noisy speech
-        mod = self._recognise(frames, None) or None
+        mod = self._while_blocked(stream, cfg, lambda: self._recognise(frames, None)) or None
         if mod:
             self._heard("modifier", mod, self.system.modifier.classify(mod) is not None)
         self._window("idle", None)

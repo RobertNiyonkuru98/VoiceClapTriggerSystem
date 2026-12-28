@@ -45,6 +45,7 @@ CONFIG_KEYS = {
     "countdown_seconds": "countdown_seconds", "engine": "keyword_engine",
     "channel": "dispatch_channel", "backend_url": "backend_url",
     "mic": "mic_device_index", "quiet_alerts": "quiet_alerts",
+    "live_listening": "live_listening",
 }
 LEVEL_SCALE = 5000.0           # energy -> 0..1 (a guess, same scale as calibration)
 LEVEL_INTERVAL_S = 0.1         # ~10 level frames per second
@@ -98,6 +99,7 @@ VALIDATORS: Dict[str, Callable[[Any], Any]] = {
     "device_token": lambda v: _str(v, maxlen=200),
     "mic": lambda v: _mic(v),
     "quiet_alerts": lambda v: _bool(v),
+    "live_listening": lambda v: _bool(v),
 }
 
 
@@ -233,6 +235,8 @@ class UiBridge:
         self.node.follower.on_change(self.publish)
         self.node.conversation.on_change(self.publish)
         self.node.quiet_sinks.append(self.publish)
+        self.node.live.on_change(self.publish)
+        self.node.live.has_screen = self.has_screen
         nl = logging.getLogger("mteas.node")
         if nl.getEffectiveLevel() > logging.INFO:     # the tap needs INFO records
             nl.setLevel(logging.INFO)
@@ -253,6 +257,10 @@ class UiBridge:
         with self._sinks_lock:
             if sink in self._sinks:
                 self._sinks.remove(sink)
+
+    def has_screen(self) -> bool:
+        with self._sinks_lock:
+            return bool(self._sinks)
 
     def publish(self, msg: dict) -> None:
         with self._sinks_lock:
@@ -300,7 +308,7 @@ class UiBridge:
             "modifier_window": c.modifier_window_seconds, "countdown_seconds": c.countdown_seconds,
             "engine": c.speech_engine, "channel": c.dispatch_channel, "backend_url": c.backend_url,
             "mic": None if c.mic_device_index is None else str(c.mic_device_index),
-            "quiet_alerts": c.quiet_alerts,
+            "quiet_alerts": c.quiet_alerts, "live_listening": c.live_listening,
             "device_token_masked": mask_token(c.device_token)}}
 
     def snapshot(self) -> List[dict]:
@@ -310,7 +318,8 @@ class UiBridge:
             pass
         frames = [self.state_msg(), self.link_msg(), self.spool_msg(), self.config_msg(), self._mic_snapshot()]
         extra = [self.node.follower.snapshot(), self.node.conversation.snapshot(),
-                 {"type": "quiet", "on": True} if self.node.quiet else None]
+                 {"type": "quiet", "on": True} if self.node.quiet else None,
+                 self.node.live.snapshot()]
         return frames + [f for f in extra if f]
 
     # ---------------------------------------------------- live feedback
@@ -613,8 +622,14 @@ class UiBridge:
         self.node.button(service if service in SERVICES else None)
 
     def _cmd_false_alarm(self, msg, reply) -> None:
-        if not self.node.follower.false_alarm():
+        if not self.node.false_alarm():
             self._event("error", "no delivered alert to mark as a false alarm", {}, reply)
+
+    def _cmd_stop_listening(self, msg, reply) -> None:
+        self.node.stop_listening()
+
+    def _cmd_listening_shown(self, msg, reply) -> None:
+        self.node.live.screen_shown(msg.get("session"))
 
     def _cmd_answer(self, msg, reply) -> None:
         q, value = msg.get("q"), msg.get("answer")
@@ -641,6 +656,7 @@ class UiBridge:
                 lst = Listener(self.node.cfg, self.node.system, self.node.voice,
                                on_status=self._listener_status, lock=self.node.lock,
                                conversation=self.node.conversation, muted=self.node.listening_muted,
+                               audio_tap=self.node.live,
                                **self.listener_hooks())
             self.node.listener = lst
             self._mic_error = None
@@ -706,6 +722,13 @@ class UiBridge:
                 return self._event("error", "not waiting for a modifier - ignored", {}, reply)
             self.node.system.inject_modifier(phrase)
 
+    def _save_config(self, reply) -> None:
+        try:
+            if self.config_path:
+                self.node.store.save(self.config_path)
+        except OSError as exc:
+            self._event("error", f"config applied but not saved: {exc.strerror or 'io error'}", {}, reply)
+
     def _cmd_set_config(self, msg, reply) -> None:
         new = msg.get("config")
         if not isinstance(new, dict):
@@ -724,6 +747,13 @@ class UiBridge:
         if problems:
             return self._event("error", "config rejected - " + "; ".join(problems), {}, reply)
         n = self.node
+        if clean.get("live_listening") is False:          # off takes effect at once, always
+            n.cfg.live_listening = False
+            n.live.stop("setting_off")
+            if set(clean) == {"live_listening"}:          # saved even during a countdown
+                with n.lock:
+                    self._save_config(reply)
+                return self.publish(self.config_msg())
         with n.lock:
             if n.system.alert.is_active():
                 return self._event("error", "cannot change config during a countdown", {}, reply)
@@ -747,11 +777,7 @@ class UiBridge:
                         n.system.keyword.engine = v
             if "countdown_seconds" in clean:
                 n.system.alert.countdown_seconds = clean["countdown_seconds"]
-            try:
-                if self.config_path:
-                    n.store.save(self.config_path)
-            except OSError as exc:
-                self._event("error", f"config applied but not saved: {exc.strerror or 'io error'}", {}, reply)
+            self._save_config(reply)
         self.publish(self.config_msg())
         self.publish(self.state_msg())
         if "quiet_alerts" in clean:

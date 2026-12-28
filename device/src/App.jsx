@@ -9,6 +9,7 @@ import Settings from './components/Settings.jsx'
 import DevPanel from './components/DevPanel.jsx'
 import Wizard from './components/Wizard.jsx'
 import Unreachable from './components/Unreachable.jsx'
+import ListeningSign from './components/ListeningSign.jsx'
 
 const isTextTarget = (el) =>
   !!el && (['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) || el.isContentEditable)
@@ -70,6 +71,9 @@ export default function App() {
     return () => window.removeEventListener('keydown', down)
   }, [connected, send])
 
+  // shown above every screen: setup, settings, anything
+  const sign = state.listening && <ListeningSign session={state.listening} send={send} />
+
   const firstRun = state.conn === 'open' && needsSetup(state.config) && !setupSkipped
   const showWizard = wizardOpen || firstRun
 
@@ -79,15 +83,18 @@ export default function App() {
 
   if (showWizard) {
     return (
-      <Wizard
-        state={state}
-        dispatch={dispatch}
-        send={send}
-        onClose={() => {
-          setWizardOpen(false)
-          setSetupSkipped(true)
-        }}
-      />
+      <>
+        {sign}
+        <Wizard
+          state={state}
+          dispatch={dispatch}
+          send={send}
+          onClose={() => {
+            setWizardOpen(false)
+            setSetupSkipped(true)
+          }}
+        />
+      </>
     )
   }
 
@@ -101,6 +108,7 @@ export default function App() {
 
   return (
     <div className="shell">
+      {sign}
       <main className="main" id="main">
         {current === 'home' && <Home state={state} send={send} dispatch={dispatch} />}
         {current === 'timeline' && <Timeline events={state.events} />}

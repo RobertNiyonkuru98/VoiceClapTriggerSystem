@@ -33,6 +33,7 @@ from mteas.event_logger import EventLogger
 from mteas.followup import FINAL, FOLLOW_S, AlertFollower
 from mteas.keyword_detector import KeywordDetector
 from mteas.listener import Listener
+from mteas.live_listen import LiveListen
 from mteas.voice import QuietVoice, SilentVoice, Voice
 
 log = logging.getLogger("mteas.node")
@@ -54,6 +55,12 @@ class Node:
                                          blocked=lambda: self.system.alert.is_active())
         self.follower.on_change(self._on_alert_change)
         self.follower.on_change(self.conversation.on_alert)
+        self.live = LiveListen(
+            self.cfg, client, lambda line: self.voice.speak(line, interrupt=False),
+            quiet=lambda: self.quiet, accepted=self._accepted,
+            has_mic=lambda: bool(getattr(self.listener, "has_stream", False)))
+        self.follower.on_poll = self.live.on_status
+        client.listen_allowed = self.live.available
         client.on_delivered = self._on_delivered
         client.on_rejected = self._on_rejected
         logger = EventLogger(log_path)
@@ -90,16 +97,35 @@ class Node:
         """For the current alert only; the next one follows the setting again."""
         self._quiet_choice = (bool(on), time.monotonic())
         if on:
+            self.live.stop("quiet")
             self.voice.stop()
         self.publish_quiet()
 
     def publish_quiet(self) -> None:
+        if self.quiet:
+            self.live.stop("quiet")
         msg = {"type": "quiet", "on": self.quiet}
         for sink in list(self.quiet_sinks):
             sink(msg)
 
+    # ------------------------------------------------------ live listening
+    def _accepted(self, event_id) -> bool:
+        alert = self.follower.snapshot()
+        return bool(alert and alert["status"] == "accepted" and alert["event_id"] == event_id)
+
+    def stop_listening(self) -> None:
+        """The household's "Stop listening to me"."""
+        alert = self.follower.snapshot()
+        self.live.stop_by_household(alert["event_id"] if alert else None)
+
+    def false_alarm(self) -> bool:
+        self.stop_listening()                  # before the server answers
+        return self.follower.false_alarm()
+
     def _on_alert_change(self, msg: dict) -> None:
         status = msg.get("status")
+        if status != "accepted":               # closed, false alarm, or a new alert
+            self.live.stop("closed")
         over = status in FINAL or (status == "cancelled" and self.follower.snapshot() is None)
         if over and self._quiet_choice is not None:
             self._quiet_choice = None
@@ -180,6 +206,7 @@ class Node:
 
     # ------------------------------------------------------------ controls
     def cancel(self) -> None:
+        self.stop_listening()
         with self.lock:
             if self.system.cancel():
                 log.info("CANCEL pressed")
@@ -300,7 +327,7 @@ class Node:
         self.listener = Listener(self.cfg, self.system, self.voice,
                                  on_status=lambda m: log.info(m), lock=self.lock,
                                  conversation=self.conversation, muted=self.listening_muted,
-                                 **self.listener_hooks)
+                                 audio_tap=self.live, **self.listener_hooks)
         problem = self.listener.speech_problem()
         if problem:
             log.error("VOICE TRIGGERS ARE OFF: %s. The HELP button still works.", problem)
@@ -311,6 +338,7 @@ class Node:
         log.info("MTEAS node up - keyword '%s', %d claps, backend %s",
                  self.cfg.keyword, self.cfg.clap_pattern, self.client.base_url)
         self.stop_event.wait()
+        self.live.stop("shutdown")
         self.listener.stop()
         self.flush_pending_alert()
         self.drain()

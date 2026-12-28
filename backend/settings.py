@@ -110,6 +110,17 @@ def get_settings() -> Settings:
     return Settings.from_env()
 
 
+def cors_origins() -> list[str]:
+    """Allowed browser origins. Extra origins via MTEAS_CORS_ORIGINS (comma-separated)."""
+    cfg = get_settings()
+    # The second entry is the Windows desktop app (desktop/): Tauri serves it from this
+    # fixed origin. `.localhost` names only ever resolve to the user's own machine.
+    origins = ["https://voice-clap-trigger-system.vercel.app", "http://tauri.localhost"]
+    if not cfg.is_production:
+        origins += ["http://localhost:5173", "http://127.0.0.1:5173"]
+    return origins + cfg.cors_origins_extra
+
+
 def rate_limit(env_var: str, default: int) -> int:
     """Per-route request cap (requests/minute/IP); 0 disables the limit."""
     raw = os.environ.get(env_var, "").strip()
