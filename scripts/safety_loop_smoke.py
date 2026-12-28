@@ -35,9 +35,10 @@ from websockets.sync.client import connect
 REPO = Path(__file__).resolve().parents[1]
 TOKEN = "dev_kigali_123"                      # demo household seeded outside production
 USERS = {"police": ("responder_police", "police123"), "fire": ("responder_fire", "fire123")}
+QUESTIONS = ("Is anyone hurt?", "What is happening? Fire, medical, or danger?")
 HELP_CLAIM = re.compile(r"on the way|help is coming|help (has|was) |help will", re.I)
 
-# Records what the silent (--simulate) voice would have said.
+# Records what the node would have said (--ui-port gives a real Voice, --simulate alone a silent one).
 SPEECH_SHIM = """\
 import time
 from mteas import voice
@@ -45,7 +46,7 @@ from mteas import voice
 def speak(self, text, interrupt=True):
     print(f"SPOKEN\\t{time.time():.3f}\\t{text}", flush=True)
 
-voice.SilentVoice.speak = speak
+voice.SilentVoice.speak = voice.Voice.speak = speak
 """
 
 
@@ -255,6 +256,72 @@ class Trial:
             self.set_status("fire", event_id, "resolved")
             self.device_status("resolved", event_id, mark)
 
+    # -------------------------------------------------------- conversation
+    def question(self, q, event_id: int, since: int, timeout: float = 30.0):
+        return self.device.wait(f"question {q} for #{event_id}", since, timeout,
+                                type="question", q=q, event_id=event_id)
+
+    def accept_unannounced(self, who: str, event_id: int):
+        """Accept where the device must not speak about it (not counted by honest_wording)."""
+        self.api.call("PATCH", f"/api/events/{event_id}/status", self.tokens[who],
+                      body={"status": "acknowledged"})
+
+    def answers_reach_responders_and_add_fire(self):
+        mark, police, fire = (self.device.mark(), self.responders["police"].mark(),
+                              self.responders["fire"].mark())
+        event_id = self.press_help()
+        self.question("hurt", event_id, mark)
+        self.device.send(type="answer", q="hurt", answer="yes")
+        self.responders["police"].wait("hurt: yes", police, type="answers", id=event_id, answer_hurt="yes")
+        assert not self.responders["fire"].seen(fire, id=event_id)
+        self.question("situation", event_id, mark)
+        self.device.send(type="answer", q="situation", answer="fire")
+        alert = self.responders["fire"].wait("fire alerted", fire, type="emergency_alert", id=event_id)
+        assert alert["also_category"] == "fire" and alert["category"] == "danger", alert
+        self.responders["police"].wait("says fire", police, type="answers", id=event_id,
+                                       answer_situation="fire")
+        self.set_status("fire", event_id, "acknowledged")
+        assert self.device_status("accepted", event_id, mark)["unit"] == "Fire"
+        assert self.event(event_id)["outcome"] == "activated", "police must still have it"
+        self.accept_unannounced("police", event_id)
+        wait_for("police acceptance", lambda: self.event(event_id)["outcome"] == "acknowledged")
+        self.set_status("police", event_id, "resolved")
+        self.device_status("resolved", event_id, mark)
+
+    def unanswered_questions_give_up(self):
+        mark, police = self.device.mark(), self.responders["police"].mark()
+        before = len(self.spoken())
+        event_id = self.press_help()
+        for field in ("answer_hurt", "answer_situation"):
+            self.responders["police"].wait(f"{field}: no answer", police, 60, type="answers",
+                                           id=event_id, **{field: "no_answer"})
+        self.device.wait("questions cleared", mark, type="question", q=None)
+        asked = [line for _, line in self.spoken()[before:] if line in QUESTIONS]
+        # once and one repeat each; an escalation line in between makes it ask once more
+        for q in QUESTIONS:
+            assert 2 <= asked.count(q) <= 3, asked
+        self.set_status("police", event_id, "false_alarm")
+        self.device_status("false_alarm", event_id, mark)
+
+    def quiet_mode_is_screen_only(self):
+        mark, police = self.device.mark(), self.responders["police"].mark()
+        self.device.send(type="button")
+        self.device.wait("countdown", mark, type="state", state="countdown")
+        self.device.send(type="quiet", on=True)
+        self.device.wait("quiet on", mark, type="quiet", on=True)
+        time.sleep(0.3)
+        before = len(self.spoken())
+        event_id = self.device.wait("alert sent", mark, type="alert", status="sent")["event_id"]
+        self.question("hurt", event_id, mark)
+        self.device.send(type="answer", q="hurt", answer="no")
+        self.responders["police"].wait("hurt: no", police, type="answers", id=event_id, answer_hurt="no")
+        self.accept_unannounced("police", event_id)
+        self.device_status("accepted", event_id, mark)
+        self.set_status("police", event_id, "resolved")
+        self.device_status("resolved", event_id, mark)
+        self.device.wait("quiet over", mark, type="quiet", on=False)
+        assert self.spoken()[before:] == [], self.spoken()[before:]
+
     # ------------------------------------------------------------- honesty
     def honest_wording(self, spoken: list[tuple[float, str]]):
         claims = [t for t, line in spoken if HELP_CLAIM.search(line)]
@@ -292,6 +359,10 @@ def run(trial: Trial, spoken_lines) -> int:
         ("cancel sends no alert", trial.cancel_sends_nothing),
         ("button during a countdown gives one alert", trial.button_during_countdown_is_one_alert),
         ("voice-simulated alerts still work", trial.voice_simulated_alert),
+        ("answers reach responders; a fire answer adds fire, police keeps it",
+         trial.answers_reach_responders_and_add_fire),
+        ("unanswered questions: one repeat, then 'no answer'", trial.unanswered_questions_give_up),
+        ("quiet mode: screen only, answers still work", trial.quiet_mode_is_screen_only),
         ("spoken and screen text never claim help before acceptance",
          lambda: trial.honest_wording(spoken_lines())),
     ]
@@ -388,6 +459,7 @@ def main() -> int:
             assert out, "no spoken lines were captured"
             return out
 
+        trial.spoken = spoken
         failed = run(trial, spoken)
         if failed:
             for name in ("backend", "node"):

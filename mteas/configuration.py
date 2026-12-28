@@ -36,6 +36,7 @@ class Configuration:
     responder_email: str = ""            # recipient of email dispatch
     backend_url: str = "https://mteas-backend.onrender.com"  # MTEAS backend API base URL (FR7.1)
     device_token: str = ""               # Unique token linking this device to a registered household (FR7.1)
+    quiet_alerts: bool = False           # alerts are screen only: no speech, no listening
     auto_calibrate_on_start: bool = True  # recalibrate threshold from ambient noise every "Start Listening"
     categories: Dict[str, List[str]] = field(
         default_factory=lambda: dict(DEFAULT_CATEGORIES)

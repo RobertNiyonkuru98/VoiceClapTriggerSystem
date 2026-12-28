@@ -1,4 +1,4 @@
-import { ALERT_STATUSES } from './alertText.js'
+import { ALERT_STATUSES, QUESTIONS } from './alertText.js'
 
 // Pure state reducer for the device screen. No React, no DOM: unit-tested with node --test.
 // Actions are either a server frame (has a string `type`) or a local action (type starts with "ui/").
@@ -19,6 +19,8 @@ export const initialState = {
   link: { status: 'offline', household: null },
   spool: 0,
   alert: null, // { status, event_id, unit } from the engine
+  question: null, // { q, event_id } while the engine is asking
+  quiet: false, // screen only: no speech, no listening
   events: [], // newest first
   config: null,
   level: 0,
@@ -57,7 +59,9 @@ export function reduce(state, action) {
   switch (action.type) {
     case 'ui/conn':
       // the engine re-sends an active alert on connect, so never keep a stale one
-      return { ...state, conn: action.status, alert: action.status === 'open' ? null : state.alert }
+      return action.status === 'open'
+        ? { ...state, conn: action.status, alert: null, question: null, quiet: false }
+        : { ...state, conn: action.status }
     case 'ui/close_alert':
       return { ...state, alert: null }
     case 'alert':
@@ -71,6 +75,13 @@ export function reduce(state, action) {
             },
           }
         : state
+    case 'question':
+      return {
+        ...state,
+        question: Object.hasOwn(QUESTIONS, action.q) ? { q: action.q, event_id: num(action.event_id) } : null,
+      }
+    case 'quiet':
+      return { ...state, quiet: action.on === true }
     case 'ui/clear_link_result':
       return { ...state, linkResult: null }
     case 'ui/clear_test_result':

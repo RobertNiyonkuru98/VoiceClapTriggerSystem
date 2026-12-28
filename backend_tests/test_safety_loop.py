@@ -121,7 +121,8 @@ def test_device_status_shape_and_auth(client, police):
     before = client.portal.call(_last_seen)
     assert _status(client, eid).json() == {
         "id": eid, "status": "sent", "category": "danger", "responder_unit": None,
-        "accepted_at": None, "escalated": False}
+        "accepted_at": None, "escalated": False,
+        "answers": {"hurt": None, "situation": None}}
     assert client.portal.call(_last_seen) == before          # polling is not a heartbeat
     assert client.get(f"/api/devices/alerts/{eid}").status_code == 401
     assert _status(client, eid, {"X-Device-Token": "bogus"}).status_code == 401

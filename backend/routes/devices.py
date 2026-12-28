@@ -11,17 +11,20 @@ GET  /api/devices/alerts/{event_id}              what happened to my alert? (pol
 POST /api/devices/alerts/{event_id}/false-alarm  the resident says it was a mistake
 Both take X-Device-Token and only see the caller's own household (otherwise 404).
 Neither updates last_seen.
+POST /api/devices/alerts/{event_id}/answers      what the resident answered ("is anyone hurt?")
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
-from sqlalchemy import update
+from sqlalchemy import or_, update
 
+from backend.answers import also_category, answer_fields, roles_for
 from backend.database import get_db, Household, Event, User
 from backend.escalation import is_escalated
 from backend.ratelimit import limit
@@ -122,15 +125,84 @@ async def _own_event(event_id: int, household: Household, db: AsyncSession) -> E
 async def device_alert(event_id: int, household: Household = Depends(_device_household),
                        db: AsyncSession = Depends(get_db)):
     event = await _own_event(event_id, household, db)
+    name, accepted_at = event.responder_name, event.responded_at
+    category = event.category
+    status = _DEVICE_STATUS.get(event.outcome, "sent")
+    if event.outcome == "activated" and event.also_responded_at:
+        # the added service accepted first: a responder really is coming
+        name, accepted_at, status = event.also_responder_name, event.also_responded_at, "accepted"
+        category = also_category(event.category, event.answer_situation)
     unit = None
-    if event.responded_at:
-        role = (await db.execute(select(User.role).where(
-            User.username == event.responder_name))).scalar()
-        unit = _ROLE_UNITS.get(role) or _CATEGORY_UNITS.get(event.category or "")
-    return {"id": event.id, "status": _DEVICE_STATUS.get(event.outcome, "sent"),
+    if accepted_at:
+        role = (await db.execute(select(User.role).where(User.username == name))).scalar()
+        unit = _ROLE_UNITS.get(role) or _CATEGORY_UNITS.get(category or "")
+    return {"id": event.id, "status": status,
             "category": event.category, "responder_unit": unit,
-            "accepted_at": event.responded_at,
+            "accepted_at": accepted_at,
+            "answers": {"hurt": event.answer_hurt, "situation": event.answer_situation},
             "escalated": is_escalated(event.outcome, event.created_at)}
+
+
+class Answer(BaseModel):
+    question: Literal["hurt", "situation"]
+    answer: Literal["yes", "no", "fire", "medical", "danger", "no_answer"]
+
+
+_ANSWERS = {"hurt": ("yes", "no", "no_answer"),
+            "situation": ("fire", "medical", "danger", "no_answer")}
+
+
+@router.post("/devices/alerts/{event_id}/answers", summary="Resident answers a question",
+             dependencies=[Depends(limit("answers", "MTEAS_RL_ANSWERS", 30))])
+async def device_answer(event_id: int, body: Answer,
+                        household: Household = Depends(_device_household),
+                        db: AsyncSession = Depends(get_db)):
+    """Idempotent. The first real answer stays (only "no_answer" can be replaced), so
+    a later answer can never take a service away again."""
+    if body.answer not in _ANSWERS[body.question]:
+        raise HTTPException(status_code=422, detail="That answer does not fit the question")
+    event = await _own_event(event_id, household, db)
+    if event.outcome not in ("activated", "acknowledged"):
+        raise HTTPException(status_code=409, detail="This alert is closed")
+    column = getattr(Event, f"answer_{body.question}")
+    free = column.is_(None)
+    if body.answer != "no_answer":
+        free = or_(free, column == "no_answer")
+    stored = (await db.execute(
+        update(Event)
+        .where(Event.id == event.id, Event.outcome.in_(("activated", "acknowledged")), free)
+        .values({column: body.answer})
+        .returning(Event.id)
+    )).first()
+    await db.commit()
+    await db.refresh(event)
+    if stored:
+        write_log("INFO", "devices", f"Event #{event_id} answer {body.question}: {body.answer}")
+        await _announce_answer(event, household, body.question)
+    return {"id": event.id, "stored": bool(stored),
+            "answers": {"hurt": event.answer_hurt, "situation": event.answer_situation}}
+
+
+async def _announce_answer(event: Event, household: Household, question: str) -> None:
+    added = also_category(event.category, event.answer_situation)
+    if question == "situation" and added:
+        # to the added service this is a new incident: send all of it, so its console alarms
+        ts = datetime.fromisoformat(event.timestamp)
+        await manager.broadcast(
+            {"type": "emergency_alert", "id": event.id, "timestamp": event.timestamp,
+             "created_at": event.created_at.isoformat(), "keyword": event.keyword,
+             "clap_count": event.clap_count, "category": event.category or "general",
+             "modifier_phrase": event.modifier_phrase, "outcome": event.outcome,
+             "responder_name": event.responder_name, "responded_at": event.responded_at,
+             "escalated": False, **answer_fields(event),
+             "stale": datetime.now(timezone.utc) - ts
+             > timedelta(seconds=get_settings().stale_alert_seconds),
+             "location": {"owner_name": household.owner_name, "address": household.address,
+                          "lat": household.lat, "lng": household.lng, "phone": household.phone}},
+            roles=CATEGORY_ROLES[added],
+        )
+    await manager.broadcast({"type": "answers", "id": event.id, **answer_fields(event)},
+                            roles=roles_for(event))
 
 
 @router.post("/devices/alerts/{event_id}/false-alarm", summary="Resident reports a false alarm",
@@ -143,17 +215,17 @@ async def device_false_alarm(event_id: int, household: Household = Depends(_devi
         update(Event)
         .where(Event.id == event.id, Event.outcome.in_(("activated", "acknowledged")))
         .values(outcome="false_alarm")
-        .returning(Event.responder_name, Event.responded_at, Event.category)
+        .returning(Event.responder_name, Event.responded_at, Event.category, Event.answer_situation)
     )).first()
     if updated is None:
         await db.rollback()
         raise HTTPException(status_code=409, detail="This alert can no longer be marked a false alarm")
     await db.commit()
     write_log("INFO", "devices", f"Event #{event_id} marked false alarm by the resident")
-    responder_name, responded_at, category = updated
+    responder_name, responded_at = updated.responder_name, updated.responded_at
     await manager.broadcast(
         {"type": "status_update", "id": event_id, "outcome": "false_alarm",
          "responder_name": responder_name, "responded_at": responded_at, "source": "resident"},
-        roles=CATEGORY_ROLES.get(category or "") or None,
+        roles=roles_for(updated),
     )
     return {"id": event_id, "status": "false_alarm"}

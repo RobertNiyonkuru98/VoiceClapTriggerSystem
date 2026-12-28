@@ -4,7 +4,7 @@ import { CheckCircle, BellRing, BellOff, Navigation, TriangleAlert, WifiOff } fr
 import BaseMap from '../../components/BaseMap';
 import { isButton, triggerText } from '../../components/alertText';
 import { PhoneNumber, Timeline } from './cadParts';
-import { whatText, duration, clockTime } from './cadText';
+import { whatText, duration, clockTime, categoryName, isForRole, viewFor, answerLines } from './cadText';
 
 // --- Sound Alarm Helper ----------------------------------------------------
 const beepBase64 = "data:audio/wav;base64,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"
@@ -53,12 +53,6 @@ const DEFAULT_SOP_STEPS = [
   { key: 'arrived', label: 'Arrived on scene' },
 ];
 
-// Police responders serve both "police" and "danger" (button presses use "danger").
-function isForRole(category, role) {
-  const prefix = role.split('_')[0];
-  return category === prefix || (prefix === 'police' && category === 'danger');
-}
-
 // --- Delayed-alert detection -------------------------------------------------
 // Mirrors the server's WS `stale` flag (>5 min between the event and its arrival)
 // so REST-loaded incidents behave the same after a reload.
@@ -100,7 +94,9 @@ function directionsUrl(location) {
 // ---------------------------------------------------------------------------
 
 export default function LiveFeed({ user, setUser }) {
-  const [alerts, setAlerts] = useState([]);
+  const [stored, setAlerts] = useState([]); // as the server sends them
+  // What this console shows: an added service sees its own acceptance state.
+  const alerts = useMemo(() => stored.map(a => viewFor(a, user.role)), [stored, user.role]);
   const [loading, setLoading] = useState(true);
   const [alarmActive, setAlarmActive] = useState(false);
   const [now, setNow] = useState(() => Date.now());
@@ -131,12 +127,13 @@ export default function LiveFeed({ user, setUser }) {
       .then(res => {
         const prevById = new Map(alertsRef.current.map(a => [a.id, a]));
         const myAlerts = res.data
-          .filter(a => isForRole(a.category, user.role))
+          .filter(a => isForRole(a, user.role))
           .map(a => markStale(a, prevById.get(a.id)));
         setAlerts(myAlerts);
         setLoadError(false);
         setLastUpdate(Date.now());
-        const fresh = myAlerts.filter(a => !prevById.has(a.id) && a.outcome !== 'acknowledged');
+        const fresh = myAlerts.map(a => viewFor(a, user.role))
+          .filter(a => !prevById.has(a.id) && a.outcome !== 'acknowledged');
         if (alarmOnNew && fresh.length > 0) triggerAlarm(fresh[0]);
       })
       .catch(e => { console.error(e); setLoadError(true); });
@@ -200,10 +197,10 @@ export default function LiveFeed({ user, setUser }) {
           if (wasDown) refetchAlerts(true);
         } else if (data.type === 'emergency_alert') {
           // Only accept if matches my role category
-          if (isForRole(data.category, user.role)) {
+          if (isForRole(data, user.role)) {
             const newAlert = { ...data, stale: data.stale === true };
             setAlerts(prev => prev.some(a => a.id === newAlert.id) ? prev : [newAlert, ...prev]);
-            triggerAlarm(newAlert);
+            triggerAlarm(viewFor(newAlert, user.role));
           }
         } else if (data.type === 'status_update') {
           // Multi-unit awareness: another responder (possibly on a different
@@ -222,6 +219,10 @@ export default function LiveFeed({ user, setUser }) {
               ? { ...a, outcome: data.outcome, responder_name: data.responder_name, responded_at: data.responded_at }
               : a));
           }
+        } else if (data.type === 'answers') {
+          // The resident answered, or an added service accepted.
+          const { type: _type, id, ...fields } = data;
+          setAlerts(prev => prev.map(a => a.id === id ? { ...a, ...fields } : a));
         } else if (data.type === 'escalation') {
           setAlerts(prev => prev.map(a => a.id === data.id ? { ...a, escalated: true } : a));
         }
@@ -234,13 +235,14 @@ export default function LiveFeed({ user, setUser }) {
       .then(res => {
         // Only accept if matches my role category
         const myAlerts = res.data
-          .filter(a => isForRole(a.category, user.role))
+          .filter(a => isForRole(a, user.role))
           .map(a => markStale(a));
         setAlerts(myAlerts);
         setLastUpdate(Date.now());
         // If there are unacknowledged alerts, trigger alarm
-        if (myAlerts.some(a => a.outcome !== 'acknowledged')) {
-          triggerAlarm(myAlerts[0]);
+        const waiting = myAlerts.map(a => viewFor(a, user.role)).find(a => a.outcome !== 'acknowledged');
+        if (waiting) {
+          triggerAlarm(waiting);
         }
       })
       .catch(e => { console.error(e); setLoadError(true); })
@@ -256,7 +258,7 @@ export default function LiveFeed({ user, setUser }) {
     if (!mutedRef.current) playAlarm();
 
     if (Notification.permission === 'granted') {
-      new Notification(`NEW ${alert.category.toUpperCase()} EMERGENCY!`, {
+      new Notification(`NEW ${categoryName(alert.added ? { category: alert.also_category } : alert).toUpperCase()} EMERGENCY!`, {
         body: `${isButton(alert) ? 'Button pressed. ' : ''}Location: ${alert.location?.address || 'Unknown'}`,
       });
     }
@@ -295,7 +297,12 @@ export default function LiveFeed({ user, setUser }) {
         status: 'acknowledged',
         responder_name: user.username
       });
-      setAlerts(prev => prev.map(a => a.id === id ? { ...a, outcome: 'acknowledged', responder_name: user.username } : a));
+      setAlerts(prev => prev.map(a => {
+        if (a.id !== id) return a;
+        return viewFor(a, user.role).added
+          ? { ...a, also_responder_name: user.username }
+          : { ...a, outcome: 'acknowledged', responder_name: user.username };
+      }));
       setSelectedId(id);
 
       // Stop alarm if no more unacknowledged alerts
@@ -391,9 +398,9 @@ export default function LiveFeed({ user, setUser }) {
   // Memoised on position only: the one-second ticker must not reset the map under the user.
   const loc = selected?.location;
   const markers = useMemo(() => (loc ? [{
-    id: selected.id, lat: loc.lat, lng: loc.lng, type: selected.category === 'danger' ? 'police' : selected.category,
+    id: selected.id, lat: loc.lat, lng: loc.lng, type: selected.added ? selected.also_category : selected.category === 'danger' ? 'police' : selected.category,
     label: `Incident #${selected.id}`, sublabel: loc.address, meta: { Phone: loc.phone },
-  }] : []), [selected?.id, selected?.category, loc?.lat, loc?.lng, loc?.address, loc?.phone]); // eslint-disable-line react-hooks/exhaustive-deps
+  }] : []), [selected?.id, selected?.category, selected?.also_category, loc?.lat, loc?.lng, loc?.address, loc?.phone]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // "Review and accept": runs after the chosen incident has rendered.
   useEffect(() => {
@@ -550,6 +557,7 @@ export default function LiveFeed({ user, setUser }) {
                       <span className="qrow-time">{isUnacked ? 'Waiting' : 'Open'} {duration(a.created_at, now)}</span>
                     </span>
                     <span className="qrow-where">{a.location?.address || 'Unknown location'}</span>
+                    {answerLines(a).length > 0 && <span className="cad-answers">{answerLines(a).join(' · ')}</span>}
                     <span className="qrow-line">
                       <span className="cad-actions"><StateChips alert={a} me={user.username} /></span>
                       <span className="muted">#{a.id}</span>
@@ -577,6 +585,18 @@ export default function LiveFeed({ user, setUser }) {
                     <h3>{whatText(selected)}</h3>
                     <div className="cad-where">{selected.location?.address || 'Unknown location'}</div>
                   </div>
+                  {answerLines(selected).length > 0 && (
+                    <div className="cad-answers" role="status">
+                      {answerLines(selected).map(line => <strong key={line}>{line}</strong>)}
+                    </div>
+                  )}
+                  {selected.also_category && (
+                    <div className="muted">
+                      {categoryName({ category: selected.also_category })} also alerted by the resident's answer
+                      {selected.also_responder_name ? `: accepted by ${selected.also_responder_name}` : ': not accepted yet'}
+                      {selected.added ? `. ${categoryName(selected)} keeps the incident and closes it.` : ''}
+                    </div>
+                  )}
                   <div className="cad-contact">
                     <strong>{selected.location?.owner_name || 'Unknown resident'}</strong>
                     <PhoneNumber phone={selected.location?.phone} />
@@ -599,7 +619,7 @@ export default function LiveFeed({ user, setUser }) {
                         <Navigation size={16} aria-hidden="true" /> Directions
                       </a>
                     )}
-                    {(selectedIsUnacked || selectedIsMine) && (
+                    {(selectedIsUnacked || selectedIsMine) && !selected.added && (
                       confirmFalseId === selected.id ? (
                         <span role="group" aria-label="Confirm false alarm" className="cad-confirm">
                           Close #{selected.id} as a false alarm?
@@ -621,7 +641,7 @@ export default function LiveFeed({ user, setUser }) {
 
                 <div className="cad-cols">
                   <div className="cad-col">
-                    {selectedIsMine && (
+                    {selectedIsMine && !selected.added && (
                       <div className="cad-box">
                         <h3>{nextStep ? `Next: ${nextStep.label}` : 'All steps done. Resolve the incident.'}</h3>
                         <div>
@@ -678,7 +698,6 @@ export default function LiveFeed({ user, setUser }) {
                       <h3>Alert details</h3>
                       {selected.modifier_phrase && <div><span className="muted">Said:</span> “{selected.modifier_phrase}”</div>}
                       <div><span className="muted">Trigger:</span> {isButton(selected) ? 'Panic button pressed' : triggerText(selected)}</div>
-                      {selected.dispatch_text && <div className="muted">{selected.dispatch_text}</div>}
                     </div>
                   </div>
 

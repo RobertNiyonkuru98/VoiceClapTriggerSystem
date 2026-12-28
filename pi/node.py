@@ -26,13 +26,14 @@ import uuid
 from mteas import messages
 from mteas.backend_client import BackendClient
 from mteas.configuration import ConfigStore
+from mteas.conversation import Conversation
 from mteas.dispatch import build_dispatch, format_dispatch
 from mteas.emergency_system import EmergencySystem
 from mteas.event_logger import EventLogger
-from mteas.followup import AlertFollower
+from mteas.followup import FINAL, FOLLOW_S, AlertFollower
 from mteas.keyword_detector import KeywordDetector
 from mteas.listener import Listener
-from mteas.voice import SilentVoice, Voice
+from mteas.voice import QuietVoice, SilentVoice, Voice
 
 log = logging.getLogger("mteas.node")
 
@@ -42,11 +43,17 @@ class Node:
         self.store = store
         self.cfg = store.current
         self.client = client
-        self.voice = voice
+        self._quiet_choice: tuple | None = None     # (on, when): the person's choice for this alert
+        self.quiet_sinks: list = []
+        self.voice = QuietVoice(voice, lambda: self.quiet)
         self.lock = threading.RLock()          # guards the (non thread-safe) engine
         self.stop_event = threading.Event()
         self.led = None
         self.follower = AlertFollower(client, self._say, stop_event=self.stop_event)
+        self.conversation = Conversation(client, self.voice, stop_event=self.stop_event,
+                                         blocked=lambda: self.system.alert.is_active())
+        self.follower.on_change(self._on_alert_change)
+        self.follower.on_change(self.conversation.on_alert)
         client.on_delivered = self._on_delivered
         client.on_rejected = self._on_rejected
         logger = EventLogger(log_path)
@@ -62,7 +69,41 @@ class Node:
         self.heartbeat_interval = 60.0
 
     def _say(self, text: str, interrupt: bool = True) -> None:
+        self.conversation.interrupt()          # status speech comes before questions
         self.voice.speak(text, interrupt=interrupt)
+
+    # ---------------------------------------------------------- quiet mode
+    @property
+    def quiet(self) -> bool:
+        choice = self._quiet_choice
+        if choice is not None and time.monotonic() - choice[1] < FOLLOW_S:
+            return choice[0]
+        return self.cfg.quiet_alerts
+
+    def alert_open(self) -> bool:
+        return self.system.alert.is_active() or self.follower.snapshot() is not None
+
+    def listening_muted(self) -> bool:
+        return self.quiet and self.alert_open()
+
+    def set_quiet(self, on: bool) -> None:
+        """For the current alert only; the next one follows the setting again."""
+        self._quiet_choice = (bool(on), time.monotonic())
+        if on:
+            self.voice.stop()
+        self.publish_quiet()
+
+    def publish_quiet(self) -> None:
+        msg = {"type": "quiet", "on": self.quiet}
+        for sink in list(self.quiet_sinks):
+            sink(msg)
+
+    def _on_alert_change(self, msg: dict) -> None:
+        status = msg.get("status")
+        over = status in FINAL or (status == "cancelled" and self.follower.snapshot() is None)
+        if over and self._quiet_choice is not None:
+            self._quiet_choice = None
+            self.publish_quiet()
 
     def _on_delivered(self, payload: dict, event_id) -> None:
         if payload.get("outcome") == "activated":
@@ -76,6 +117,7 @@ class Node:
     def _on_event(self, name: str, data: dict) -> None:
         cfg = self.cfg
         if name == "countdown_start":
+            self.conversation.interrupt()
             self._led(True)
             self.voice.speak(f"Emergency alert in {data.get('seconds')} seconds. "
                              f"Category: {data.get('category') or 'general'}. Press cancel to abort.")
@@ -258,6 +300,7 @@ class Node:
 
         self.listener = Listener(self.cfg, self.system, self.voice,
                                  on_status=lambda m: log.info(m), lock=self.lock,
+                                 conversation=self.conversation, muted=self.listening_muted,
                                  **self.listener_hooks)
         self.listener.start()
         log.info("MTEAS node up - keyword '%s', %d claps, backend %s",

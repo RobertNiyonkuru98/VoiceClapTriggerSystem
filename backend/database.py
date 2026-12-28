@@ -67,6 +67,13 @@ class Event(Base):
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
     # Device-generated key so a retried/replayed alert is stored and broadcast only once.
     client_event_id = Column(String, nullable=True)
+    # What the resident answered after the alert: "yes"/"no" and "fire"/"medical"/"danger",
+    # or "no_answer"; NULL = not asked (or not yet).
+    answer_hurt = Column(String, nullable=True)
+    answer_situation = Column(String, nullable=True)
+    # A second service brought in by the answer accepts separately from the original one.
+    also_responder_name = Column(String, nullable=True)
+    also_responded_at = Column(String, nullable=True)
 
     __table_args__ = (
         Index("uq_events_device_client_event", "device_id", "client_event_id", unique=True),

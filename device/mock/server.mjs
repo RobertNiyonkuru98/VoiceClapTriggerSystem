@@ -91,6 +91,13 @@ async function followUp(run) {
   if (run === alertRun && alert?.status === 'escalated') pushAlert('accepted', 'health')
 }
 
+let question = null
+let quiet = false
+const ask = (eventId, q) => {
+  question = q ? { type: 'question', q, event_id: eventId } : null
+  all(question || { type: 'question', q: null, event_id: null })
+}
+
 async function deliver(category) {
   const run = ++alertRun
   pushAlert('sending', null, null)
@@ -98,6 +105,7 @@ async function deliver(category) {
     ev('sent', 'Alert sent', { category })
     pushAlert('sent', null, run)
     followUp(run)
+    ask(run, 'hurt')
   } else {
     pushAlert('queued')
     spool += 1
@@ -222,8 +230,17 @@ function handle(ws, m) {
       if (st.state === 'countdown') return
       return void runFlow(++flowId, { skipInput: true, category: 'danger' })
     case 'false_alarm':
-      if (alert?.event_id != null) pushAlert('false_alarm')
+      if (alert?.event_id != null) {
+        ask(null, null)
+        pushAlert('false_alarm')
+      }
       return
+    case 'answer':
+      if (question?.q === m.q) ask(question.event_id, m.q === 'hurt' ? 'situation' : null)
+      return
+    case 'quiet':
+      quiet = m.on === true
+      return all({ type: 'quiet', on: quiet })
     case 'simulate':
       return void simulate()
     case 'inject_keyword':
@@ -303,6 +320,8 @@ wss.on('connection', (ws) => {
   send(ws, { type: 'state', required: config.required_claps, ...st })
   send(ws, micFrame())
   if (alert) send(ws, alert)
+  if (question) send(ws, question)
+  if (quiet) send(ws, { type: 'quiet', on: true })
   ws.on('message', (raw) => {
     try {
       const m = JSON.parse(raw.toString())

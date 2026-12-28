@@ -44,7 +44,7 @@ CONFIG_KEYS = {
     "clap_window": "clap_window_seconds", "modifier_window": "modifier_window_seconds",
     "countdown_seconds": "countdown_seconds", "engine": "keyword_engine",
     "channel": "dispatch_channel", "backend_url": "backend_url",
-    "mic": "mic_device_index",
+    "mic": "mic_device_index", "quiet_alerts": "quiet_alerts",
 }
 LEVEL_SCALE = 5000.0           # energy -> 0..1 (a guess, same scale as calibration)
 LEVEL_INTERVAL_S = 0.1         # ~10 level frames per second
@@ -97,7 +97,14 @@ VALIDATORS: Dict[str, Callable[[Any], Any]] = {
     "backend_url": lambda v: _valid_url(v),
     "device_token": lambda v: _str(v, maxlen=200),
     "mic": lambda v: _mic(v),
+    "quiet_alerts": lambda v: _bool(v),
 }
+
+
+def _bool(v):
+    if not isinstance(v, bool):
+        raise ValueError("must be true or false")
+    return v
 
 
 def _mic(v):
@@ -223,6 +230,8 @@ class UiBridge:
         self.node.listener_hooks.update(self.listener_hooks())
         self.node.system.logger.on_log(self._on_logger)
         self.node.follower.on_change(self.publish)
+        self.node.conversation.on_change(self.publish)
+        self.node.quiet_sinks.append(self.publish)
         nl = logging.getLogger("mteas.node")
         if nl.getEffectiveLevel() > logging.INFO:     # the tap needs INFO records
             nl.setLevel(logging.INFO)
@@ -287,6 +296,7 @@ class UiBridge:
             "modifier_window": c.modifier_window_seconds, "countdown_seconds": c.countdown_seconds,
             "engine": c.keyword_engine, "channel": c.dispatch_channel, "backend_url": c.backend_url,
             "mic": None if c.mic_device_index is None else str(c.mic_device_index),
+            "quiet_alerts": c.quiet_alerts,
             "device_token_masked": mask_token(c.device_token)}}
 
     def snapshot(self) -> List[dict]:
@@ -295,8 +305,9 @@ class UiBridge:
         except Exception:
             pass
         frames = [self.state_msg(), self.link_msg(), self.spool_msg(), self.config_msg(), self._mic_snapshot()]
-        alert = self.node.follower.snapshot()
-        return frames + [alert] if alert else frames
+        extra = [self.node.follower.snapshot(), self.node.conversation.snapshot(),
+                 {"type": "quiet", "on": True} if self.node.quiet else None]
+        return frames + [f for f in extra if f]
 
     # ---------------------------------------------------- live feedback
     def listener_hooks(self) -> dict:
@@ -581,6 +592,17 @@ class UiBridge:
         if not self.node.follower.false_alarm():
             self._event("error", "no delivered alert to mark as a false alarm", {}, reply)
 
+    def _cmd_answer(self, msg, reply) -> None:
+        q, value = msg.get("q"), msg.get("answer")
+        if not (isinstance(q, str) and isinstance(value, str)
+                and self.node.conversation.answer(q, value)):
+            self._event("error", "that question is not being asked - answer ignored", {}, reply)
+
+    def _cmd_quiet(self, msg, reply) -> None:
+        if not isinstance(msg.get("on"), bool):
+            return self._event("error", "quiet needs a boolean 'on'", {}, reply)
+        self.node.set_quiet(msg["on"])
+
     def _cmd_get_config(self, msg, reply) -> None:
         reply(self.config_msg())
 
@@ -594,6 +616,7 @@ class UiBridge:
                 from mteas.listener import Listener
                 lst = Listener(self.node.cfg, self.node.system, self.node.voice,
                                on_status=self._listener_status, lock=self.node.lock,
+                               conversation=self.node.conversation, muted=self.node.listening_muted,
                                **self.listener_hooks())
             self.node.listener = lst
             self._mic_error = None
@@ -704,6 +727,8 @@ class UiBridge:
                 self._event("error", f"config applied but not saved: {exc.strerror or 'io error'}", {}, reply)
         self.publish(self.config_msg())
         self.publish(self.state_msg())
+        if "quiet_alerts" in clean:
+            n.publish_quiet()
         if "mic" in clean:
             self._publish_mic_if_changed()
         if "device_token" in clean or "backend_url" in clean:
