@@ -1,5 +1,6 @@
 """UI bridge tests: fake engine/client, no mic, no network beyond loopback."""
 import json
+import logging
 import os
 import tempfile
 import time
@@ -124,6 +125,12 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(cd["countdown_total"], 10)
         self.assertEqual(cd["countdown"], 9)
         self.assertEqual(cd["category"], "fire")
+
+    def test_delivered_alert_clears_a_stale_offline_badge(self):
+        self.assertTrue(wait_for(lambda: self.bridge.link_msg()["status"] == "linked"))
+        self.bridge._set_link("offline")
+        logging.getLogger("mteas.node").info("backend: %s", "delivered")
+        self.assertTrue(wait_for(lambda: self.bridge.link_msg()["status"] == "linked"))
 
     def test_token_masking(self):
         self.assertEqual(mask_token(TOKEN), "*" * (len(TOKEN) - 4) + TOKEN[-4:])

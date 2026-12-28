@@ -167,7 +167,8 @@ class AlertFollower:
                     self._set("false_alarm", messages.FALSE_ALARM)
                 else:
                     self.say(messages.FALSE_ALARM_FAILED, interrupt=False)
-                    self._publish(self._msg(a))     # unchanged: lets the screen leave "working"
+                    # unchanged status; the screen must show that it did not work
+                    self._publish({**self._msg(a), "false_alarm_failed": True})
 
         threading.Thread(target=run, daemon=True).start()
         return True

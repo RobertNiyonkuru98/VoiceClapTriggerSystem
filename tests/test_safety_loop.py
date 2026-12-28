@@ -203,6 +203,7 @@ class FollowUpTests(unittest.TestCase):
         self.assertTrue(self.f.false_alarm())
         self.assertTrue(wait_for(lambda: messages.FALSE_ALARM_FAILED in self.lines))
         self.assertEqual(self.f.snapshot()["status"], "sent")
+        self.assertTrue(wait_for(lambda: self.frames[-1].get("false_alarm_failed")))
         self.client.false_ok = True
         self.assertTrue(self.f.false_alarm())
         self.assertTrue(wait_for(lambda: self.statuses()[-1] == "false_alarm"))
