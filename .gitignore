@@ -40,3 +40,6 @@ Thumbs.db
 
 # ── PlantUML tooling (jar only — .puml source and rendered .png are tracked) ──
 plantUML.jar
+
+# written by scripts/start-local.ps1
+scripts/.local-run.json
