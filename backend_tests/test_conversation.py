@@ -123,9 +123,14 @@ def test_same_service_or_danger_adds_nobody(client, who):
         assert _event(client, who["admin"], eid)["also_category"] is None
 
 
-def test_general_alert_goes_to_the_named_service(client, who):
+def test_unsorted_alert_can_be_accepted_by_any_service(client, who):
+    for service in ("police", "fire", "health"):
+        eid = _button(client, category=None, keyword="help")
+        assert _patch(client, eid, who[service], "acknowledged").status_code == 200
+
+
+def test_general_alert_stays_open_to_the_named_service(client, who):
     eid = _button(client, category=None, keyword="help")
-    assert _patch(client, eid, who["fire"], "acknowledged").status_code == 403
     _answer(client, eid, "situation", "fire")
     assert _patch(client, eid, who["fire"], "acknowledged").status_code == 200
     assert _event(client, who["fire"], eid)["outcome"] == "acknowledged"

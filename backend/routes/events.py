@@ -149,7 +149,10 @@ async def update_event_status(
 
     # Only a responder for this event's category (or an admin) may act on it.
     is_admin = user["role"] == "admin"
-    allowed = roles_for(event) if event.answer_situation else _CATEGORY_ROLES.get(event.category or "", [])
+    if event.category in _CATEGORY_ROLES:
+        allowed = roles_for(event) if event.answer_situation else _CATEGORY_ROLES[event.category]
+    else:   # unsorted: every service was alerted, so any of them may take it
+        allowed = sorted({role for roles in _CATEGORY_ROLES.values() for role in roles})
     if not is_admin and user["role"] not in (allowed or []):
         # "general" incidents (no service of their own) are open to a service an answer named
         named = {"fire": "fire_responder", "medical": "health_responder"}.get(event.answer_situation or "")
