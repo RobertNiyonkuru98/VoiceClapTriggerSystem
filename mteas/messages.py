@@ -17,6 +17,9 @@ FAILED = "Your alert could not be sent. Shout for someone nearby."
 CANCELLED = "Alert cancelled. No one was alerted."
 CANCELLED_EARLIER_OPEN = "New alert cancelled. Your earlier alert is still open."
 FALSE_ALARM = "Marked as a false alarm."
+# Someone else closed it: the person may still need help, so tell them what to do.
+FALSE_ALARM_BY_OTHERS = ("This alert was marked as a false alarm. "
+                         "If you still need help, press HELP.")
 FALSE_ALARM_FAILED = "Could not mark it as a false alarm."
 RESOLVED = "This alert is closed."
 TEST_MODE = "Test mode. Nothing was sent."

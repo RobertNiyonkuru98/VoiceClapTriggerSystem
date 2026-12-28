@@ -50,6 +50,8 @@ class AlertFollower:
     @staticmethod
     def _msg(a: dict) -> dict:
         msg = {"type": "alert", "status": a["status"], "event_id": a["event_id"], "unit": a["unit"]}
+        if a.get("by_others"):          # not the resident's own "false alarm"
+            msg["by_others"] = True
         if a.get("service"):            # the screen shows that service's sign
             msg["service"] = a["service"]
         return msg
@@ -132,7 +134,11 @@ class AlertFollower:
             elif status in ("resolved", "cancelled"):
                 self._set("resolved", messages.RESOLVED)
             elif status == "false_alarm":
-                self._set("false_alarm", messages.FALSE_ALARM)
+                if a.get("marking"):        # the resident's own request is on its way
+                    self._set("false_alarm", messages.FALSE_ALARM)
+                else:
+                    self._set("false_alarm", messages.FALSE_ALARM_BY_OTHERS,
+                              interrupt=True, by_others=True)
             elif status == "sent" and data.get("escalated") is True and not a["escalated"] and a["status"] == "sent":
                 self._set("escalated", messages.ESCALATED, escalated=True)
 
@@ -158,6 +164,7 @@ class AlertFollower:
             if (a is None or a["status"] not in _FALSE_ALARM_OK_FROM or a["event_id"] is None
                     or not hasattr(self.client, "false_alarm")):
                 return False
+            a["marking"] = True
 
         def run():
             try:
@@ -165,6 +172,7 @@ class AlertFollower:
             except Exception:
                 ok = False
             with self._lock:
+                a["marking"] = False
                 if not self._live(a):
                     return
                 if ok:

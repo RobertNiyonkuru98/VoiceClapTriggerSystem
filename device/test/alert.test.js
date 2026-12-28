@@ -48,3 +48,10 @@ test('cancelling a second countdown does not claim no one was alerted', () => {
   const s = reduce(initialState, frame('cancelled', { earlier_open: true }))
   assert.equal(alertText(s.alert).line, 'New alert cancelled. Your earlier alert is still open.')
 })
+
+test('a false alarm by someone else tells the person to press HELP', () => {
+  const theirs = reduce(initialState, frame('false_alarm', { by_others: true })).alert
+  assert.match(alertText(theirs).line, /press HELP/)
+  const own = reduce(initialState, frame('false_alarm')).alert
+  assert.equal(alertText(own).line, 'Marked as a false alarm.')
+})

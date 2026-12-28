@@ -77,6 +77,7 @@ export function reduce(state, action) {
               unit: typeof action.unit === 'string' && action.unit ? action.unit : null,
               ...serviceOf(action.service),
               ...(action.earlier_open === true ? { earlierOpen: true } : {}),
+              ...(action.by_others === true ? { byOthers: true } : {}),
               ...(action.false_alarm_failed === true ? { falseAlarmFailed: true } : {}),
             },
           }
