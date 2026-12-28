@@ -4,6 +4,7 @@ import { alertSteps } from '../lib/homeView.js'
 import { msg } from '../lib/protocol.js'
 import Icon from './Icon.jsx'
 import ServiceSign from './ServiceSign.jsx'
+import StateArt from './StateArt.jsx'
 import StepRow from './StepRow.jsx'
 
 export default function AlertStatus({ alert, send, onClose, quiet }) {
@@ -14,7 +15,7 @@ export default function AlertStatus({ alert, send, onClose, quiet }) {
   return (
     <div className="alert-card" data-status={alert.status}>
       <div className={`panel panel--${alert.status}`}>
-        <Icon name={t.icon} className="panel-icon" />
+        <StateArt name={t.icon} />
         {/* quiet: a screen reader must not speak either */}
         <div role="status" aria-live={quiet ? 'off' : 'assertive'}>
           {alert.status === 'accepted' && <p className="state-word">Help is coming</p>}

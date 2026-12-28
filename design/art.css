@@ -1,0 +1,25 @@
+/* The state pictures (design/art). Ink follows the text colour of the surface; --art-bg is
+   that surface. Motion only shows that something is going on: no state depends on it. */
+.art { display: block; width: 100%; max-width: 240px; margin: 0 auto; flex-shrink: 0; }
+.art svg { display: block; width: 100%; height: 100%; overflow: visible; fill: none; stroke: currentColor; stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; }
+.art .k { fill: var(--art-bg, var(--mt-bg)); }
+.art .f { fill: currentColor; stroke: none; }
+.art .knock { stroke: var(--art-bg, var(--mt-bg)); }
+.art .bar { stroke-width: 9; }
+.art .road { stroke-dasharray: 2 16; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .art .road { animation: art-road 0.9s linear infinite; }
+  .art .an-wave { animation: art-wave 2.4s ease-in-out infinite; }
+  .art .an-2 { animation-delay: 0.4s; }
+  .art .an-3 { animation-delay: 0.8s; }
+  .art .an-drive { animation: art-drive 4s cubic-bezier(0.3, 0.6, 0.4, 1) infinite; }
+  .art .an-hand { transform-box: view-box; transform-origin: 50% 100%; transform-box: fill-box; animation: art-turn 6s linear infinite; }
+  .art .an-clap-l { animation: art-clap 1.4s ease-in-out infinite; }
+  .art .an-clap-r path { animation: art-clap 1.4s ease-in-out infinite; }
+}
+@keyframes art-road { to { stroke-dashoffset: -18; } }
+@keyframes art-wave { 50% { opacity: 0.25; } }
+@keyframes art-drive { from { transform: translateX(-12px); } 80%, to { transform: translateX(30px); } }
+@keyframes art-turn { to { transform: rotate(360deg); } }
+@keyframes art-clap { 50% { transform: translateX(7px); } }

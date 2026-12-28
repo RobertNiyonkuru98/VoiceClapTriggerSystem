@@ -1,5 +1,6 @@
 import { eventSentence, formatTime } from '../lib/sentences.js'
 import Icon from './Icon.jsx'
+import StateArt from './StateArt.jsx'
 
 const ICONS = {
   keyword: 'action-hear',
@@ -18,9 +19,10 @@ export default function Timeline({ events }) {
       <p className="eyebrow">Event timeline</p>
       <h1 id="tl-title">What the device heard</h1>
       {events.length === 0 ? (
-        <p className="muted empty">
-          <Icon name="state-empty" />
-          Nothing yet. Events appear here as they happen.</p>
+        <div className="empty">
+          <StateArt name="state-empty" />
+          <p className="muted">Nothing yet. Events appear here as they happen.</p>
+        </div>
       ) : (
         <ol className="timeline">
           {events.map((ev) => (

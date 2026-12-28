@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import Icon from './Icon.jsx'
+import StateArt from './StateArt.jsx'
 
 export default function Unreachable({ conn, retryAt, url, onRetry }) {
   const [now, setNow] = useState(() => Date.now())
@@ -14,7 +14,7 @@ export default function Unreachable({ conn, retryAt, url, onRetry }) {
   return (
     <main className="center-screen">
       <div className="panel panel--unreachable" role="alert">
-        <Icon name={lost ? 'state-unreachable' : 'state-loading'} className="panel-icon" />
+        <StateArt name={lost ? 'state-unreachable' : 'state-loading'} />
         <h1 className="state-word">{lost ? 'This screen is not connected' : 'Connecting'}</h1>
         {lost && <p className="panel-line">Shout for someone nearby.</p>}
       </div>

@@ -1,10 +1,10 @@
-import Icon from './Icon.jsx'
+import StateArt from './StateArt.jsx'
 
 // The top of the home screen: shape, words, one line.
 export default function StatePanel({ tone, icon, title, line, quiet, children }) {
   return (
     <div className={`panel panel--${tone}`}>
-      <Icon name={icon} className="panel-icon" />
+      <StateArt name={icon} />
       <h1 id="state-word" className="state-word">
         {title}
       </h1>

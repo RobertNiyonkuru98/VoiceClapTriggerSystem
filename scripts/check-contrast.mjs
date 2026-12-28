@@ -32,6 +32,7 @@ const ratio = (a, b) => {
 // [foreground, background, minimum]. 4.5 = text, 3 = key shapes and outlines.
 const PAIRS = [
   ['text', 'bg', 4.5], ['text', 'fill', 4.5], ['text-muted', 'bg', 4.5], ['text-muted', 'fill', 4.5],
+  ['text', 'page', 4.5], ['text-muted', 'page', 4.5], ['outline', 'page', 3], ['focus', 'page', 3],
   ['on-ready', 'ready-bg', 4.5], ['on-action', 'action-bg', 4.5], ['on-help', 'help-bg', 4.5],
   ['on-stop', 'stop-bg', 4.5], ['on-waiting', 'waiting-bg', 4.5], ['on-escalated', 'escalated-bg', 4.5],
   ['on-coming', 'coming-bg', 4.5], ['outline', 'bg', 3], ['focus', 'bg', 3],

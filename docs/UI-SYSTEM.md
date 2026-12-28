@@ -2,7 +2,7 @@
 
 The identity is "Direction B: Icyapa (the sign)": heavy outlines, flat solid colour, and a fixed
 shape for each service. Tokens live in `design/tokens.css`, icons in `design/icons/`, the font in
-`design/fonts/`. Nothing imports them yet; `docs/UI_REBUILD_PLAN.md` says in what order they will.
+`design/fonts/`. Both web apps use them. State pictures are in `design/art/`, styled by `design/art.css`.
 
 ## Rules
 
@@ -55,12 +55,26 @@ Sentence case. Capitals only on HELP, STOP and the desk state tags.
 ## Space and shape
 
 - Spacing steps: 4, 8, 12, 16, 24, 32, 48 (`--mt-space-1` to `--mt-space-7`).
-- Outlines: 4 px ink around tiles, buttons and panels; 2 px for table rows.
 - Corners: 14 px for tiles and buttons, 8 px for small squares. Signs keep their own shape.
-- No shadows, gradients or blur.
+- No blur and no gradients. Depth has three layers: the page (`--mt-page`), flat white plates on it
+  (1 to 2 px `--mt-divider` edge), and pressable plates with a 2 px ink edge and a solid lip under them
+  (`--mt-lip`, `--mt-edge*`) that goes flat when pressed. If it has a lip, it can be pressed.
+- Thick ink (4 px and more) is kept for things that must stand out: the question card, answer keys and
+  the failed and saved states.
+- Coloured state plates, HELP and STOP carry an inner keyline, like a road sign.
+- Large plates use `--mt-radius-large` (22 px).
 - Focus: 4 px `--mt-focus` outline, offset 2 px. On a blue or ink surface use a white outline.
-- Motion: none needed to understand a state. The countdown ring may move. Respect
-  `prefers-reduced-motion`. Nothing flashes more than three times a second.
+- Motion: none needed to understand a state. The countdown ring, the state pictures, loading rows and
+  a short rise when a state changes may move. All of it is off under `prefers-reduced-motion`. Nothing
+  flashes more than three times a second.
+
+## State pictures
+
+`design/art/<state-icon-name>.svg`: one original line picture per state, for people who do not read.
+No words, no emblems, no red cross. Ink follows the surface's text colour and `--art-bg` is the
+surface, so one file works on white, blue, yellow, green and at night. The words next to it always
+say the same, and the picture is hidden from screen readers. Small icons (`design/icons/`) stay for
+rows, tags and buttons. Motion classes: `an-wave`, `an-drive`, `an-hand`, `an-clap-l/r`, `road`.
 
 ## Service signs
 
