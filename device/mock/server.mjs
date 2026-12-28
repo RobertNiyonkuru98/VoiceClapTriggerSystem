@@ -156,7 +156,7 @@ function cancelFlow() {
   if (!wasActive) return
   ev('cancelled', 'Cancelled', {})
   pushAlert('cancelled', null, null)
-  pushState({ state: 'cancelled', countdown: null, countdown_total: null, message: 'Cancelled - nothing was sent', category: null })
+  pushState({ state: 'cancelled', countdown: null, countdown_total: null, message: 'Cancelled - no one was alerted', category: null })
   const id = flowId
   wait(3000).then(() => id === flowId && reset())
 }

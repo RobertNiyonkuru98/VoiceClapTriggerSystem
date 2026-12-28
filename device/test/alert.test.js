@@ -26,6 +26,8 @@ test('only "accepted" says help is coming', () => {
   }
   assert.equal(alertText(frame('accepted', { unit: 'police' })).line, 'A police responder accepted. Help is on the way.')
   assert.equal(alertText(frame('accepted')).line, 'A responder accepted. Help is on the way.')
+  assert.equal(alertText(frame('accepted', { unit: 'Control room' })).line, 'The control room accepted. Help is on the way.')
+  assert.equal(alertText(frame('cancelled')).line, 'Alert cancelled. No one was alerted.')
 })
 
 test('false alarm only for a delivered, open alert', () => {

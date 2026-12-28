@@ -50,7 +50,7 @@ test('mics + mic config round trip (string id), calibration without hardware end
   assert.equal(fold(cal.filter((f) => f.type === 'config')).config.mic, null)
 })
 
-test('cancelled run: countdown numbers, cancelled screen, timeline says nothing was sent and never "Alert sent"', () => {
+test('cancelled run: countdown numbers, cancelled screen, timeline says no one was alerted and never "Alert sent"', () => {
   const frames = step('simulate_cancel')
   const cd = frames.find((f) => f.type === 'state' && f.state === 'countdown')
   const s = fold([cd])
@@ -60,7 +60,7 @@ test('cancelled run: countdown numbers, cancelled screen, timeline says nothing 
   const end = fold(frames)
   assert.equal(end.engine.state, 'idle')
   const sentences = end.events.map(eventSentence)
-  assert.ok(sentences.includes('Cancelled - nothing was sent'), sentences.join(' | '))
+  assert.ok(sentences.includes('Cancelled - no one was alerted'), sentences.join(' | '))
   assert.ok(!sentences.some((t) => t.startsWith('Alert sent')), sentences.join(' | '))
   assert.ok(sentences.includes('Countdown started - alert in 3 seconds'), sentences.join(' | '))
 })

@@ -71,7 +71,7 @@ export default function Home({ state, send, dispatch }) {
     s === 'sent'
       ? ''
       : s === 'cancelled'
-        ? 'Nothing was sent.'
+        ? 'No one was alerted.'
         : s === 'waiting_modifier'
           ? 'Say Health, Fire or Police.'
           : s === 'countdown'

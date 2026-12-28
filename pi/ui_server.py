@@ -848,6 +848,7 @@ class UiServer:
         return None
 
     async def _handler(self, ws) -> None:
+        from websockets.exceptions import ConnectionClosed
         loop = asyncio.get_running_loop()
         queue: asyncio.Queue = asyncio.Queue(maxsize=500)
 
@@ -864,12 +865,17 @@ class UiServer:
         self.bridge.add_sink(put)
 
         async def pump():
-            while True:
-                await ws.send(json.dumps(await queue.get()))
+            try:
+                while True:
+                    await ws.send(json.dumps(await queue.get()))
+            except ConnectionClosed:
+                pass                # the reader below sees the same close
         task = asyncio.ensure_future(pump())
         try:
             async for raw in ws:
                 self.bridge.handle_message(raw, put)
+        except ConnectionClosed as exc:  # a tab closed or reloaded: a normal disconnect
+            log.debug("UI client disconnected: %s", exc)
         finally:
             task.cancel()
             self.bridge.remove_sink(put)

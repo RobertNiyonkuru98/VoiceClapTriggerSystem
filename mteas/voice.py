@@ -1,6 +1,10 @@
 """Non-blocking text-to-speech used by the GUI and the headless Pi node (Qt-free)."""
 from __future__ import annotations
 
+import logging
+
+log = logging.getLogger("mteas.voice")
+
 
 class Voice:
     """Non-blocking TTS feedback (decision D9). A daemon worker thread
@@ -21,8 +25,10 @@ class Voice:
             e.setProperty("rate", 150)
             self._engine = e
             _threading.Thread(target=self._worker, daemon=True).start()
-        except Exception:
+        except Exception as exc:
             self._engine = None
+            log.warning("Speech is off: text-to-speech could not start (%s: %s)",
+                        type(exc).__name__, exc)
 
     def _worker(self) -> None:
         while True:
