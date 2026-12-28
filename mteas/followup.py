@@ -55,6 +55,8 @@ class AlertFollower:
             msg["by_others"] = True
         if a.get("service"):            # the screen shows that service's sign
             msg["service"] = a["service"]
+        if a.get("named"):              # the person already said what is happening
+            msg["named"] = a["named"]
         return msg
 
     def snapshot(self) -> Optional[dict]:
@@ -74,11 +76,12 @@ class AlertFollower:
         self._publish(self._msg(self._cur))
 
     # -------------------------------------------------------- alert journey
-    def begin(self, key: str, service: Optional[str] = None) -> None:
+    def begin(self, key: str, service: Optional[str] = None, named: Optional[str] = None) -> None:
         with self._lock:
             self._known.add(key)
             self._cur = {"key": key, "status": "sending", "event_id": None, "unit": None,
-                         "since": None, "escalated": False, "service": service}
+                         "since": None, "escalated": False, "service": service,
+                         "named": named}
             self._set("sending", messages.SENDING, interrupt=True)
 
     def delivered(self, key: Optional[str], event_id: Optional[int]) -> None:

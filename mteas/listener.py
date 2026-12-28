@@ -117,6 +117,8 @@ class Listener:
         self.audio_tap = audio_tap
         self.has_stream = False
         self._carry: List[bytes] = []
+        self._answer_key = None                  # which asking of which question we are on
+        self._answer_tail: List[bytes] = []      # end of the last answer recording
         self._lock = lock or nullcontext()
         self._running = False
         self._thread: Optional[threading.Thread] = None
@@ -343,22 +345,33 @@ class Listener:
         """Listen for a fixed answer word. Never feeds the engine."""
         self._window("idle", None)
         token = self._answer_token()
-        self._flush(stream, cfg, int(0.3 / bd) + 1)     # tail of our own voice
-        frames: List[bytes] = []
-        start = self.clock()
-        while (self.clock() - start < cfg.modifier_window_seconds and self._running
-               and self._answer_token() == token):
-            data = stream.read(cfg.mic_block_size)
-            self.on_mic_level(block_energy(data))
-            frames.append(data)
-        if (getattr(self.voice, "generation", 0) != spoken or self.muted()
-                or self._answer_token() != token):
-            return
-        answers = messages.ANSWER_WORDS.get(token[1], {}).values() if token else []
-        words = [w for ws in answers for w in ws]
-        phrase = self._while_blocked(stream, cfg, lambda: self._recognise(frames, words))
-        if phrase:
-            self.conversation.heard(token, phrase)
+        key = (token, spoken)
+        if key != self._answer_key:
+            self._answer_key, self._answer_tail = key, []
+            self._flush(stream, cfg, int(0.3 / bd) + 1)     # tail of our own voice
+        started = getattr(self.conversation, "capture_started", None)
+        capture = started() if started else None
+        try:
+            # the last second again: an answer may straddle two recordings
+            frames: List[bytes] = list(self._answer_tail)
+            start = self.clock()
+            while (self.clock() - start < cfg.modifier_window_seconds and self._running
+                   and self._answer_token() == token):
+                data = stream.read(cfg.mic_block_size)
+                self.on_mic_level(block_energy(data))
+                frames.append(data)
+            self._answer_tail = frames[-int(1.0 / bd):]
+            if (getattr(self.voice, "generation", 0) != spoken or self.muted()
+                    or self._answer_token() != token):
+                return
+            answers = messages.ANSWER_WORDS.get(token[1], {}).values() if token else []
+            words = [w for ws in answers for w in ws]
+            phrase = self._while_blocked(stream, cfg, lambda: self._recognise(frames, words))
+            if phrase:
+                self.conversation.heard(token, phrase)
+        finally:
+            if capture is not None:
+                self.conversation.capture_done(capture)
 
     def _inject(self, expected_state: str, fn, *args) -> bool:
         """Call an inject_* method only if the engine is still in `expected_state`
