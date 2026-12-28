@@ -1,0 +1,26 @@
+"""Every line the device says about an alert, in one place (easy to translate).
+
+Honesty rule: never say help is coming before a responder has ACCEPTED the alert.
+The device screen has its own copy of these lines in device/src/lib/alertText.js.
+"""
+from __future__ import annotations
+
+from typing import Optional
+
+SENDING = "Sending your alert."
+DELIVERED = "Your alert was received. Waiting for a responder."
+ESCALATED = "No answer yet. We are still trying."
+QUEUED = ("No connection. Your alert is saved and we keep trying. "
+          "If you can, shout for someone nearby.")
+# The server refused the alert for good, or it could not be saved: nothing will be retried.
+FAILED = "Your alert could not be sent. Shout for someone nearby."
+CANCELLED = "Alert cancelled. Nothing was sent."
+FALSE_ALARM = "Marked as a false alarm."
+FALSE_ALARM_FAILED = "Could not mark it as a false alarm."
+RESOLVED = "This alert is closed."
+TEST_MODE = "Test mode. Nothing was sent."
+
+
+def accepted(unit: Optional[str] = None) -> str:
+    who = f"A {unit} responder" if unit else "A responder"
+    return f"{who} accepted. Help is on the way."

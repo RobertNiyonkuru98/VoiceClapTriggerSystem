@@ -104,3 +104,9 @@ Notes
 | Bar always **Quiet** / claps never register | The clap **threshold is too high** (marked as a line on the bar). Move closer, raise the input volume, then run **Calibrate** in a quiet room; or lower the threshold in Settings. |
 | Bar moves, **Heard** stays empty | No internet (Google engine), or speech too short/quiet. Check the node log for `Listener error`. |
 | Chip says **Simulated (no mic)** | The node was started with `--simulate`. Restart without it. |
+
+## Safety loop (HELP button and alert follow-up)
+- UI to engine: `{"type":"button"}` (HELP button or key H: same 8 s cancellable countdown) and `{"type":"false_alarm"}`.
+- Engine to UI: `{"type":"alert","status":"sending|queued|failed|sent|accepted|escalated|resolved|cancelled|false_alarm","event_id":int|null,"unit":str|null}`; also sent on connect while an alert is active.
+- Screen lines live in `src/lib/alertText.js`, spoken lines in `mteas/messages.py`. Only `accepted` may say help is coming.
+- Optional GPIO HELP button: `python -m pi.node ... --help-pin 27`.

@@ -46,6 +46,21 @@ export default function App() {
     }
   }, [inCountdown, send])
 
+  // H = the HELP button, never while typing
+  const connected = state.conn === 'open'
+  useEffect(() => {
+    if (!connected) return undefined
+    const down = (e) => {
+      if (isTextTarget(e.target) || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
+      if (e.key === 'h' || e.key === 'H') {
+        send({ type: 'button' })
+        setTab('home')
+      }
+    }
+    window.addEventListener('keydown', down)
+    return () => window.removeEventListener('keydown', down)
+  }, [connected, send])
+
   const firstRun = state.conn === 'open' && needsSetup(state.config) && !setupSkipped
   const showWizard = wizardOpen || firstRun
 
@@ -78,7 +93,7 @@ export default function App() {
   return (
     <div className="shell">
       <main className="main" id="main">
-        {current === 'home' && <Home state={state} send={send} />}
+        {current === 'home' && <Home state={state} send={send} dispatch={dispatch} />}
         {current === 'timeline' && <Timeline events={state.events} />}
         {current === 'settings' && (
           <Settings
