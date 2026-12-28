@@ -3,6 +3,7 @@ import axios from 'axios';
 import { MapPin, Navigation, TrendingUp, Users, X } from 'lucide-react';
 import BaseMap from '../../components/BaseMap';
 import { useToast } from '../../components/ToastContext';
+import { isButton } from '../../components/alertText';
 
 // Single source of truth for category colours: used by the chart bars and legend.
 const ALERT_CATEGORIES = [
@@ -111,6 +112,7 @@ export default function Overview() {
   const facts = [
     { label: 'Active / pending', value: pending, color: pending > 0 ? 'var(--color-amber)' : undefined },
     { label: 'Responded', value: stats?.responded || 0 },
+    { label: 'False alarms', value: stats?.false_alarm || 0 },
     { label: 'Incidents logged', value: stats?.total || 0 },
     { label: 'Avg. response', value: fmtSecs(stats?.avg_response_seconds), note: 'SRS target ≤ 8s' },
   ];
@@ -254,7 +256,7 @@ export default function Overview() {
               </div>
             )}
             <div style={{ fontSize: 11, color: 'var(--color-muted)', marginTop: 'var(--space-5)', fontStyle: 'italic', padding: 'var(--space-5)', background: 'var(--color-tint)', borderRadius: 'var(--radius-control)', border: '1px solid var(--color-rule)' }}>
-              {selectedIncident.dispatch_text || `Emergency keyword triggered: "${selectedIncident.keyword}"`}
+              {selectedIncident.dispatch_text || (isButton(selectedIncident) ? 'Button pressed' : `Emergency keyword triggered: "${selectedIncident.keyword}"`)}
             </div>
           </aside>
         )}

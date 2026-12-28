@@ -32,6 +32,21 @@ h1 { font-size: 28px; margin: 4px 0 12px; }
 .btn--cancel:focus-visible { outline-color: var(--color-ink); outline-offset: 4px; }
 .btn-hint { font: 500 12px var(--font-ui); letter-spacing: 0.04em; opacity: 0.9; }
 
+/* HELP button: large, ink on tile so it never competes with the clay CANCEL */
+.btn--help { background: var(--color-ink); border-color: var(--color-ink); color: var(--color-tile); min-height: 96px; min-width: 300px; font-size: 32px; letter-spacing: 0.12em; flex-shrink: 0; }
+.alert-card + .btn--help { margin-top: var(--space-6); }
+
+/* Alert status card: one tone (clay OR amber OR green) per card */
+.alert-card { width: 100%; max-width: 520px; display: flex; flex-direction: column; align-items: center; gap: var(--space-5); padding: var(--space-7); border: 3px solid var(--color-rule); border-radius: var(--radius-tile); background: var(--color-tile); color: var(--color-ink); }
+.alert-card--pending { border-color: var(--color-amber); }
+.alert-card--ok { border-color: var(--color-action); }
+.alert-card--bad { border-color: var(--color-accent); }
+.alert-icon { width: 72px; height: 72px; fill: none; stroke: currentColor; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+.alert-line { font: 500 28px/1.3 var(--font-display); }
+.alert-confirm { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-4); }
+.alert-question { width: 100%; font-weight: 600; font-size: 18px; }
+.alert-close { border-color: var(--color-tile); }
+
 /* Home */
 .home { display: flex; flex-direction: column; align-items: center; text-align: center; }
 .home .topline { width: 100%; }

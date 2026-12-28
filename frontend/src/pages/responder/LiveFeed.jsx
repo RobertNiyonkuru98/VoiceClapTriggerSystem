@@ -2,6 +2,8 @@ import { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 import { CheckCircle, BellRing, Navigation, FileText } from 'lucide-react';
 import BaseMap from '../../components/BaseMap';
+import EscalatedBadge from '../../components/EscalatedBadge';
+import { isButton, triggerText } from '../../components/alertText';
 
 // --- Sound Alarm Helper ----------------------------------------------------
 const beepBase64 = "data:audio/wav;base64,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"
@@ -47,6 +49,12 @@ const DEFAULT_SOP_STEPS = [
   { key: 'enRoute', label: 'Unit En Route' },
   { key: 'arrived', label: 'Arrived on Scene' },
 ];
+
+// Police responders serve both "police" and "danger" (button presses use "danger").
+function isForRole(category, role) {
+  const prefix = role.split('_')[0];
+  return category === prefix || (prefix === 'police' && category === 'danger');
+}
 
 // --- Wait-time aging badge ---------------------------------------------------
 function waitBadge(createdAt, now) {
@@ -106,6 +114,7 @@ export default function LiveFeed({ user, setUser }) {
   const [now, setNow] = useState(() => Date.now());
   const [notesDraft, setNotesDraft] = useState({});
   const [conflictMsg, setConflictMsg] = useState('');
+  const [confirmFalseId, setConfirmFalseId] = useState(null);
   const [connState, setConnState] = useState('ok'); // 'ok' | 'lost' | 'expired'
   const [selectedId, setSelectedId] = useState(null);
   const [lastUpdate, setLastUpdate] = useState(() => Date.now());
@@ -119,12 +128,11 @@ export default function LiveFeed({ user, setUser }) {
   // Returns the promise so callers can chain; alarmOnNew re-alarms for incidents
   // we had not seen before (e.g. missed while the socket was down).
   const refetchAlerts = (alarmOnNew = false) => {
-    const rolePrefix = user.role.split('_')[0];
     return axios.get(`/api/events?outcome=activated,acknowledged`)
       .then(res => {
         const prevById = new Map(alertsRef.current.map(a => [a.id, a]));
         const myAlerts = res.data
-          .filter(a => a.category === rolePrefix || (a.category === 'police' && rolePrefix === 'police'))
+          .filter(a => isForRole(a.category, user.role))
           .map(a => markStale(a, prevById.get(a.id)));
         setAlerts(myAlerts);
         const fresh = myAlerts.filter(a => !prevById.has(a.id) && a.outcome !== 'acknowledged');
@@ -191,8 +199,7 @@ export default function LiveFeed({ user, setUser }) {
           if (wasDown) refetchAlerts(true);
         } else if (data.type === 'emergency_alert') {
           // Only accept if matches my role category
-          const rolePrefix = user.role.split('_')[0];
-          if (data.category === rolePrefix || (data.category === 'police' && rolePrefix === 'police')) {
+          if (isForRole(data.category, user.role)) {
             const newAlert = { ...data, stale: data.stale === true };
             setAlerts(prev => prev.some(a => a.id === newAlert.id) ? prev : [newAlert, ...prev]);
             triggerAlarm(newAlert);
@@ -201,13 +208,21 @@ export default function LiveFeed({ user, setUser }) {
           // Multi-unit awareness: another responder (possibly on a different
           // browser) acknowledged/resolved an incident -- reflect it live so
           // this console never shows a stale "still incoming" alert.
-          if (data.outcome === 'resolved') {
+          if (data.outcome === 'resolved' || data.outcome === 'false_alarm') {
+            const gone = alertsRef.current.find(a => a.id === data.id);
             setAlerts(prev => prev.filter(a => a.id !== data.id));
+            if (gone && data.outcome === 'false_alarm') {
+              setConflictMsg(`Incident #${data.id} was marked a false alarm${data.source === 'resident' ? ' by the resident' : ''}.`);
+              // Don't keep ringing for an incident that no longer exists.
+              if (!alertsRef.current.some(a => a.id !== data.id && a.outcome !== 'acknowledged')) silenceAlarm();
+            }
           } else {
             setAlerts(prev => prev.map(a => a.id === data.id
               ? { ...a, outcome: data.outcome, responder_name: data.responder_name, responded_at: data.responded_at }
               : a));
           }
+        } else if (data.type === 'escalation') {
+          setAlerts(prev => prev.map(a => a.id === data.id ? { ...a, escalated: true } : a));
         }
       };
     };
@@ -216,10 +231,9 @@ export default function LiveFeed({ user, setUser }) {
     // Fetch initial active alerts
     axios.get(`/api/events?outcome=activated,acknowledged`)
       .then(res => {
-        const rolePrefix = user.role.split('_')[0];
-        // Only accept if matches my role category (or police fallback for testing)
+        // Only accept if matches my role category
         const myAlerts = res.data
-          .filter(a => a.category === rolePrefix || (a.category === 'police' && rolePrefix === 'police'))
+          .filter(a => isForRole(a.category, user.role))
           .map(a => markStale(a));
         setAlerts(myAlerts);
         setLastUpdate(Date.now());
@@ -241,7 +255,7 @@ export default function LiveFeed({ user, setUser }) {
 
     if (Notification.permission === 'granted') {
       new Notification(`NEW ${alert.category.toUpperCase()} EMERGENCY!`, {
-        body: `Location: ${alert.location?.address || 'Unknown'}`,
+        body: `${isButton(alert) ? 'Button pressed. ' : ''}Location: ${alert.location?.address || 'Unknown'}`,
       });
     }
 
@@ -302,7 +316,30 @@ export default function LiveFeed({ user, setUser }) {
       setAlerts(prev => prev.filter(a => a.id !== id));
       setNotesDraft(prev => { const next = { ...prev }; delete next[id]; return next; });
     } catch (e) {
-      console.error(e);
+      if (e.response?.status === 409) {
+        setConflictMsg(e.response.data?.detail || 'This incident has changed.');
+        refetchAlerts();
+      } else {
+        console.error(e);
+      }
+    }
+  };
+
+  const handleFalseAlarm = async (id) => {
+    setConflictMsg('');
+    setConfirmFalseId(null);
+    try {
+      await axios.patch(`/api/events/${id}/status`, { status: 'false_alarm', notes: notesDraft[id] || '' });
+      setAlerts(prev => prev.filter(a => a.id !== id));
+      if (!alertsRef.current.some(a => a.id !== id && a.outcome !== 'acknowledged')) silenceAlarm();
+    } catch (e) {
+      if (e.response?.status === 409 || e.response?.status === 403) {
+        setConflictMsg(e.response.data?.detail || 'This incident has changed.');
+        refetchAlerts();
+      } else {
+        setConflictMsg('Could not mark the false alarm. Please try again.');
+        console.error(e);
+      }
     }
   };
 
@@ -438,7 +475,9 @@ export default function LiveFeed({ user, setUser }) {
                     </div>
                     <div style={{ fontSize: 10, color: 'var(--color-muted)' }}>
                       #{a.id} · {isUnacked ? 'Unacknowledged' : `Acknowledged by ${a.responder_name || 'unit'}`}
+                      {isButton(a) ? ' · Button pressed' : ''}
                     </div>
+                    {isUnacked && a.escalated && <div style={{ marginTop: 4 }}><EscalatedBadge /></div>}
                   </button>
                 );
               })
@@ -465,13 +504,14 @@ export default function LiveFeed({ user, setUser }) {
                     {selected.location?.address || 'Unknown location'}
                   </div>
                   {selected.stale && <div style={{ marginTop: 6 }}><DelayedBadge alert={selected} /></div>}
+                  {selectedIsUnacked && selected.escalated && <div style={{ marginTop: 6 }}><EscalatedBadge /></div>}
                 </div>
 
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 'var(--space-3)', borderTop: '1px solid var(--color-rule)', paddingTop: 'var(--space-4)' }}>
                   <Fact label="Resident" value={selected.location?.owner_name} />
                   <Fact label="Phone" value={selected.location?.phone} mono />
                   <Fact label="Reported" value={selected.modifier_phrase ? `“${selected.modifier_phrase}”` : '—'} />
-                  <Fact label="Trigger" value={`"${selected.keyword}" · ${selected.clap_count} clap${selected.clap_count === 1 ? '' : 's'}`} mono />
+                  <Fact label="Trigger" value={triggerText(selected)} mono />
                 </div>
 
                 {selected.dispatch_text && (
@@ -492,6 +532,23 @@ export default function LiveFeed({ user, setUser }) {
                     <a className="btn btn-outline" href={selectedDir} target="_blank" rel="noopener noreferrer">
                       <Navigation size={14} /> Directions
                     </a>
+                  )}
+                  {(selectedIsUnacked || selected.responder_name === user.username) && (
+                    confirmFalseId === selected.id ? (
+                      <span role="group" aria-label="Confirm false alarm" style={{ display: 'flex', gap: 'var(--space-3)', alignItems: 'center', flexWrap: 'wrap' }}>
+                        <span style={{ fontSize: 12, fontWeight: 600 }}>Close #{selected.id} as a false alarm?</span>
+                        <button type="button" className="btn btn-outline" onClick={() => handleFalseAlarm(selected.id)}>
+                          Yes, false alarm
+                        </button>
+                        <button type="button" className="btn btn-outline" autoFocus onClick={() => setConfirmFalseId(null)}>
+                          Keep incident
+                        </button>
+                      </span>
+                    ) : (
+                      <button type="button" className="btn btn-outline" onClick={() => setConfirmFalseId(selected.id)}>
+                        Mark false alarm
+                      </button>
+                    )
                   )}
                 </div>
 

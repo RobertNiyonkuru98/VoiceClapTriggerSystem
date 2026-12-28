@@ -15,7 +15,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from backend import syslog
+from backend import escalation, syslog
 from backend.database import init_db
 from backend.settings import get_settings, validate_startup
 from backend.routes.dispatch import router as dispatch_router
@@ -31,10 +31,12 @@ async def lifespan(app: FastAPI):
     validate_startup()
     await init_db()
     await syslog.start()
+    escalation_task = escalation.start()
     print("[MTEAS] Database initialised. Backend ready.")
     try:
         yield
     finally:
+        await escalation.stop(escalation_task)
         await syslog.stop()
 
 

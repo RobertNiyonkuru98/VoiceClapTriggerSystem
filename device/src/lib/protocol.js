@@ -1,6 +1,8 @@
 // Client -> server frame builders (the only place frames are shaped).
 export const msg = {
   cancel: () => ({ type: 'cancel' }),
+  button: () => ({ type: 'button' }),
+  falseAlarm: () => ({ type: 'false_alarm' }),
   start: () => ({ type: 'start' }),
   stop: () => ({ type: 'stop' }),
   simulate: () => ({ type: 'simulate' }),

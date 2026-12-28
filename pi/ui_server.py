@@ -222,6 +222,7 @@ class UiBridge:
         # Observation hooks for a Listener built by Node.run (or by "start" below).
         self.node.listener_hooks.update(self.listener_hooks())
         self.node.system.logger.on_log(self._on_logger)
+        self.node.follower.on_change(self.publish)
         nl = logging.getLogger("mteas.node")
         if nl.getEffectiveLevel() > logging.INFO:     # the tap needs INFO records
             nl.setLevel(logging.INFO)
@@ -293,7 +294,9 @@ class UiBridge:
             self._spool = self.node.client.pending()
         except Exception:
             pass
-        return [self.state_msg(), self.link_msg(), self.spool_msg(), self.config_msg(), self._mic_snapshot()]
+        frames = [self.state_msg(), self.link_msg(), self.spool_msg(), self.config_msg(), self._mic_snapshot()]
+        alert = self.node.follower.snapshot()
+        return frames + [alert] if alert else frames
 
     # ---------------------------------------------------- live feedback
     def listener_hooks(self) -> dict:
@@ -412,13 +415,23 @@ class UiBridge:
         elif name == "alert":
             ev = d.get("event", {})
             self._outcomes.append(("activated", ev.get("category")))
-            self._hold("sent", "Alert sent", ev.get("category"))
+            self._hold("sent", "Sending your alert", ev.get("category"))   # not delivered yet
         elif name == "cancelled":
             self._outcomes.append(("cancelled", d.get("event", {}).get("category")))
             self._event("cancelled", "Emergency cancelled", {})
             self._hold("cancelled", "Cancelled", d.get("event", {}).get("category"))
+            # "cancelled" is shown briefly; then an earlier, still active alert comes back
+            if self.node.follower.snapshot():
+                timer = threading.Timer(TERMINAL_HOLD_S, self._republish_alert)
+                timer.daemon = True
+                timer.start()
         elif name == "state":
             self._on_engine_state(d.get("state"))
+
+    def _republish_alert(self) -> None:
+        alert = self.node.follower.snapshot()
+        if alert:
+            self.publish(alert)
 
     def _hold(self, state: str, message: str, category) -> None:
         self._hold_until = time.time() + TERMINAL_HOLD_S
@@ -560,6 +573,13 @@ class UiBridge:
 
     def _cmd_cancel(self, msg, reply) -> None:
         self.node.cancel()
+
+    def _cmd_button(self, msg, reply) -> None:
+        self.node.button()
+
+    def _cmd_false_alarm(self, msg, reply) -> None:
+        if not self.node.follower.false_alarm():
+            self._event("error", "no delivered alert to mark as a false alarm", {}, reply)
 
     def _cmd_get_config(self, msg, reply) -> None:
         reply(self.config_msg())

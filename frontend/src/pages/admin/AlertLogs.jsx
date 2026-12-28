@@ -4,6 +4,8 @@ import { Download, Filter } from 'lucide-react';
 import Pagination from '../../components/Pagination';
 import usePagination from '../../components/usePagination';
 import { useToast } from '../../components/ToastContext';
+import EscalatedBadge from '../../components/EscalatedBadge';
+import { isButton, outcomeLabel } from '../../components/alertText';
 
 export default function AlertLogs() {
   const [logs, setLogs] = useState([]);
@@ -32,7 +34,7 @@ export default function AlertLogs() {
     const rows = logs.map(log => [
       new Date(log.timestamp).toLocaleString(),
       log.category || 'general',
-      log.keyword || '',
+      isButton(log) ? 'Button pressed' : log.keyword || '',
       log.outcome || '',
       log.responder_name || '',
       log.responded_at ? new Date(log.responded_at).toLocaleString() : '',
@@ -109,11 +111,12 @@ export default function AlertLogs() {
                         {log.category || 'general'}
                       </span>
                     </td>
-                    <td style={{ fontFamily: 'monospace', color: 'var(--brand-color)' }}>"{log.keyword}"</td>
+                    <td style={{ fontFamily: 'monospace', color: 'var(--brand-color)' }}>{isButton(log) ? 'Button pressed' : `"${log.keyword}"`}</td>
                     <td>
                       <span style={{ color: log.outcome === 'activated' ? 'var(--fire-color)' : 'var(--text-muted)' }}>
-                        {log.outcome.toUpperCase()}
+                        {outcomeLabel(log.outcome)}
                       </span>
+                      {log.escalated && <> <EscalatedBadge /></>}
                     </td>
                     <td>{log.responder_name || '-'}</td>
                     <td style={{ color: 'var(--text-muted)' }}>

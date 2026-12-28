@@ -186,6 +186,13 @@ class Listener:
             self._flush(stream, cfg, 1)
             return
 
+        # Never listen for the keyword over the device's own voice (alert status
+        # lines contain "help"): wait it out, and drop a window it spoke into.
+        if getattr(self.voice, "busy", False):
+            self.voice.wait()
+            self._flush(stream, cfg, 3)
+        spoken = getattr(self.voice, "generation", 0)
+
         frames: List[bytes] = []
         start = self.clock()
         while self.clock() - start < cfg.modifier_window_seconds and self._running:
@@ -193,6 +200,8 @@ class Listener:
             self.on_mic_level(block_energy(data))
             frames.append(data)
             self._window("keyword", max(0.0, cfg.modifier_window_seconds - (self.clock() - start)))
+        if getattr(self.voice, "generation", 0) != spoken:
+            return
         self._window("keyword", 0.0)      # recognising (the recogniser may block on the network)
         phrase = self.recognizer(frames, cfg.mic_sample_rate)
         matched = keyword_recognized(phrase, cfg.keyword)

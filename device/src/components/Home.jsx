@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import Ring from './Ring.jsx'
 import LiveFeedback from './LiveFeedback.jsx'
+import AlertStatus from './AlertStatus.jsx'
 import { msg } from '../lib/protocol.js'
 
 const WORDS = {
@@ -9,7 +10,7 @@ const WORDS = {
   collecting_claps: 'Clap heard',
   waiting_modifier: 'Say the type',
   countdown: 'Alert in',
-  sent: 'Alert sent',
+  sent: 'Alert raised',
   cancelled: 'Cancelled',
 }
 
@@ -28,12 +29,15 @@ function LinkPill({ link }) {
   )
 }
 
-export default function Home({ state, send }) {
+export default function Home({ state, send, dispatch }) {
   const { engine, link, spool } = state
   const s = engine.state
   const cancelRef = useRef(null)
   const counting = s === 'countdown'
   const listening = s !== 'idle'
+  const alert = counting ? null : state.alert
+  // the card already says what happened; do not repeat it under the ring
+  const carded = !!alert && (s === 'sent' || s === 'cancelled')
 
   // Put focus on CANCEL when a countdown starts, so Space/Enter cancels natively.
   useEffect(() => {
@@ -41,6 +45,11 @@ export default function Home({ state, send }) {
     if (counting && cancelRef.current && !(a && ['INPUT', 'TEXTAREA', 'SELECT'].includes(a.tagName))) {
       cancelRef.current.focus()
     }
+  }, [counting])
+
+  // After a countdown (CANCEL had focus, lower down) show the outcome and HELP again.
+  useEffect(() => {
+    if (!counting) window.scrollTo(0, 0)
   }, [counting])
 
   let tone = 'idle'
@@ -60,7 +69,7 @@ export default function Home({ state, send }) {
   if (s === 'collecting_claps') word = `Clap heard ${engine.claps} of ${engine.required}`
   const sub =
     s === 'sent'
-      ? 'Your household alert has been sent.'
+      ? ''
       : s === 'cancelled'
         ? 'Nothing was sent.'
         : s === 'waiting_modifier'
@@ -82,6 +91,15 @@ export default function Home({ state, send }) {
         </p>
       )}
 
+      {alert && <AlertStatus alert={alert} send={send} onClose={() => dispatch({ type: 'ui/close_alert' })} />}
+
+      {!counting && (
+        <button type="button" className="btn btn--help" onClick={() => send(msg.button())}>
+          HELP
+          <span className="btn-hint">Press for help, or key H</span>
+        </button>
+      )}
+
       <Ring tone={tone} progress={progress}>
         {counting ? (
           <span className="numeral" aria-hidden="true">
@@ -92,16 +110,16 @@ export default function Home({ state, send }) {
         )}
       </Ring>
 
-      <h1 id="state-word" className={`state-word state-word--${tone}`}>
+      <h1 id="state-word" className={carded ? 'sr-only' : `state-word state-word--${tone}`}>
         {word}
         {counting && <span className="sr-only"> {engine.countdown} seconds</span>}
       </h1>
-      <p className="muted sub">{sub}</p>
+      {!carded && <p className="muted sub">{sub}</p>}
       <div className="sr-only" aria-live="assertive">
         {counting ? `Alert in ${engine.countdown} seconds. Press cancel to stop.` : ''}
       </div>
       <div className="sr-only" aria-live="polite">
-        {!counting ? `${word}. ${sub}` : ''}
+        {!counting && !carded ? `${word}. ${sub}` : ''}
       </div>
 
       <LiveFeedback state={state} />
@@ -111,7 +129,9 @@ export default function Home({ state, send }) {
           ref={cancelRef}
           type="button"
           className={counting ? 'btn btn--cancel' : 'btn btn--outline btn--wide'}
-          onClick={() => send(msg.cancel())}
+          // a double tap on HELP must not land on CANCEL and undo the alert
+          onClick={(e) => e.detail > 1 || send(msg.cancel())}
+          onKeyDown={(e) => e.repeat && e.preventDefault()}
         >
           CANCEL
           {counting && <span className="btn-hint">Esc or Space</span>}
