@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-label="Health">
+  <path fill="currentColor" d="M1 24a23 23 0 1 0 46 0a23 23 0 1 0-46 0z"/>
+  <g transform="translate(11 11) scale(.54)" fill="none" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" style="stroke:var(--mt-on-sign, #fff)">
+    <path d="M2 26h11l6-14 10 26 6-12h11"/>
+  </g>
+</svg>
