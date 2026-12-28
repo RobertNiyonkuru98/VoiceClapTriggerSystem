@@ -1,0 +1,72 @@
+# Builds the Windows installer for desktop/ and tries the installed app.
+# Rust is compiled here, not on a developer PC. Run it by hand to choose the backend.
+name: desktop
+on:
+  workflow_dispatch:
+    inputs:
+      api_url:
+        description: Backend URL (blank = public Render backend)
+        required: false
+      ws_url:
+        description: WebSocket URL (blank = derived from the backend URL)
+        required: false
+  pull_request:
+    paths: ['desktop/**', '.github/workflows/desktop.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      VITE_API_URL: ${{ inputs.api_url || 'https://mteas-backend.onrender.com' }}
+      VITE_WS_URL: ${{ inputs.ws_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22', cache: npm, cache-dependency-path: '*/package-lock.json' }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: desktop/src-tauri }
+      - run: npm ci
+        working-directory: frontend
+      - run: npm ci
+        working-directory: desktop
+      - run: npm run web
+        working-directory: desktop
+      - run: npm run icons
+        working-directory: desktop
+      - run: npm run installer
+        working-directory: desktop
+      - name: Install silently
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem desktop/src-tauri/target/release/bundle/nsis/*-setup.exe
+          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          if (-not (Test-Path "$env:LOCALAPPDATA\MTEAS\MTEAS.exe")) { throw 'not installed' }
+      # The runner is elevated, where WebView2 may ignore the environment variable.
+      # This machine-wide policy opens the debugging port for this throwaway runner only.
+      - name: Open the debugging port for the test
+        shell: pwsh
+        run: |
+          $key = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          New-Item $key -Force | Out-Null
+          New-ItemProperty $key -Name 'MTEAS.exe' -Value '--remote-debugging-port=9222' -Force | Out-Null
+      - name: Try the installed app
+        working-directory: desktop
+        run: npm run smoke
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mteas-windows-installer
+          path: desktop/src-tauri/target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-screenshots
+          path: desktop/smoke-out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cargo-lock
+          path: desktop/src-tauri/Cargo.lock
