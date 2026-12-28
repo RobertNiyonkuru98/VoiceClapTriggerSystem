@@ -1,0 +1,92 @@
+/* MTEAS design tokens: Direction B, road signs. Rules: docs/UI-SYSTEM.md.
+   The only place a colour value may be written. Check with scripts/check-contrast.mjs. */
+@import './fonts/overpass.css';
+
+:root {
+  /* Palette */
+  --mt-white: #ffffff;
+  --mt-grey: #e7eaef;
+  --mt-ink: #111418;
+  --mt-muted: #454d58;
+  --mt-rule: #c5cbd4;
+  --mt-blue: #0a49c2;
+  --mt-red: #b0121b;
+  --mt-yellow: #ffd21f;
+  --mt-green: #0a6338;
+
+  /* Roles: screens use these, not the palette */
+  --mt-bg: var(--mt-white);
+  --mt-fill: var(--mt-grey);
+  --mt-text: var(--mt-ink);
+  --mt-text-muted: var(--mt-muted);
+  --mt-outline: var(--mt-ink);
+  --mt-divider: var(--mt-rule);
+  --mt-on-sign: var(--mt-white);
+
+  --mt-ready-bg: var(--mt-blue);
+  --mt-on-ready: var(--mt-white);
+  --mt-action-bg: var(--mt-blue);
+  --mt-on-action: var(--mt-white);
+  --mt-help-bg: var(--mt-ink);
+  --mt-on-help: var(--mt-white);
+  --mt-stop-bg: var(--mt-red);
+  --mt-on-stop: var(--mt-white);
+  --mt-waiting-bg: var(--mt-yellow);
+  --mt-on-waiting: var(--mt-ink);
+  --mt-escalated-bg: var(--mt-red);
+  --mt-on-escalated: var(--mt-white);
+  --mt-coming-bg: var(--mt-green);
+  --mt-on-coming: var(--mt-white);
+  --mt-focus: var(--mt-blue);
+
+  /* Type */
+  --mt-font: 'Overpass', system-ui, sans-serif;
+  --mt-weight-regular: 400;
+  --mt-weight-bold: 700;
+  --mt-weight-black: 900;
+  --mt-text-caption: 0.875rem; /* 14px, the smallest allowed */
+  --mt-text-body: 1rem;
+  --mt-text-large: 1.25rem;
+  --mt-text-title: 1.5rem;
+  --mt-text-heading: 1.75rem;
+  --mt-text-sign: 2.375rem;
+  --mt-text-count: 8rem; /* countdown number */
+  --mt-leading-tight: 1.1;
+  --mt-leading: 1.45;
+
+  /* Space, 4px base */
+  --mt-space-1: 4px;
+  --mt-space-2: 8px;
+  --mt-space-3: 12px;
+  --mt-space-4: 16px;
+  --mt-space-5: 24px;
+  --mt-space-6: 32px;
+  --mt-space-7: 48px;
+
+  /* Shape */
+  --mt-radius-small: 8px;
+  --mt-radius: 14px;
+  --mt-line-thin: 2px;
+  --mt-line: 4px;
+  --mt-focus-width: 4px;
+
+  /* Sizes */
+  --mt-target: 48px;
+  --mt-target-home: 72px;
+  --mt-help-height: 104px;
+  --mt-sign-tile: 72px;
+  --mt-sign-hero: 170px;
+}
+
+/* Dimmed home screen at night. State fills keep their hue; page and text invert. */
+:root[data-mt-theme='night'] {
+  --mt-bg: var(--mt-ink);
+  --mt-fill: #232830;
+  --mt-text: #e7eaef;
+  --mt-text-muted: #aab2bd;
+  --mt-outline: #aab2bd;
+  --mt-divider: #454d58;
+  --mt-help-bg: #e7eaef;
+  --mt-on-help: var(--mt-ink);
+  --mt-focus: var(--mt-yellow);
+}

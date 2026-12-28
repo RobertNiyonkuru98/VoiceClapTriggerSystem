@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-label="Help is coming">
+  <path fill="currentColor" d="M15 2h18l13 13v18L33 46H15L2 33V15z"/>
+  <g transform="translate(9 9) scale(.62)" fill="none" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" style="stroke:var(--mt-on-sign, #fff)">
+    <path d="M8 26l11 11 21-24"/>
+  </g>
+</svg>
