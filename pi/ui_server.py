@@ -647,22 +647,23 @@ class UiBridge:
 
     def _cmd_start(self, msg, reply) -> None:
         def run():
-            if self._listener_running():
-                return
-            if self.listener_factory:
-                lst = self.listener_factory()
-            else:
-                from mteas.listener import Listener
-                lst = Listener(self.node.cfg, self.node.system, self.node.voice,
-                               on_status=self._listener_status, lock=self.node.lock,
-                               conversation=self.node.conversation, muted=self.node.listening_muted,
-                               audio_tap=self.node.live,
-                               **self.listener_hooks())
-            self.node.listener = lst
-            self._mic_error = None
-            lst.start()
-            self.publish(self.state_msg())
-            self._publish_mic_if_changed()
+            with self.node.listener_lock:
+                if self._listener_running():
+                    return
+                if self.listener_factory:
+                    lst = self.listener_factory()
+                else:
+                    from mteas.listener import Listener
+                    lst = Listener(self.node.cfg, self.node.system, self.node.voice,
+                                   on_status=self._listener_status, lock=self.node.lock,
+                                   conversation=self.node.conversation, muted=self.node.listening_muted,
+                                   audio_tap=self.node.live,
+                                   **self.listener_hooks())
+                self.node.listener = lst
+                self._mic_error = None
+                lst.start()
+                self.publish(self.state_msg())
+                self._publish_mic_if_changed()
         self._bg(self._guard(run, reply))
 
     def _listener_status(self, msg: str) -> None:

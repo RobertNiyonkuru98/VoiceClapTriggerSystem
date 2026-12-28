@@ -5,7 +5,8 @@ delay, cancel or change what was sent. Questions are only asked when the backend
 says it can store the answers (an older backend: nothing happens).
 
 Each question is spoken, repeated once, then dropped quietly. Answers come from a
-button (`answer`) or from the listener (`listening_token` + `heard`).
+button (`answer`) or from the listener (`listening_token` + `heard`). A service the
+person already named is sent as the "situation" answer and not asked about.
 """
 from __future__ import annotations
 
@@ -22,6 +23,7 @@ log = logging.getLogger("mteas.conversation")
 ORDER = ("hurt", "situation")
 NO_ANSWER = "no_answer"
 ANSWER_S = 10.0                 # time to answer, counted after the question was spoken
+HOLD_S = 8.0                    # extra time, at most, for words still being recognised
 _FINAL = ("resolved", "false_alarm", "failed", "sending")   # "sending": a newer alert
 
 
@@ -52,6 +54,8 @@ class Conversation:
         self._open = False              # the answer window is open
         self._speaking = False
         self._reask = False
+        self._captures = 0
+        self._capturing: Optional[int] = None   # the listener's recording still being worked on
         self.senders: List[threading.Thread] = []
 
     # ------------------------------------------------------------ observers
@@ -85,7 +89,7 @@ class Conversation:
                 self._asked.add(event_id)
                 self._run += 1
                 run = self._run
-            threading.Thread(target=self._talk, args=(run, event_id),
+            threading.Thread(target=self._talk, args=(run, event_id, msg.get("named")),
                              name="mteas-talk", daemon=True).start()
         elif status in _FINAL:
             self.stop()
@@ -118,6 +122,18 @@ class Conversation:
                 return False
             value = match_answer(token[1], phrase)
             return bool(value) and self.answer(token[1], value)
+
+    def capture_started(self) -> int:
+        """The listener is recording an answer: do not repeat the question until it is done."""
+        with self._lock:
+            self._captures += 1
+            self._capturing = self._captures
+            return self._captures
+
+    def capture_done(self, capture: int) -> None:
+        with self._lock:
+            if self._capturing == capture:
+                self._capturing = None
 
     def interrupt(self) -> None:
         """Something more important is about to be said: stop, ask again afterwards."""
@@ -154,11 +170,14 @@ class Conversation:
             self.stop_event.wait(self.retry_s)
         return None
 
-    def _talk(self, run: int, event_id: int) -> None:
+    def _talk(self, run: int, event_id: int, named: Optional[str] = None) -> None:
         try:
             have = self._supported(run, event_id)
             if have is None:
                 return
+            if named and have.get("situation") in (None, NO_ANSWER) and self._alive(run):
+                self._send(event_id, "situation", named)
+                have = {**have, "situation": named}
             for q in ORDER:
                 if have.get(q) in (None, NO_ANSWER):
                     value = self._ask(run, event_id, q)
@@ -185,33 +204,42 @@ class Conversation:
                 return None
             self._event_id, self._q, self._answer, self._open = event_id, q, None, False
         self._publish()
-        asked = 0
-        while asked < 2:
+        said = 0                            # times the whole question was spoken (2 at most)
+        while True:
             if not self._quiet_floor(run):
                 return None
             with self._lock:
                 if self._answer:
                     break
-                self._reask, self._speaking = False, True
-            self.voice.speak(messages.QUESTIONS[q], interrupt=False)
-            if not self._quiet_floor(run):
-                return None
+                speak = said < 2
+                self._reask, self._speaking = False, speak
+            if speak:
+                self.voice.speak(messages.QUESTIONS[q], interrupt=False)
+                if not self._quiet_floor(run):
+                    return None
             with self._lock:
-                self._speaking = False
+                self._speaking, self._capturing = False, None
+                said += speak and not self._reask     # cut off half way does not count
                 self._open = not self._reask and not self._answer
-            end = time.monotonic() + self.answer_s
-            while (self._alive(run) and not self._answer and not self._reask
-                   and not self.blocked() and time.monotonic() < end):
-                self._pause()
+            self._window(run)
             with self._lock:
                 self._open = False
-                if self._answer:
+                if self._answer or (said >= 2 and not (self._reask or self.blocked())):
                     break
-                if not (self._reask or self.blocked()):
-                    asked += 1              # an interrupted question does not count
         if not self._alive(run):
             return None
         return self._answer or NO_ANSWER
+
+    def _window(self, run: int) -> None:
+        """Wait for an answer; past the time limit only for a recording already under way."""
+        end, held = time.monotonic() + self.answer_s, None
+        while self._alive(run) and not (self._answer or self._reask or self.blocked()):
+            now = time.monotonic()
+            if now >= end:
+                held = held or self._capturing
+                if not held or self._capturing != held or now >= end + HOLD_S:
+                    return
+            self._pause()
 
     # ---------------------------------------------------------------- send
     def _send(self, event_id: int, q: str, value: str) -> None:

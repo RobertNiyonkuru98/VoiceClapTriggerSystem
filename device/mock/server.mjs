@@ -245,7 +245,7 @@ function handle(ws, m) {
       }
       return
     case 'answer':
-      if (question?.q === m.q) ask(question.event_id, m.q === 'hurt' ? 'situation' : null)
+      if (question?.q === m.q) ask(question.event_id, m.q === 'hurt' && !service ? 'situation' : null)
       return
     case 'quiet':
       quiet = m.on === true

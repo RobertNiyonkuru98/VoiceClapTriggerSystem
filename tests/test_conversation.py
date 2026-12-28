@@ -111,7 +111,7 @@ class Talk(unittest.TestCase):
         self.assertEqual(voice.lines, [HURT])
         voice.busy = False
         self.assertTrue(wait_for(lambda: len(client.answers) == 2))
-        self.assertEqual(voice.lines.count(HURT), 3)        # the interrupted one did not count
+        self.assertEqual(voice.lines.count(HURT), 2)        # never more than the one repeat
 
     def test_closed_alert_stops_without_sending(self):
         client = Client()
