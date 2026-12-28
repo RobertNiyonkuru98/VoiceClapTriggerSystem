@@ -8,7 +8,7 @@ test('HELP: police are alerted, accept and resolve; the device says so', async (
   await expect(accept(police)).toBeVisible()
   await expect.poll(() => ringing(police)).toBe(true)
   await expect(device.getByText(/your alert was received/i).first()).toBeVisible()
-  await expect(device.getByText(/help is on the way/i)).toHaveCount(0)
+  await expect(device.getByText(/help is (on the way|coming)/i)).toHaveCount(0)
 
   await accept(police).click()
   await expect(device.getByText(/police responder accepted\. help is on the way/i).first()).toBeVisible()
@@ -38,6 +38,14 @@ test('voice: "police" reaches police only; two claps and no word reaches health'
   await expect(health.getByText(number(healthId)).first()).toBeVisible()
   // health has heard the later alert, so the police one would be here by now
   await expect(health.getByText(number(policeId))).toHaveCount(0)
+})
+
+test('a one-touch service button alerts that service', async ({ device, responder }) => {
+  const health = await responder('health')
+  await device.getByRole('group', { name: 'Call a service' }).getByRole('button', { name: 'Health' }).click()
+  await expect(accept(health)).toBeVisible()
+  await accept(health).click()
+  await expect(device.getByText(/health responder accepted\. help is on the way/i).first()).toBeVisible()
 })
 
 test('a fire answer on the device also brings in the fire service', async ({ device, responder }) => {
@@ -76,7 +84,7 @@ test('a cancelled countdown raises no alert', async ({ device, responder }) => {
   const added = async () => (await incidents()).filter((e) => !before.some((b) => b.id === e.id)).map((e) => e.outcome)
 
   await helpButton(device).click()
-  await device.getByRole('button', { name: /^CANCEL/ }).click()
+  await device.getByRole('button', { name: /^STOP/ }).click()
   await expect(device.getByText(/alert cancelled/i).first()).toBeVisible()
   await expect.poll(added).toEqual(['cancelled'])
   await expect(police.getByText('No active incidents')).toBeVisible()

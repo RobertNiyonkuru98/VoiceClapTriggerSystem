@@ -93,8 +93,9 @@ logs are in the `e2e-failure` artifact.
 Elements are found by role and visible text, not by CSS class, so a restyle does not break them.
 Changing one of these strings does:
 
-- Device screen: buttons `HELP…`, `CANCEL…`, `No`, `Fire`; "Is anyone hurt?", "What is happening",
-  "Your alert was received", "Police responder accepted. Help is on the way", "This alert is closed",
+- Device screen: buttons `HELP…`, `STOP…`, `No`, `Fire`, and `Health` in the
+  "Call a service" group; "Is anyone hurt?", "What is happening",
+  "Your alert was received", "Police/Health responder accepted. Help is on the way", "This alert is closed",
   "Alert cancelled".
 - Responder web: the text and password fields of the sign-in form, `Sign In`, "Live",
   "No active incidents", "Says: fire", `#<incident number>`, buttons `Accept incident`,
