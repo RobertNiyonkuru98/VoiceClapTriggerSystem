@@ -112,6 +112,13 @@ python scripts/get_speech_model.py
 Speech is recognised on your machine (Vosk); no audio is sent anywhere. Without the model, voice triggers are
 off and say so. The online `google` engine is used only if you choose it in Settings.
 
+**Recorded voice (optional).** The device can play recordings made by a person instead of computer speech.
+Put one WAV file (16-bit PCM) per line in `voices/<language>/`, for example `voices/rw/sending.wav`;
+`python scripts/missing_voice_files.py rw` lists the file names, the English lines and what is still missing.
+Choose the language in Settings (desktop app), with `--voice-language rw` or `MTEAS_VOICE_LANGUAGE` (device
+node), or as `voice_language` in `mteas_config.json`. A line without a recording is read by the computer.
+Linux needs `aplay` (package `alsa-utils`). `voices/` is git-ignored.
+
 ### 4. Backend : environment variables
 
 Create a `.env` file in the **project root** (next to `requirements.txt`):

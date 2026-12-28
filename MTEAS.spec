@@ -1,5 +1,8 @@
 # -*- mode: python ; coding: utf-8 -*-
 # Run scripts/get_speech_model.py first so the offline speech model is bundled.
+# Recorded voice lines in voices/ are bundled when the folder exists.
+import os
+
 from PyInstaller.utils.hooks import collect_dynamic_libs
 
 
@@ -7,7 +10,7 @@ a = Analysis(
     ['gui\\app.py'],
     pathex=['.'],
     binaries=collect_dynamic_libs('vosk'),
-    datas=[('models', 'models')],
+    datas=[('models', 'models')] + ([('voices', 'voices')] if os.path.isdir('voices') else []),
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},

@@ -18,7 +18,8 @@ except ImportError:                                        # pragma: no cover
 
 
 class FakeVoice(SilentVoice):
-    pass
+    def __init__(self, language=None):
+        pass
 
 
 class SimulateVoiceTests(unittest.TestCase):

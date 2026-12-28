@@ -47,6 +47,7 @@ class Configuration:
     backend_url: str = "https://mteas-backend.onrender.com"  # MTEAS backend API base URL (FR7.1)
     device_token: str = ""               # Unique token linking this device to a registered household (FR7.1)
     quiet_alerts: bool = False           # alerts are screen only: no speech, no listening
+    voice_language: str = ""             # recordings in voices/<name>/; "" = computer speech
     auto_calibrate_on_start: bool = True  # recalibrate threshold from ambient noise every "Start Listening"
     categories: Dict[str, List[str]] = field(
         default_factory=lambda: dict(DEFAULT_CATEGORIES)
