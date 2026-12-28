@@ -1,6 +1,9 @@
 """Non-blocking text-to-speech used by the GUI and the headless Pi node (Qt-free)."""
 from __future__ import annotations
 
+import sys
+import time
+
 import logging
 
 log = logging.getLogger("mteas.voice")
@@ -19,21 +22,32 @@ class Voice:
         self._q = _queue.Queue()
         self.generation = 0      # bumps on every utterance (the listener checks it)
         self._seq = self._playing = self._cut = 0
+        ready = _threading.Event()
+        _threading.Thread(target=self._start, args=(ready,), daemon=True).start()
+        ready.wait(10.0)
+
+    def _start(self, ready) -> None:
+        """Create the engine on the speech thread itself (Windows speech objects
+        must be used by the thread that made them), then serve the queue."""
         try:
-            import pyttsx3
-            e = pyttsx3.init()
-            e.setProperty("volume", 1.0)
-            e.setProperty("rate", 150)
-            self._engine = e
+            if sys.platform == "win32":
+                e = _SapiEngine()
+            else:
+                import pyttsx3
+                e = pyttsx3.init()
+                e.setProperty("volume", 1.0)
+                e.setProperty("rate", 150)
             try:                        # lets stop() cut a sentence from the speech thread itself
                 e.connect("started-word", self._on_word)
             except Exception:
                 pass
-            _threading.Thread(target=self._worker, daemon=True).start()
+            self._engine = e
         except Exception as exc:
-            self._engine = None
             log.warning("Speech is off: text-to-speech could not start (%s: %s)",
                         type(exc).__name__, exc)
+        ready.set()
+        if self._engine is not None:
+            self._worker()
 
     def _on_word(self, *_args, **_kw) -> None:
         if self._playing <= self._cut:
@@ -86,14 +100,47 @@ class Voice:
         return self._q.unfinished_tasks > 0
 
     def wait(self, timeout: float = 15.0) -> None:
-        """Block the calling thread until all queued speech has played.
-        Safe to call from a background thread (e.g. ListenerThread) to
-        ensure a prompt finishes before the next mic capture begins."""
-        try:
-            self._q.join()
-        except Exception:
-            import time as _t
-            _t.sleep(timeout)
+        """Block the calling thread until all queued speech has played, but never
+        longer than `timeout`: a stuck speech engine must not stop the listener.
+        Safe to call from a background thread (e.g. ListenerThread)."""
+        end = time.monotonic() + timeout
+        while self.busy and time.monotonic() < end:
+            time.sleep(0.05)
+
+
+class _SapiEngine:
+    """The bits of the pyttsx3 engine used here, straight on Windows SAPI.
+    pyttsx3 2.99 hangs or falls silent when driven from a worker thread."""
+
+    def __init__(self):
+        import comtypes
+        import comtypes.client
+        comtypes.CoInitialize()
+        self._voice = comtypes.client.CreateObject("SAPI.SpVoice")
+        self._voice.Volume = 100
+        self._voice.Rate = -1
+        self._on_word = None
+        self._text = ""
+        self._stopped = False
+
+    def connect(self, _topic, callback) -> None:
+        self._on_word = callback
+
+    def say(self, text: str) -> None:
+        self._text = text
+
+    def runAndWait(self) -> None:
+        self._stopped = False
+        self._voice.Speak(self._text, 1)                # 1 = asynchronous
+        while not self._voice.WaitUntilDone(100):
+            if self._on_word:
+                self._on_word()                         # may call stop()
+            if self._stopped:
+                break
+
+    def stop(self) -> None:
+        self._stopped = True
+        self._voice.Speak("", 3)                        # 3 = asynchronous + purge
 
 
 class SilentVoice:
