@@ -66,6 +66,9 @@ export default function Signup() {
           <div className="auth-foot">
             Registering a household IoT device? <br />
             <a href="/signup/household">Device Registration Form</a>
+            <br />
+            Volunteering near your home? <br />
+            <a href="/signup/community">Community first responder</a>
           </div>
         </div>
       </div>

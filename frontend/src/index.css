@@ -347,3 +347,13 @@ input[type='checkbox'] { width: 24px; height: 24px; flex-shrink: 0; accent-color
   .data-table .tag { letter-spacing: 0; padding-inline: var(--mt-space-1) var(--mt-space-2); }
   .data-table td[data-label='Actions'], .data-table td[data-label='Timeline'], .data-table td[data-label='Location and caller'], .data-table td[data-label='Where'] { grid-column: 1 / -1; }
 }
+
+/* People around the home: the private link page ------------------------------ */
+.auth-card:has(.link-head), .auth-card:has(.link-go) { display: block; max-width: 28rem; }
+.link-head { justify-content: flex-start; flex-wrap: nowrap; }
+.link-head .icon { width: 40px; height: 40px; }
+.link-head h1 { text-align: left; overflow-wrap: anywhere; }
+.link-head.is-coming { background: var(--mt-coming-bg); border-color: var(--mt-coming-bg); color: var(--mt-on-coming); }
+.link-address { display: flex; align-items: center; gap: var(--mt-space-3); font-size: var(--mt-text-large); font-weight: var(--mt-weight-black); overflow-wrap: anywhere; }
+.link-go { min-height: 96px; font-size: var(--mt-text-sign); font-weight: var(--mt-weight-black); }
+.auth-body .btn[aria-pressed='true'] { outline: var(--mt-line) solid var(--mt-outline); outline-offset: var(--mt-space-1); }

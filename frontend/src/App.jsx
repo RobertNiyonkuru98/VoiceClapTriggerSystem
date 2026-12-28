@@ -14,6 +14,8 @@ import Households from './pages/admin/Households';
 import Settings from './pages/admin/Settings';
 import SystemLogs from './pages/admin/SystemLogs';
 import LiveNow from './pages/admin/LiveNow';
+import Community from './pages/admin/Community';
+import CommunitySignup from './pages/CommunitySignup';
 
 // Responder Imports
 import ResponderLayout from './pages/responder/ResponderLayout';
@@ -89,6 +91,7 @@ export default function App() {
         <Route path="/login" element={user ? <Navigate to={getDashboardRoute()} replace /> : <Login setUser={setUser} />} />
         <Route path="/signup" element={<Signup />} />
         <Route path="/signup/household" element={<HouseholdSignup />} />
+        <Route path="/signup/community" element={<CommunitySignup />} />
 
         {/* Administrator Portal */}
         <Route 
@@ -103,6 +106,7 @@ export default function App() {
           <Route path="live" element={<LiveNow setUser={setUser} />} />
           <Route path="logs" element={<AlertLogs />} />
           <Route path="households" element={<Households />} />
+          <Route path="community" element={<Community />} />
           <Route path="settings" element={<Settings />} />
           <Route path="system-logs" element={<SystemLogs />} />
         </Route>
