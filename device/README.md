@@ -20,7 +20,7 @@ npm run dev       # terminal 2: http://127.0.0.1:5174  (add ?dev=1 for the devel
 The mock starts with no device token, so the **setup wizard** opens first. In the wizard any
 `http(s)://` URL with a token of 8+ characters passes the link check. `Auto-run full flow`
 (Developer tab) cycles: run 1 expires and sends, run 2 goes offline and spools (badge shows),
-run 3 reconnects and flushes. Press CANCEL (or Esc / Space) in any countdown to see "Cancelled - no one was alerted".
+run 3 reconnects and flushes. Press STOP (or Esc / Space) in any countdown to see "Cancelled - no one was alerted".
 
 Other scripts: `npm run lint`, `npm run build`, `npm test` (reducer unit tests),
 `npm run check:mock` (starts the mock and pushes every frame type through the reducer).
@@ -110,7 +110,9 @@ Notes
 | Chip says **Simulated (no mic)** | The node was started with `--simulate`. Restart without it. |
 
 ## Safety loop (HELP button and alert follow-up)
-- UI to engine: `{"type":"button"}` (HELP button or key H: same 8 s cancellable countdown) and `{"type":"false_alarm"}`.
+- UI to engine: `{"type":"button"}` (HELP button or key H) and `{"type":"false_alarm"}`.
+- Service buttons: `{"type":"button","service":"police|health|fire"}`, the same cancellable countdown. Any other value is a plain HELP press. `state` and `alert` frames carry `service` when one is known, so the screen can show its sign.
+- Colours, font and icons come from `../design` (`docs/UI-SYSTEM.md`); Vite bundles them, so the built screen works offline.
 - Engine to UI: `{"type":"alert","status":"sending|queued|failed|sent|accepted|escalated|resolved|cancelled|false_alarm","event_id":int|null,"unit":str|null}`; also sent on connect while an alert is active.
 - Screen lines live in `src/lib/alertText.js`, spoken lines in `mteas/messages.py`. Only `accepted` may say help is coming.
 - Optional GPIO HELP button: `python -m pi.node ... --help-pin 27`.

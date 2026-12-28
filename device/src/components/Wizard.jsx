@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Stepper, TextField } from './Controls.jsx'
 import { msg } from '../lib/protocol.js'
+import Icon from './Icon.jsx'
 
 const STEPS = ['Link', 'Microphone', 'Trigger', 'Test']
 
@@ -112,7 +113,7 @@ export default function Wizard({ state, dispatch, send, onClose }) {
               >
                 {calibrating ? 'Listening to the room...' : 'Calibrate quiet room'}
               </button>
-              <button type="button" className="btn btn--outline" onClick={() => send(msg.listMics())}>Refresh list</button>
+              <button type="button" className="btn" onClick={() => send(msg.listMics())}>Refresh list</button>
             </div>
             <div className="meter-wrap">
               <span className="label" id="lvl">Input level</span>
@@ -132,7 +133,7 @@ export default function Wizard({ state, dispatch, send, onClose }) {
             <h1 id="w-title">How the alert is triggered</h1>
             <TextField label="Keyword" value={keyword} onChange={(e) => setKeyword(e.target.value)} help="A short phrase you will say first. Pick something you would not say by accident." />
             <Stepper label="Claps required" value={claps} min={1} max={5} onChange={setClaps} help="After the keyword, clap this many times. More claps means fewer false alarms." />
-            <Stepper label="Countdown" value={countdown} min={3} max={30} unit=" s" onChange={setCountdown} help="Before anything is sent, the device counts down out loud. Press CANCEL in this time and nothing is sent." />
+            <Stepper label="Countdown" value={countdown} min={3} max={30} unit=" s" onChange={setCountdown} help="Before anything is sent, the device counts down out loud. Press STOP in this time and nothing is sent." />
           </section>
         )}
 
@@ -155,14 +156,19 @@ export default function Wizard({ state, dispatch, send, onClose }) {
               </button>
             </div>
             <div role="status" aria-live="polite" className="result">
-              {testResult?.ok && <p className="ok-line">Test passed. {testResult.detail}</p>}
+              {testResult?.ok && (
+                <p className="ok-line test-line">
+                  <Icon name="state-test" />
+                  Test passed. {testResult.detail}
+                </p>
+              )}
               {testResult && !testResult.ok && <p className="err-line">Test failed. {testResult.detail}</p>}
             </div>
           </section>
         )}
 
         <footer className="actions actions--row wizard-nav">
-          {step > 0 && <button type="button" className="btn btn--outline" onClick={() => setStep(step - 1)}>Back</button>}
+          {step > 0 && <button type="button" className="btn" onClick={() => setStep(step - 1)}>Back</button>}
           {step < STEPS.length - 1 ? (
             <button type="button" className="btn btn--primary" onClick={() => setStep(step + 1)}>
               {step === 0 && !linkResult?.ok ? 'Next without checking' : 'Next'}

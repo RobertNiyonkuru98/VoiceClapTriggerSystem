@@ -49,7 +49,10 @@ class AlertFollower:
 
     @staticmethod
     def _msg(a: dict) -> dict:
-        return {"type": "alert", "status": a["status"], "event_id": a["event_id"], "unit": a["unit"]}
+        msg = {"type": "alert", "status": a["status"], "event_id": a["event_id"], "unit": a["unit"]}
+        if a.get("service"):            # the screen shows that service's sign
+            msg["service"] = a["service"]
+        return msg
 
     def snapshot(self) -> Optional[dict]:
         """The alert frame for a newly connected screen, or None if nothing is active."""
@@ -68,11 +71,11 @@ class AlertFollower:
         self._publish(self._msg(self._cur))
 
     # -------------------------------------------------------- alert journey
-    def begin(self, key: str) -> None:
+    def begin(self, key: str, service: Optional[str] = None) -> None:
         with self._lock:
             self._known.add(key)
             self._cur = {"key": key, "status": "sending", "event_id": None, "unit": None,
-                         "since": None, "escalated": False}
+                         "since": None, "escalated": False, "service": service}
             self._set("sending", messages.SENDING, interrupt=True)
 
     def delivered(self, key: Optional[str], event_id: Optional[int]) -> None:

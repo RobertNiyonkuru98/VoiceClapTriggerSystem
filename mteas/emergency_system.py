@@ -32,6 +32,14 @@ STATE_COUNTDOWN = "COUNTDOWN"
 
 Observer = Callable[[str, dict], None]
 
+SERVICES = ("police", "health", "fire")      # the three one-touch buttons
+
+
+def service_of(category: Optional[str]) -> Optional[str]:
+    """Which service a category goes to ("danger" is the police), or None."""
+    category = "police" if category == "danger" else category
+    return category if category in SERVICES else None
+
 
 class EmergencySystem:
     def __init__(
@@ -60,6 +68,7 @@ class EmergencySystem:
         self._pending_claps: int = 0
         self._pending_modifier: Optional[str] = None
         self._pending_keyword: Optional[str] = None   # None = the configured keyword
+        self._pending_service: Optional[str] = None   # None = no service chosen (HELP)
 
     # ---- observer (GUI hook) ----
     def on(self, cb: Observer) -> None:
@@ -80,6 +89,7 @@ class EmergencySystem:
         self._pending_claps = 0
         self._pending_modifier = None
         self._pending_keyword = None
+        self._pending_service = None
         self._emit("state", {"state": self.state})
         self._emit("reset", {})
 
@@ -118,6 +128,7 @@ class EmergencySystem:
         self.logger.log_modifier(phrase, category)
         self._pending_category = category
         self._pending_modifier = phrase
+        self._pending_service = service_of(category)
         self.state = STATE_COUNTDOWN
         self.alert.countdown_seconds = self.config.countdown_seconds
         self.alert.begin()
@@ -125,24 +136,29 @@ class EmergencySystem:
         self._emit("countdown_start", {
             "seconds": self.config.countdown_seconds,
             "category": category,
+            "service": self._pending_service,
         })
         self._emit("state", {"state": self.state})
 
-    def inject_button(self) -> bool:
-        """Deliberate alert from a HELP button: no voice or claps, same
-        cancellable countdown and dispatch path. False if one is already counting."""
+    def inject_button(self, category: Optional[str] = None) -> bool:
+        """Deliberate alert from a button: no voice or claps, same cancellable
+        countdown and dispatch path. `category` is one of SERVICES for a service
+        button; anything else is the plain HELP button ("danger").
+        False if one is already counting."""
         if self.alert.is_active():
             return False
         self._pending_keyword = "button"
         self._pending_claps = 0
         self._pending_modifier = None
-        self._pending_category = "danger"
+        self._pending_service = category if category in SERVICES else None
+        self._pending_category = self._pending_service or "danger"
         self.state = STATE_COUNTDOWN
         self.alert.countdown_seconds = self.config.countdown_seconds
         self.alert.begin()
         self._emit("countdown_start", {
             "seconds": self.config.countdown_seconds,
             "category": self._pending_category,
+            "service": self._pending_service,
         })
         self._emit("state", {"state": self.state})
         return True
@@ -185,7 +201,7 @@ class EmergencySystem:
                 self.dispatch_fn(event.to_dict())
             except Exception as exc:  # NFR5.3: log dispatch failure, keep going
                 self.logger.log_error(f"dispatch failed: {exc}")
-        self._emit("alert", {"event": event.to_dict()})
+        self._emit("alert", {"event": event.to_dict(), "service": self._pending_service})
         self.reset()
 
     # ---- LIVE MODE (real microphone) ----

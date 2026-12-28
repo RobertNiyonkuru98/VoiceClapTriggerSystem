@@ -90,7 +90,7 @@ Icon names are files in `design/icons/`. Sounds are targets: most are not built 
 | Could not send | ink border, diamond `state-failed` | Your alert could not be sent. Shout for someone nearby. | three low notes, spoken twice |
 | Received, waiting | yellow panel, `state-received` | Your alert was received. Waiting for a responder. | spoken once |
 | No answer yet | yellow panel with yellow and ink stripe edge, `state-no-answer` | No answer yet. We are still trying. | spoken every minute |
-| Help is coming | green panel, octagon `state-help-coming` | A Health responder accepted. Help is on the way. (title: Help is coming) | three rising notes, spoken twice |
+| Help is coming | green panel, ring and tick `state-help-coming` | A Health responder accepted. Help is on the way. (title: Help is coming) | three rising notes, spoken twice |
 | Closed | white panel, `state-closed` | This alert is closed. | one soft note |
 | Cancelled | white panel, `state-cancelled` | Alert cancelled. No one was alerted. | one falling note, spoken |
 | False alarm | white panel, `state-false-alarm` | Marked as a false alarm. | one falling note, spoken |
@@ -139,7 +139,8 @@ Nothing here has been tried with users. Before release: test with people who rea
 daylight, at night, on a cheap screen and with large text. A native speaker must check all
 Kinyarwanda and every voice line. Two things to watch in testing:
 
-- On real roads an octagon means stop. Here it means help is coming. Check nobody reads it as stop.
+- The help-coming mark is a hollow ring with a tick (an octagon was rejected: it reads as STOP).
+  Check nobody confuses it with the solid Health disc.
 - Check the black HELP button is found first, next to three large service signs.
 
 ## Checks

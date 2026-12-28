@@ -1,7 +1,8 @@
 // Client -> server frame builders (the only place frames are shaped).
 export const msg = {
   cancel: () => ({ type: 'cancel' }),
-  button: () => ({ type: 'button' }),
+  // no service = the plain HELP button
+  button: (service) => (service ? { type: 'button', service } : { type: 'button' }),
   falseAlarm: () => ({ type: 'false_alarm' }),
   answer: (q, answer) => ({ type: 'answer', q, answer }),
   quiet: (on) => ({ type: 'quiet', on }),

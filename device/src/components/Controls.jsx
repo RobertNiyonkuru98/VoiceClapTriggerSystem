@@ -9,14 +9,14 @@ export function Stepper({ label, value, min, max, step = 1, unit = '', onChange,
         {label}
       </span>
       <div className="stepper" role="group" aria-labelledby={id}>
-        <button type="button" className="btn btn--outline btn--square" aria-label={`Decrease ${label}`} disabled={value <= min} onClick={() => set(value - step)}>
+        <button type="button" className="btn btn--square" aria-label={`Decrease ${label}`} disabled={value <= min} onClick={() => set(value - step)}>
           -
         </button>
         <output className="stepper-value mono" aria-live="polite">
           {value}
           {unit}
         </output>
-        <button type="button" className="btn btn--outline btn--square" aria-label={`Increase ${label}`} disabled={value >= max} onClick={() => set(value + step)}>
+        <button type="button" className="btn btn--square" aria-label={`Increase ${label}`} disabled={value >= max} onClick={() => set(value + step)}>
           +
         </button>
       </div>
