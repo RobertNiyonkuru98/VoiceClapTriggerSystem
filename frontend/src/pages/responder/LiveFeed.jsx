@@ -571,6 +571,10 @@ export default function LiveFeed({ user, setUser }) {
                     <h3>{whatText(selected)}</h3>
                     <div className="cad-where">{selected.location?.address || 'Unknown location'}</div>
                   </div>
+                  <div className="cad-contact">
+                    <strong>{selected.location?.owner_name || 'Unknown resident'}</strong>
+                    <PhoneNumber phone={selected.location?.phone} />
+                  </div>
                   <div className="cad-who">
                     <span>{selectedIsUnacked ? 'Waiting' : 'Open'} <strong className="mono">{duration(selected.created_at, now)}</strong></span>
                     <span>
@@ -665,8 +669,7 @@ export default function LiveFeed({ user, setUser }) {
                     )}
 
                     <div className="cad-box">
-                      <h3>{selected.location?.owner_name || 'Unknown resident'}</h3>
-                      <PhoneNumber phone={selected.location?.phone} />
+                      <h3>Alert details</h3>
                       {selected.modifier_phrase && <div><span className="muted">Said:</span> “{selected.modifier_phrase}”</div>}
                       <div><span className="muted">Trigger:</span> {isButton(selected) ? 'Panic button pressed' : triggerText(selected)}</div>
                       {selected.dispatch_text && <div className="muted">{selected.dispatch_text}</div>}

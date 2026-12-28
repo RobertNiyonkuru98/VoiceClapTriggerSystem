@@ -137,3 +137,5 @@
   .cad .leaflet-control-zoom a { width: 44px; height: 44px; line-height: 44px; }
   .cad-keys label { min-height: 44px; }
 }
+.cad-contact { display: flex; gap: var(--space-5); flex-wrap: wrap; align-items: center; }
+.cad-contact .cad-phone .number { flex-basis: auto; }
