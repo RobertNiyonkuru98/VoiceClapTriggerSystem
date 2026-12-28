@@ -28,6 +28,9 @@ export function alertText(alert) {
   if (alert.status === 'cancelled' && alert.earlierOpen) {
     return { ...t, line: 'New alert cancelled. Your earlier alert is still open.' }
   }
+  if (alert.status === 'false_alarm' && alert.byOthers) {
+    return { ...t, line: 'This alert was marked as a false alarm. If you still need help, press HELP.' }
+  }
   if (alert.status !== 'accepted') return t
   // an admin accepted: not a "responder"
   if (alert.unit === 'Control room') return { ...t, line: 'The control room accepted. Help is on the way.' }

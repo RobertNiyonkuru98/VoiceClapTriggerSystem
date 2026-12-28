@@ -211,7 +211,7 @@ def test_responder_false_alarm_rules(client, admin, police, fire):
     assert _patch(client, done, police, "false_alarm").status_code == 409
 
 
-def test_escalation_computed_and_announced_once(client, admin, police, fire, monkeypatch):
+def test_escalation_computed_and_announced_once(client, admin, police, monkeypatch):
     monkeypatch.setenv("MTEAS_ESCALATE_SECONDS", "3600")
     client.portal.call(escalation.escalate_once)
     eid = _button(client)
@@ -220,9 +220,9 @@ def test_escalation_computed_and_announced_once(client, admin, police, fire, mon
     client.portal.call(_age, eid, 120)
     assert _status(client, eid).json()["escalated"] is True
     assert _listed(client, police, eid)["escalated"] is True
-    with _ws(client, police) as wp, _ws(client, fire) as wf, _ws(client, admin) as wa:
+    with _ws(client, police) as wp, _ws(client, admin) as wa:
         assert eid in client.portal.call(escalation.escalate_once)
-        for ws in (wp, wf, wa):
+        for ws in (wp, wa):
             msg = ws.receive_json()
             while msg["id"] != eid:          # older unacknowledged alerts may come first
                 msg = ws.receive_json()

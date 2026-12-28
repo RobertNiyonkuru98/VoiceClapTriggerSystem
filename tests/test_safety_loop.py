@@ -215,6 +215,25 @@ class FollowUpTests(unittest.TestCase):
         self.assertTrue(wait_for(lambda: self.statuses()[-1] == "false_alarm"))
         self.assertEqual(self.lines[-1], messages.FALSE_ALARM)
 
+    def test_false_alarm_by_someone_else_says_to_press_help(self):
+        self.deliver()
+        self.client.status = {"id": 7, "status": "false_alarm"}
+        self.assertTrue(wait_for(lambda: "false_alarm" in self.statuses()))
+        self.assertEqual(self.lines[-1], messages.FALSE_ALARM_BY_OTHERS)
+        self.assertIn("press HELP", self.lines[-1])
+        self.assertTrue(self.frames[-1]["by_others"])
+
+    def test_own_false_alarm_seen_by_a_poll_first_is_not_blamed_on_others(self):
+        release = threading.Event()
+        self.client.false_alarm = lambda i: release.wait(3) or True
+        self.addCleanup(release.set)
+        self.deliver()
+        self.assertTrue(self.f.false_alarm())
+        self.client.status = {"id": 7, "status": "false_alarm"}   # server committed, reply not back yet
+        self.assertTrue(wait_for(lambda: "false_alarm" in self.statuses()))
+        self.assertEqual(self.lines[-1], messages.FALSE_ALARM)
+        self.assertNotIn("by_others", self.frames[-1])
+
     def test_alert_spooled_before_a_restart_is_followed_on_delivery(self):
         self.f.delivered("old", 3)
         self.assertEqual(self.f.snapshot()["event_id"], 3)

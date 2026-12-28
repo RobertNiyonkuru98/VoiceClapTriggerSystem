@@ -7,6 +7,9 @@ from __future__ import annotations
 
 from typing import Optional
 
+from sqlalchemy import or_
+
+from backend.database import Event
 from backend.routes.ws import CATEGORY_ROLES
 
 _ADDS = {"fire": "fire", "medical": "health"}      # answer -> category of the added service
@@ -33,6 +36,27 @@ def is_added_role(event, role: str) -> bool:
     primary = CATEGORY_ROLES.get(event.category or "")
     added = also_category(event.category, event.answer_situation)
     return bool(primary and added and role not in primary and role in CATEGORY_ROLES[added])
+
+
+# A "cancelled" record (or any unknown outcome) never rang a console.
+_ALERTED_OUTCOMES = ("activated", "acknowledged", "resolved", "false_alarm")
+
+
+def visible_events(role: str) -> list:
+    """WHERE clauses that limit a query to the alerts `role` was alerted to (the
+    same rule as roles_for): its own category, an answer that added it, or
+    unsorted. Admins are not limited."""
+    if role == "admin":
+        return []
+    mine = [c for c, roles in CATEGORY_ROLES.items() if role in roles]
+    if not mine:
+        return [Event.id.is_(None)]           # unknown role: nothing
+    answers = [answer for answer, category in _ADDS.items() if category in mine]
+    return [
+        Event.outcome.in_(_ALERTED_OUTCOMES),
+        or_(Event.category.is_(None), Event.category.not_in(list(CATEGORY_ROLES)),
+            Event.category.in_(mine), Event.answer_situation.in_(answers)),
+    ]
 
 
 def answer_fields(event) -> dict:
