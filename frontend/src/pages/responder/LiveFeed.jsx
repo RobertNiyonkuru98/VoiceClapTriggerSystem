@@ -280,6 +280,12 @@ export default function LiveFeed({ user, setUser }) {
     document.title = 'MTEAS Responder CAD';
   };
 
+  // Stop ringing once nothing is waiting, however that happened: accepted or
+  // closed here, by another unit, by the resident, or found on reconnect.
+  useEffect(() => {
+    if (alarmActive && !alerts.some(x => x.outcome !== 'acknowledged')) silenceAlarm();
+  }, [alerts, alarmActive]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // --- Actions -------------------------------------------------------------
   const handleAcknowledge = async (id) => {
     setConflictMsg('');
