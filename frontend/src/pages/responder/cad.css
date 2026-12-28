@@ -50,6 +50,7 @@
 .incident-title h3 { font-size: var(--mt-text-body); font-weight: var(--mt-weight-bold); }
 .cad-actions, .cad-confirm { display: flex; align-items: center; flex-wrap: wrap; gap: var(--mt-space-3); }
 .cad-confirm { font-weight: var(--mt-weight-bold); }
+.listen { display: flex; align-items: center; flex-wrap: wrap; gap: var(--mt-space-3); padding: var(--mt-space-3) var(--mt-space-5); border-bottom: var(--mt-line) solid var(--mt-outline); }
 
 .cad-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.25fr); }
 .cad-col { display: flex; flex-direction: column; align-items: stretch; gap: var(--mt-space-3); min-width: 0; padding: var(--mt-space-4); border-right: var(--mt-line) solid var(--mt-outline); }

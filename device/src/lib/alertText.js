@@ -61,3 +61,14 @@ export const QUIET_TEXT = {
   off: { label: 'Quiet', hint: 'Stop sound and listening', icon: 'mute' },
   on: { label: 'Quiet is on', hint: 'Screen only. Press to turn sound on', icon: 'mute' },
 }
+
+// live listening: off unless someone at home turns it on
+export const LISTENING = {
+  sign: 'A responder can hear you',
+  stop: 'Stop listening to me',
+  title: 'Let a responder listen',
+  on: 'Listening allowed: on',
+  off: 'Listening allowed: off',
+  explain:
+    'Off unless you turn it on here. When it is on, a responder who has accepted your alert can hear this room through the microphone, for up to 5 minutes. They cannot talk to you. This screen says "A responder can hear you" the whole time, and you can press "Stop listening to me". Nobody else can listen, and MTEAS does not record it. It works only while this screen is open.',
+}

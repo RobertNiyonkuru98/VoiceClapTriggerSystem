@@ -8,6 +8,7 @@ import StateNote from '../../components/StateNote';
 import BaseMap from '../../components/BaseMap';
 import { isButton, triggerText } from '../../components/alertText';
 import { PhoneNumber, Timeline } from './cadParts';
+import ListenPanel from './ListenPanel';
 import { whatText, duration, clockTime, categoryName, isForRole, viewFor, answerLines } from './cadText';
 
 // --- Sound Alarm Helper ----------------------------------------------------
@@ -632,6 +633,8 @@ export default function LiveFeed({ user, setUser }) {
                   )}
                 </div>
               </div>
+
+              {selectedIsMine && <ListenPanel incidentId={selected.id} />}
 
               <div className="cad-cols">
                 <div className="cad-col">

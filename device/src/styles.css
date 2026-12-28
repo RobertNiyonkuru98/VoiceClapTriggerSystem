@@ -221,3 +221,8 @@ button { font: inherit; }
   .alert-card .panel--accepted .panel-icon { width: 56px; height: 56px; }
   .btn--quiet { min-height: var(--mt-target); }
 }
+
+/* live listening: stays on top of every screen */
+.listening { position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--mt-space-3); padding: var(--mt-space-3) var(--mt-space-4); background: var(--mt-help-bg); color: var(--mt-on-help); }
+.listening-line { font-size: var(--mt-text-heading); font-weight: var(--mt-weight-black); line-height: var(--mt-leading-tight); }
+.listening-stop { flex: 1 1 240px; min-height: var(--mt-target-home); font-size: var(--mt-text-large); }

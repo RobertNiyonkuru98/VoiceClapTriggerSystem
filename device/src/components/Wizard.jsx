@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Stepper, TextField } from './Controls.jsx'
 import { msg } from '../lib/protocol.js'
+import { LISTENING } from '../lib/alertText.js'
 import Icon from './Icon.jsx'
 
 const STEPS = ['Link', 'Microphone', 'Trigger', 'Test']
@@ -14,6 +15,7 @@ export default function Wizard({ state, dispatch, send, onClose }) {
   const [keyword, setKeyword] = useState(cfg.keyword || '')
   const [claps, setClaps] = useState(cfg.required_claps || 2)
   const [countdown, setCountdown] = useState(cfg.countdown_seconds || 8)
+  const [listen, setListen] = useState(cfg.live_listening === true)
   const [checking, setChecking] = useState(false)
   const [testing, setTesting] = useState(false)
   const { linkResult, mics, calibration, level, testResult } = state
@@ -39,7 +41,7 @@ export default function Wizard({ state, dispatch, send, onClose }) {
   const calibrating = calibration.status === 'started'
 
   const finish = () => {
-    const c = { keyword, required_claps: claps, countdown_seconds: countdown }
+    const c = { keyword, required_claps: claps, countdown_seconds: countdown, live_listening: listen }
     if (url) c.backend_url = url
     if (token) c.device_token = token
     if (mic) c.mic = mic
@@ -134,6 +136,13 @@ export default function Wizard({ state, dispatch, send, onClose }) {
             <TextField label="Keyword" value={keyword} onChange={(e) => setKeyword(e.target.value)} help="A short phrase you will say first. Pick something you would not say by accident." />
             <Stepper label="Claps required" value={claps} min={1} max={5} onChange={setClaps} help="After the keyword, clap this many times. More claps means fewer false alarms." />
             <Stepper label="Countdown" value={countdown} min={3} max={30} unit=" s" onChange={setCountdown} help="Before anything is sent, the device counts down out loud. Press STOP in this time and nothing is sent." />
+            <div className="field">
+              <span className="label">{LISTENING.title}</span>
+              <button type="button" className={`btn${listen ? ' btn--primary' : ''}`} aria-pressed={listen} onClick={() => setListen(!listen)}>
+                {listen ? LISTENING.on : LISTENING.off}
+              </button>
+              <p className="help">{LISTENING.explain}</p>
+            </div>
           </section>
         )}
 

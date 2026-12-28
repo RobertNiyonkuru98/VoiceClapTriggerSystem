@@ -50,22 +50,34 @@ def _sweep(now: float) -> None:
         del _hits[key]
 
 
+def _hit(conn, bucket: str, env_var: str, default: int) -> int:
+    """Count one request. 0 = allowed, else the seconds to wait."""
+    max_hits = rate_limit(env_var, default)
+    if max_hits <= 0:
+        return 0
+    now = time.monotonic()
+    _sweep(now)
+    q = _hits[(bucket, _client_ip(conn))]
+    while q and now - q[0] > WINDOW:
+        q.popleft()
+    if len(q) >= max_hits:
+        return max(1, int(WINDOW - (now - q[0])))
+    q.append(now)
+    return 0
+
+
+def allow(conn, bucket: str, env_var: str, default: int) -> bool:
+    """For WebSockets: may this client open another one?"""
+    return _hit(conn, bucket, env_var, default) == 0
+
+
 def limit(bucket: str, env_var: str, default: int):
     """FastAPI dependency factory: `Depends(limit("login", "MTEAS_RL_LOGIN", 10))`."""
     async def _dep(request: Request) -> None:
-        max_hits = rate_limit(env_var, default)
-        if max_hits <= 0:
-            return
-        now = time.monotonic()
-        _sweep(now)
-        q = _hits[(bucket, _client_ip(request))]
-        while q and now - q[0] > WINDOW:
-            q.popleft()
-        if len(q) >= max_hits:
-            retry = max(1, int(WINDOW - (now - q[0])))
+        retry = _hit(request, bucket, env_var, default)
+        if retry:
             raise HTTPException(status_code=429, detail="Too many requests",
                                 headers={"Retry-After": str(retry)})
-        q.append(now)
     return _dep
 
 

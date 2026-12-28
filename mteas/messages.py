@@ -24,6 +24,7 @@ FALSE_ALARM_BY_OTHERS = ("This alert was marked as a false alarm. "
 FALSE_ALARM_FAILED = "Could not mark it as a false alarm."
 RESOLVED = "This alert is closed."
 TEST_MODE = "Test mode. Nothing was sent."
+LISTENING = "A responder can hear you."
 VOICE_OFF = "Voice triggers are off. Please use the help button."
 SAY_MODIFIER = "Speak the modifier word now, or stay silent."
 
@@ -109,6 +110,7 @@ VOICE_LINES = {
     "count_2": "2",
     "count_1": "1",
     "voice_off": VOICE_OFF,
+    "listening": LISTENING,
 }
 _EXACT = {text: name for name, text in VOICE_LINES.items()}
 _EXACT[keyword_heard(2)] = "keyword_heard"      # the recording says "two"

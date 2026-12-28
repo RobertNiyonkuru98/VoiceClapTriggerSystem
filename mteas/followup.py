@@ -35,6 +35,7 @@ class AlertFollower:
         self._sinks: List[Callable[[dict], None]] = []
         self._cur: Optional[dict] = None
         self._known: set = set()        # keys of alerts begun in this run
+        self.on_poll: Optional[Callable[[int, dict], None]] = None   # every status reply
 
     # ------------------------------------------------------------ observers
     def on_change(self, sink: Callable[[dict], None]) -> None:
@@ -147,6 +148,8 @@ class AlertFollower:
             data = self.client.alert_status(a["event_id"])
             if isinstance(data, dict):
                 self.apply_status(a, data)
+                if self.on_poll and self._live(a):
+                    self.on_poll(a["event_id"], data)
         except Exception as exc:        # silent retry: the next poll tries again
             log.debug("status poll failed: %s", type(exc).__name__)
 
