@@ -230,6 +230,9 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual([m["status"] for m in sunk if m["type"] == "link"], ["offline", "linked"])
         self.assertEqual(sunk[-1]["household"], "Fake Home")
 
+    def test_an_idle_screen_notices_a_lost_server_quickly(self):
+        self.assertLessEqual(UiBridge(make_node(FakeClient())[0]).link_poll_s, 15)
+
     def test_periodic_link_rejected_and_unsupported(self):
         node, _ = make_node(FakeClient())
         node.client.whoami_result = (False, None, "REJECTED - unknown device token", 401)

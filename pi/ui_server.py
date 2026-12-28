@@ -180,7 +180,7 @@ class UiBridge:
                  ambient_reader: Callable = default_ambient_reader,
                  client_factory: Callable[[str, str], Any] = None,
                  listener_factory: Optional[Callable[[], Any]] = None,
-                 spool_poll_s: float = 5.0, link_poll_s: float = 60.0,
+                 spool_poll_s: float = 5.0, link_poll_s: float = 10.0,
                  now: Callable[[], float] = time.monotonic):
         self.node = node
         self.config_path = config_path

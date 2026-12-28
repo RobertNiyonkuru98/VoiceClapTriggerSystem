@@ -176,6 +176,10 @@ button { font: inherit; }
   .countdown { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: stretch; }
   .btn--stop { min-height: 340px; font-size: 6rem; }
 }
+/* HELP on the other screens: stays above the tabs while the page scrolls */
+.help-bar { position: sticky; bottom: calc(var(--mt-target) + var(--mt-line)); z-index: 1; width: 100%; max-width: 1100px; margin: 0 auto; padding: var(--mt-space-2) var(--mt-space-4); background: var(--mt-bg); }
+.help-bar .btn--help, .help-bar .btn--help:active:not(:disabled) { position: static; min-height: var(--mt-target); box-shadow: none; }
+
 /* One column (phone): HELP stays above the tabs however long the page is, and an open question comes first */
 @media (max-width: 819px) {
   html { scroll-padding-bottom: calc(var(--mt-target) + 100px); }

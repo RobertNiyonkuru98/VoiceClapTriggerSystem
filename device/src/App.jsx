@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useEngine } from './useEngine.js'
 import { needsSetup } from './lib/reducer.js'
+import { msg } from './lib/protocol.js'
+import Icon from './components/Icon.jsx'
 import Home from './components/Home.jsx'
 import Timeline from './components/Timeline.jsx'
 import Settings from './components/Settings.jsx'
@@ -46,11 +48,12 @@ export default function App() {
     }
   }, [inCountdown, send])
 
-  // a question or a countdown must be seen: come back to Home when one arrives
+  // a question, a countdown or someone else closing the alert must be seen: come back to Home
   const asking = state.question?.q
+  const closedByOthers = !!state.alert?.byOthers
   useEffect(() => {
-    if (asking || inCountdown) setTab('home')
-  }, [asking, inCountdown])
+    if (asking || inCountdown || closedByOthers) setTab('home')
+  }, [asking, inCountdown, closedByOthers])
 
   // H = the HELP button, never while typing
   const connected = state.conn === 'open'
@@ -112,6 +115,24 @@ export default function App() {
         )}
         {current === 'dev' && <DevPanel send={send} state={state} />}
       </main>
+      {/* Home has its own HELP button; every other screen gets this one */}
+      {current !== 'home' && (
+        <div className="help-bar">
+          <button
+            type="button"
+            className="btn btn--help"
+            onClick={() => {
+              send(msg.button())
+              setTab('home')
+            }}
+          >
+            <span className="help-word">
+              <Icon name="action-call" />
+              HELP
+            </span>
+          </button>
+        </div>
+      )}
       <nav className="tabs" aria-label="Screens">
         {tabs.map(([k, label]) => (
           <button
