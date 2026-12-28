@@ -25,7 +25,8 @@ export default function Login({ setUser }) {
       
       setUser(res.data);
     } catch (err) {
-      setError(err.response?.data?.detail || 'Login failed');
+      setError(err.response ? err.response.data?.detail || 'Login failed'
+        : 'Cannot reach the server. Check the connection and try again.');
     } finally {
       setLoading(false);
     }
