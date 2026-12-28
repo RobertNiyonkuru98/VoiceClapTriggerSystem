@@ -14,7 +14,7 @@ from sqlalchemy.future import select
 from fastapi import APIRouter, Depends, HTTPException
 
 from backend.database import get_db, Event, Household
-from backend.routes.ws import manager
+from backend.routes.ws import manager, CATEGORY_ROLES as _CATEGORY_ROLES
 from backend.routes.admin import write_log
 from backend.ratelimit import limit
 from backend.settings import get_settings
@@ -26,15 +26,6 @@ router = APIRouter()
 # Dev only: accept events from devices with no registered household token.
 # The event is stored without a household (no location on the map).
 ALLOW_UNREGISTERED = get_settings().allow_unregistered_devices
-
-# Category → which responder roles to notify
-_CATEGORY_ROLES: dict[str, list[str]] = {
-    "fire":    ["fire_responder"],
-    "health":  ["health_responder"],
-    "danger":  ["police_responder"],
-    "police":  ["police_responder"],
-}
-
 
 class DispatchPayload(BaseModel):
     keyword:       str
@@ -143,6 +134,7 @@ async def receive_dispatch(payload: DispatchPayload, db: AsyncSession = Depends(
             "category":     payload.category or "general",
             "modifier_phrase": payload.modifier_phrase,
             "outcome":      payload.outcome,
+            "escalated":    False,
             "dispatch_text": payload.dispatch_text,
             "stale": (datetime.now(timezone.utc) - datetime.fromisoformat(ts)).total_seconds() > STALE_ALERT_SECONDS,
             "location": None

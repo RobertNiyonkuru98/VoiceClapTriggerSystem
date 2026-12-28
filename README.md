@@ -221,6 +221,8 @@ A seed household is also created: **"Test Home (Rwanda)"** : device token `dev_k
 |---|---|---|
 | `POST /api/devices/heartbeat` `{"device_id": "<token>"}` | device token in body | Keep-alive; **writes** `last_seen`. 401 on unknown token |
 | `GET /api/devices/me` | header `X-Device-Token: <token>` | Read-only identity check used by the device UI. Returns `{household_name, owner_name, status, last_seen}` (no token, address or phone). Does **not** update `last_seen`. 401 on unknown/missing token. Rate limit `MTEAS_RL_DEVICE_ME` (default 60/min). `household_name` currently equals `owner_name` (a household has no separate display name) |
+| `GET /api/devices/alerts/{id}` | header `X-Device-Token` | Own household's alert: `{id, status, category, responder_unit, accepted_at, escalated}`; status is `sent`, `accepted`, `resolved`, `cancelled` or `false_alarm`. 404 for anyone else's. Read-only (no `last_seen`). `MTEAS_RL_DEVICE_ALERT` (default 120/min) |
+| `POST /api/devices/alerts/{id}/false-alarm` | header `X-Device-Token` | Resident withdraws an alert that is unacknowledged or acknowledged (409 otherwise). `MTEAS_RL_FALSE_ALARM` (default 30/min). An alert not acknowledged within `MTEAS_ESCALATE_SECONDS` (default 60) is marked escalated for responders; nothing else is dispatched |
 
 ### Frontend (`frontend/.env` or Vercel dashboard)
 

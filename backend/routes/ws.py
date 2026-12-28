@@ -25,6 +25,15 @@ WS_UNAUTHORIZED = 4401
 _RESPONDER_ROLES = {"health_responder", "fire_responder", "police_responder"}
 
 
+# Category → which responder roles to notify (admins receive everything).
+CATEGORY_ROLES: dict[str, list[str]] = {
+    "fire":    ["fire_responder"],
+    "health":  ["health_responder"],
+    "danger":  ["police_responder"],
+    "police":  ["police_responder"],
+}
+
+
 class _ConnectionManager:
     def __init__(self):
         # role -> set of live WebSocket connections

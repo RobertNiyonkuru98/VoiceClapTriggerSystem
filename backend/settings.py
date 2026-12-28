@@ -42,6 +42,7 @@ class Settings(BaseModel):
     trusted_proxy_hops: int = 1
     device_online_seconds: int = 180
     stale_alert_seconds: int = 300
+    escalate_seconds: int = 60
 
     @field_validator("log_retention")
     @classmethod
@@ -55,6 +56,13 @@ class Settings(BaseModel):
     def _non_negative(cls, v: int) -> int:
         if v < 0:
             raise ValueError("must be >= 0")
+        return v
+
+    @field_validator("escalate_seconds")
+    @classmethod
+    def _escalate_positive(cls, v: int) -> int:
+        if v < 1:
+            raise ValueError("must be >= 1")
         return v
 
     @property
@@ -81,6 +89,7 @@ class Settings(BaseModel):
             ("trusted_proxy_hops", "MTEAS_TRUSTED_PROXY_HOPS"),
             ("device_online_seconds", "MTEAS_DEVICE_ONLINE_SECONDS"),
             ("stale_alert_seconds", "MTEAS_STALE_ALERT_SECONDS"),
+            ("escalate_seconds", "MTEAS_ESCALATE_SECONDS"),
         ):
             if e.get(var, "").strip() != "":
                 raw[field] = e[var]

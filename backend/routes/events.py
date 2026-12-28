@@ -2,7 +2,7 @@
 
 GET   /api/events                    list events (filterable)
 GET   /api/events/stats              aggregate counts
-PATCH /api/events/{id}/status        acknowledge/resolve an alert
+PATCH /api/events/{id}/status        acknowledge/resolve an alert, or mark it a false alarm
 """
 from __future__ import annotations
 
@@ -16,6 +16,8 @@ from sqlalchemy import func, update
 
 from backend.auth import get_current_user
 from backend.database import get_db, Event, Household
+from backend.escalation import is_escalated
+from backend.routes.admin import write_log
 from backend.routes.ws import manager
 from backend.routes.dispatch import _CATEGORY_ROLES
 
@@ -37,7 +39,9 @@ async def list_events(
         else:
             stmt = stmt.where(Event.outcome == outcome)
     if category:
-        stmt = stmt.where(Event.category == category)
+        # "danger" and "police" are the same service (both route to police responders).
+        wanted = ("police", "danger") if category in ("police", "danger") else (category,)
+        stmt = stmt.where(Event.category.in_(wanted))
     stmt = stmt.order_by(Event.created_at.desc(), Event.id.desc()).limit(limit)
 
     result = await db.execute(stmt)
@@ -52,6 +56,7 @@ async def list_events(
             "category": e.category,
             "modifier_phrase": e.modifier_phrase,
             "outcome": e.outcome,
+            "escalated": is_escalated(e.outcome, e.created_at),
             "household_id": e.household_id,
             "device_id": e.device_id,
             "dispatch_text": e.dispatch_text,
@@ -78,7 +83,10 @@ async def event_stats(
     total = (await db.execute(select(func.count(Event.id)))).scalar() or 0
     activated = (await db.execute(select(func.count(Event.id)).where(Event.outcome == "activated"))).scalar() or 0
     cancelled = (await db.execute(select(func.count(Event.id)).where(Event.outcome == "cancelled"))).scalar() or 0
-    responded = (await db.execute(select(func.count(Event.id)).where(Event.responded_at != None))).scalar() or 0
+    false_alarm = (await db.execute(select(func.count(Event.id)).where(Event.outcome == "false_alarm"))).scalar() or 0
+    # A false alarm is neither pending nor a normal response, even if a unit had accepted it.
+    was_answered = (Event.responded_at != None) & (Event.outcome != "false_alarm")  # noqa: E711
+    responded = (await db.execute(select(func.count(Event.id)).where(was_answered))).scalar() or 0
     # outcome moves activated -> acknowledged -> resolved, so "pending" (nobody
     # has responded yet) is exactly the events still in the "activated" state.
     pending   = activated
@@ -86,7 +94,7 @@ async def event_stats(
     # Average trigger-to-acknowledgement latency, in seconds (ties to the SRS
     # hypothesis target of <= 8s response time in 95% of trials).
     rows = (await db.execute(
-        select(Event.timestamp, Event.responded_at).where(Event.responded_at != None)
+        select(Event.timestamp, Event.responded_at).where(was_answered)
     )).all()
 
     def _parse(ts: str):
@@ -112,6 +120,7 @@ async def event_stats(
         "cancelled": cancelled,
         "responded": responded,
         "pending":   pending,
+        "false_alarm": false_alarm,
         "avg_response_seconds": avg_response_seconds,
     }
 
@@ -124,8 +133,9 @@ async def update_event_status(
     db: AsyncSession = Depends(get_db),
 ):
     new_status = status_update.get("status")
-    if new_status not in ("acknowledged", "resolved"):
-        raise HTTPException(status_code=400, detail="status must be 'acknowledged' or 'resolved'")
+    if new_status not in ("acknowledged", "resolved", "false_alarm"):
+        raise HTTPException(status_code=400,
+                            detail="status must be 'acknowledged', 'resolved' or 'false_alarm'")
 
     event = (await db.execute(select(Event).where(Event.id == event_id))).scalars().first()
     if not event:
@@ -149,6 +159,28 @@ async def update_event_status(
             )
             .returning(Event.id)
         )
+    elif new_status == "false_alarm":
+        previous = event.outcome
+        if previous not in ("activated", "acknowledged"):
+            raise HTTPException(status_code=409, detail=f"Cannot mark a false alarm: the event is {previous}")
+        # Once a unit has accepted it, only that responder (or an admin) may close it.
+        if previous == "acknowledged" and not is_admin and event.responder_name != user["username"]:
+            raise HTTPException(status_code=403,
+                                detail=f"Acknowledged by {event.responder_name}; only they or an admin can close it")
+        values = {"outcome": "false_alarm"}
+        if previous == "activated":
+            values["responder_name"] = user["username"]   # who closed it; responded_at stays empty
+        notes = status_update.get("notes")
+        if notes:
+            values["responder_notes"] = notes
+        # Compare-and-set on the state we checked, so a concurrent acknowledge wins cleanly.
+        stmt = (
+            update(Event)
+            .where(Event.id == event_id, Event.outcome == previous,
+                   Event.responder_name.is_not_distinct_from(event.responder_name))
+            .values(**values)
+            .returning(Event.id)
+        )
     else:
         if event.outcome != "acknowledged":
             raise HTTPException(status_code=409, detail=f"Cannot resolve an event that is {event.outcome}")
@@ -170,7 +202,10 @@ async def update_event_status(
     updated = (await db.execute(stmt)).first()
     if updated is None:
         await db.rollback()
-        current = (await db.execute(select(Event).where(Event.id == event_id))).scalars().first()
+        current = (await db.execute(select(Event).where(Event.id == event_id)
+                                    .execution_options(populate_existing=True))).scalars().first()
+        if current and current.outcome == "false_alarm":
+            raise HTTPException(status_code=409, detail="This incident was already marked a false alarm")
         who = current.responder_name if current else None
         raise HTTPException(
             status_code=409,
@@ -178,6 +213,8 @@ async def update_event_status(
         )
     await db.commit()
     await db.refresh(event)
+    if new_status == "false_alarm":
+        write_log("INFO", "events", f"Event #{event_id} marked false alarm by {user['username']}")
 
     # Broadcast so every other responder of a matching role sees the change
     # live (otherwise only the acknowledging browser's local state updates).
