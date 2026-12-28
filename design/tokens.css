@@ -13,9 +13,14 @@
   --mt-red: #b0121b;
   --mt-yellow: #ffd21f;
   --mt-green: #0a6338;
+  --mt-concrete: #eef0f4;
+  --mt-blue-deep: #062f7e;
+  --mt-green-deep: #06401f;
+  --mt-red-deep: #6f0a10;
 
   /* Roles: screens use these, not the palette */
-  --mt-bg: var(--mt-white);
+  --mt-bg: var(--mt-white); /* a plate: card, tile, field */
+  --mt-page: var(--mt-concrete); /* what the plates sit on */
   --mt-fill: var(--mt-grey);
   --mt-text: var(--mt-ink);
   --mt-text-muted: var(--mt-muted);
@@ -38,6 +43,11 @@
   --mt-coming-bg: var(--mt-green);
   --mt-on-coming: var(--mt-white);
   --mt-focus: var(--mt-blue);
+  /* the solid edge under something that can be pressed (depth without blur) */
+  --mt-edge: var(--mt-ink);
+  --mt-edge-action: var(--mt-blue-deep);
+  --mt-edge-stop: var(--mt-red-deep);
+  --mt-edge-quiet: var(--mt-rule);
 
   /* Type */
   --mt-font: 'Overpass', system-ui, sans-serif;
@@ -66,6 +76,10 @@
   /* Shape */
   --mt-radius-small: 8px;
   --mt-radius: 14px;
+  --mt-radius-large: 22px;
+  --mt-lip: 4px;
+  --mt-keyline: 5px; /* gap between a sign plate's edge and its inner line */
+  --mt-motion: 180ms ease-out;
   --mt-line-thin: 2px;
   --mt-line: 4px;
   --mt-focus-width: 4px;
@@ -81,7 +95,10 @@
 /* Dimmed home screen at night. State fills keep their hue; page and text invert. */
 :root[data-mt-theme='night'] {
   --mt-bg: var(--mt-ink);
+  --mt-page: #05070a;
   --mt-fill: #232830;
+  --mt-edge: #5d6673;
+  --mt-edge-quiet: #2c323b;
   --mt-text: #e7eaef;
   --mt-text-muted: #aab2bd;
   --mt-outline: #aab2bd;
