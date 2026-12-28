@@ -26,3 +26,18 @@ def accepted(unit: Optional[str] = None) -> str:
         return "The control room accepted. Help is on the way."
     who = f"A {unit} responder" if unit else "A responder"
     return f"{who} accepted. Help is on the way."
+
+
+# -- the short conversation after an alert is delivered -----------------------
+QUESTIONS = {
+    "hurt": "Is anyone hurt?",
+    "situation": "What is happening? Fire, medical, or danger?",
+}
+# Fixed words only: answer -> words that mean it. A phrase matching two answers
+# is ignored (this also rejects an echo of the question itself).
+ANSWER_WORDS = {
+    "hurt": {"yes": ("yes", "yeah", "yep"), "no": ("no", "nope", "nobody")},
+    "situation": {"fire": ("fire", "smoke", "burning"),
+                  "medical": ("medical", "doctor", "ambulance", "sick"),
+                  "danger": ("danger", "attack", "police", "thief", "intruder")},
+}

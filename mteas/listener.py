@@ -79,6 +79,8 @@ class Listener:
         lock: Optional[threading.RLock] = None,
         on_heard: Optional[Callable[[str, str, bool], None]] = None,
         on_window: Optional[Callable[[str, Optional[float]], None]] = None,
+        conversation=None,
+        muted: Callable[[], bool] = lambda: False,
     ):
         self.config = config
         self.system = system
@@ -96,6 +98,8 @@ class Listener:
         #   on_window(name, seconds_left): "keyword"|"claps"|"modifier"|"idle"
         self.on_heard = on_heard
         self.on_window = on_window
+        self.conversation = conversation      # questions after an alert (optional)
+        self.muted = muted                    # quiet mode: do not listen at all
         self._lock = lock or nullcontext()
         self._running = False
         self._thread: Optional[threading.Thread] = None
@@ -186,12 +190,22 @@ class Listener:
             self._flush(stream, cfg, 1)
             return
 
+        # Quiet mode: read and discard, nothing is recorded or recognised.
+        if self.muted():
+            self._window("idle", None)
+            self._flush(stream, cfg, 1)
+            return
+
         # Never listen for the keyword over the device's own voice (alert status
         # lines contain "help"): wait it out, and drop a window it spoke into.
         if getattr(self.voice, "busy", False):
             self.voice.wait()
             self._flush(stream, cfg, 3)
         spoken = getattr(self.voice, "generation", 0)
+
+        if self._answer_token() is not None:
+            self._capture_answer(stream, cfg, bd, spoken)
+            return
 
         frames: List[bytes] = []
         start = self.clock()
@@ -200,7 +214,10 @@ class Listener:
             self.on_mic_level(block_energy(data))
             frames.append(data)
             self._window("keyword", max(0.0, cfg.modifier_window_seconds - (self.clock() - start)))
-        if getattr(self.voice, "generation", 0) != spoken:
+            # stop early so an answer spoken right after a question is not lost
+            if getattr(self.voice, "generation", 0) != spoken or self._answer_token() is not None:
+                return
+        if getattr(self.voice, "generation", 0) != spoken or self.muted():
             return
         self._window("keyword", 0.0)      # recognising (the recogniser may block on the network)
         phrase = self.recognizer(frames, cfg.mic_sample_rate)
@@ -231,6 +248,28 @@ class Listener:
             self.voice.speak("Speak the modifier word now, or stay silent.")
             self.voice.wait()  # else the recognizer hears our own TTS prompt
             self._capture_modifier(stream, cfg)
+
+    def _answer_token(self):
+        return self.conversation.listening_token() if self.conversation else None
+
+    def _capture_answer(self, stream, cfg, bd, spoken: int) -> None:
+        """Listen for a fixed answer word. Never feeds the engine."""
+        self._window("idle", None)
+        token = self._answer_token()
+        self._flush(stream, cfg, int(0.3 / bd) + 1)     # tail of our own voice
+        frames: List[bytes] = []
+        start = self.clock()
+        while (self.clock() - start < cfg.modifier_window_seconds and self._running
+               and self._answer_token() == token):
+            data = stream.read(cfg.mic_block_size)
+            self.on_mic_level(block_energy(data))
+            frames.append(data)
+        if (getattr(self.voice, "generation", 0) != spoken or self.muted()
+                or self._answer_token() != token):
+            return
+        phrase = self.recognizer(frames, cfg.mic_sample_rate)
+        if phrase:
+            self.conversation.heard(token, phrase)
 
     def _inject(self, expected_state: str, fn, *args) -> bool:
         """Call an inject_* method only if the engine is still in `expected_state`

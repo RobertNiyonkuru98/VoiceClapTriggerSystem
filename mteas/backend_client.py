@@ -177,6 +177,20 @@ class BackendClient:
         except Exception:
             return False
 
+    def send_answer(self, event_id: int, question: str, answer: str) -> Tuple[bool, bool]:
+        """POST .../answers -> (stored, worth retrying). Never spooled: the alert is what matters."""
+        req = urllib.request.Request(
+            f"{self.base_url}/api/devices/alerts/{int(event_id)}/answers", method="POST",
+            data=json.dumps({"question": question, "answer": answer}).encode(),
+            headers={"X-Device-Token": self.device_token, "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout_s):
+                return True, False
+        except urllib.error.HTTPError as e:
+            return False, e.code >= 500 or e.code == 429
+        except Exception:
+            return False, True
+
     # --------------------------------------------------------------- spool
     def _read_spool_locked(self) -> list:
         """Parse the spool; unparsable lines are quarantined, never raised."""

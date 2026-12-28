@@ -139,3 +139,6 @@
 }
 .cad-contact { display: flex; gap: var(--space-5); flex-wrap: wrap; align-items: center; }
 .cad-contact .cad-phone .number { flex-basis: auto; }
+
+/* The resident's answers, in the queue and the incident header. */
+.cad-answers { display: flex; flex-wrap: wrap; gap: var(--space-6); font-weight: 600; }

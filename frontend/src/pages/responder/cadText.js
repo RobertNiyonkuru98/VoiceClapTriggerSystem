@@ -24,3 +24,36 @@ export function clockTime(iso) {
     ? time
     : `${d.toLocaleDateString([], { day: 'numeric', month: 'short' })} ${time}`;
 }
+
+// Police responders serve both "police" and "danger" (button presses use "danger").
+function serves(category, role) {
+  const prefix = role.split('_')[0];
+  return category === prefix || (prefix === 'police' && category === 'danger');
+}
+
+// also_category: the service a resident's answer brought in.
+export const isForRole = (a, role) => serves(a.category, role) || serves(a.also_category, role);
+
+// An added service accepts for itself, beside the original one, so to its console the
+// incident is "waiting" until ITS unit accepts. It cannot close the incident.
+export function viewFor(a, role) {
+  const hasOwner = ['fire', 'health', 'police', 'danger'].includes(a.category);
+  if (!hasOwner || serves(a.category, role) || !serves(a.also_category, role)) return a;
+  return {
+    ...a,
+    added: true,
+    escalated: false,
+    outcome: a.also_responder_name ? 'acknowledged' : 'activated',
+    responder_name: a.also_responder_name,
+    responded_at: a.also_responded_at,
+  };
+}
+
+const SAID = { yes: 'yes', no: 'no', fire: 'fire', medical: 'medical', danger: 'danger', no_answer: 'No answer' };
+
+// ["Hurt: yes", "Says: fire"]; empty while nothing has been answered.
+export function answerLines(a) {
+  return [['Hurt', a?.answer_hurt], ['Says', a?.answer_situation]]
+    .filter(([, v]) => SAID[v])
+    .map(([k, v]) => `${k}: ${SAID[v]}`);
+}

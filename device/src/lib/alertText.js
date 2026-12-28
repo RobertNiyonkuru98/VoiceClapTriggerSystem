@@ -31,3 +31,27 @@ export function alertText(alert) {
   const who = alert.unit ? `A ${alert.unit} responder` : 'A responder'
   return { ...t, line: `${who} accepted. Help is on the way.` }
 }
+
+// The short questions after an alert (the spoken copies are in mteas/messages.py).
+export const QUESTIONS = {
+  hurt: {
+    line: 'Is anyone hurt?',
+    answers: [
+      { value: 'yes', label: 'Yes', icon: 'check' },
+      { value: 'no', label: 'No', icon: 'cross' },
+    ],
+  },
+  situation: {
+    line: 'What is happening? Fire, medical, or danger?',
+    answers: [
+      { value: 'fire', label: 'Fire', icon: 'flame' },
+      { value: 'medical', label: 'Medical', icon: 'medical' },
+      { value: 'danger', label: 'Danger', icon: 'warn' },
+    ],
+  },
+}
+
+export const QUIET_TEXT = {
+  off: { label: 'Quiet', hint: 'Stop sound and listening', icon: 'mute' },
+  on: { label: 'Quiet is on', hint: 'Screen only. Press to turn sound on', icon: 'mute' },
+}

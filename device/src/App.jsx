@@ -46,6 +46,12 @@ export default function App() {
     }
   }, [inCountdown, send])
 
+  // a question must be seen: come back to Home when one arrives
+  const asking = state.question?.q
+  useEffect(() => {
+    if (asking) setTab('home')
+  }, [asking])
+
   // H = the HELP button, never while typing
   const connected = state.conn === 'open'
   useEffect(() => {

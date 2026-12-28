@@ -35,7 +35,7 @@ class SimulateVoiceTests(unittest.TestCase):
                 mock.patch.object(node_mod.signal, "signal"):
             node_mod.main(["--device-token", "dev_x", "--config", f"{d}/none.json",
                            "--log-file", f"{d}/ev.log", "--spool", f"{d}/s.jsonl", *flags])
-        return type(seen[0])
+        return type(seen[0].inner)      # node.voice is the quiet-mode wrapper
 
     def test_simulate_alone_is_silent(self):
         self.assertIs(self.voice_for("--simulate"), SilentVoice)

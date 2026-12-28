@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import Ring from './Ring.jsx'
 import LiveFeedback from './LiveFeedback.jsx'
 import AlertStatus from './AlertStatus.jsx'
+import { QuestionCard, QuietButton } from './Conversation.jsx'
 import { msg } from '../lib/protocol.js'
 
 const WORDS = {
@@ -30,7 +31,7 @@ function LinkPill({ link }) {
 }
 
 export default function Home({ state, send, dispatch }) {
-  const { engine, link, spool } = state
+  const { engine, link, spool, question, quiet } = state
   const s = engine.state
   const cancelRef = useRef(null)
   const counting = s === 'countdown'
@@ -38,6 +39,7 @@ export default function Home({ state, send, dispatch }) {
   const alert = counting ? null : state.alert
   // the card already says what happened; do not repeat it under the ring
   const carded = !!alert && (s === 'sent' || s === 'cancelled')
+  const open = counting || (!!alert && ['sending', 'queued', 'sent', 'accepted', 'escalated'].includes(alert.status))
 
   // Put focus on CANCEL when a countdown starts, so Space/Enter cancels natively.
   useEffect(() => {
@@ -91,7 +93,11 @@ export default function Home({ state, send, dispatch }) {
         </p>
       )}
 
-      {alert && <AlertStatus alert={alert} send={send} onClose={() => dispatch({ type: 'ui/close_alert' })} />}
+      {(open || quiet) && <QuietButton quiet={quiet} send={send} />}
+
+      {!counting && <QuestionCard question={question} quiet={quiet} send={send} />}
+
+      {alert && <AlertStatus alert={alert} quiet={quiet} send={send} onClose={() => dispatch({ type: 'ui/close_alert' })} />}
 
       {!counting && (
         <button type="button" className="btn btn--help" onClick={() => send(msg.button())}>
@@ -115,10 +121,10 @@ export default function Home({ state, send, dispatch }) {
         {counting && <span className="sr-only"> {engine.countdown} seconds</span>}
       </h1>
       {!carded && <p className="muted sub">{sub}</p>}
-      <div className="sr-only" aria-live="assertive">
+      <div className="sr-only" aria-live={quiet ? 'off' : 'assertive'}>
         {counting ? `Alert in ${engine.countdown} seconds. Press cancel to stop.` : ''}
       </div>
-      <div className="sr-only" aria-live="polite">
+      <div className="sr-only" aria-live={quiet ? 'off' : 'polite'}>
         {!counting && !carded ? `${word}. ${sub}` : ''}
       </div>
 

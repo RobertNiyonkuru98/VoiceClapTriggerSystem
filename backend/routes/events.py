@@ -12,8 +12,9 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Query, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
-from sqlalchemy import func, update
+from sqlalchemy import func, or_, update
 
+from backend.answers import answer_fields, is_added_role, roles_for
 from backend.auth import get_current_user
 from backend.database import get_db, Event, Household
 from backend.escalation import is_escalated
@@ -41,7 +42,11 @@ async def list_events(
     if category:
         # "danger" and "police" are the same service (both route to police responders).
         wanted = ("police", "danger") if category in ("police", "danger") else (category,)
-        stmt = stmt.where(Event.category.in_(wanted))
+        match = Event.category.in_(wanted)
+        answer = {"fire": "fire", "health": "medical"}.get(category)
+        if answer:     # incidents an answer brought in for this service
+            match = or_(match, Event.answer_situation == answer)
+        stmt = stmt.where(match)
     stmt = stmt.order_by(Event.created_at.desc(), Event.id.desc()).limit(limit)
 
     result = await db.execute(stmt)
@@ -63,6 +68,7 @@ async def list_events(
             "responder_name": e.responder_name,
             "responded_at": e.responded_at,
             "responder_notes": e.responder_notes,
+            **answer_fields(e),
             "created_at": e.created_at.isoformat() if e.created_at else None,
             "location": {
                 "lat": h.lat,
@@ -143,8 +149,15 @@ async def update_event_status(
 
     # Only a responder for this event's category (or an admin) may act on it.
     is_admin = user["role"] == "admin"
-    if not is_admin and user["role"] not in _CATEGORY_ROLES.get(event.category or "", []):
-        raise HTTPException(status_code=403, detail="Not authorised for this event's category")
+    allowed = roles_for(event) if event.answer_situation else _CATEGORY_ROLES.get(event.category or "", [])
+    if not is_admin and user["role"] not in (allowed or []):
+        # "general" incidents (no service of their own) are open to a service an answer named
+        named = {"fire": "fire_responder", "medical": "health_responder"}.get(event.answer_situation or "")
+        if user["role"] != named:
+            raise HTTPException(status_code=403, detail="Not authorised for this event's category")
+
+    if is_added_role(event, user["role"]):
+        return await _accept_as_added(event, new_status, user, db)
 
     if new_status == "acknowledged":
         # Atomic compare-and-set: of two simultaneous acknowledgements exactly
@@ -218,7 +231,6 @@ async def update_event_status(
 
     # Broadcast so every other responder of a matching role sees the change
     # live (otherwise only the acknowledging browser's local state updates).
-    target_roles = _CATEGORY_ROLES.get(event.category or "", [])
     await manager.broadcast(
         {
             "type": "status_update",
@@ -227,8 +239,33 @@ async def update_event_status(
             "responder_name": event.responder_name,
             "responded_at": event.responded_at,
         },
-        roles=target_roles or None,
+        roles=roles_for(event),
     )
 
     return {"status": "updated", "outcome": event.outcome, "responder": event.responder_name}
+
+
+async def _accept_as_added(event: Event, new_status: str, user: dict, db: AsyncSession) -> dict:
+    """A service brought in by an answer can accept for itself. It does not take the
+    incident from the original service, and cannot close it."""
+    if new_status != "acknowledged":
+        raise HTTPException(status_code=403,
+                            detail="Only the original service or an admin can close this incident")
+    updated = (await db.execute(
+        update(Event)
+        .where(Event.id == event.id, Event.outcome.in_(("activated", "acknowledged")),
+               Event.also_responder_name.is_(None))
+        .values(also_responder_name=user["username"],
+                also_responded_at=datetime.now(timezone.utc).isoformat())
+        .returning(Event.id)
+    )).first()
+    if updated is None:
+        await db.rollback()
+        raise HTTPException(status_code=409, detail="Already accepted by another unit, or closed")
+    await db.commit()
+    await db.refresh(event)
+    write_log("INFO", "events", f"Event #{event.id} also accepted by {user['username']}")
+    await manager.broadcast({"type": "answers", "id": event.id, **answer_fields(event)},
+                            roles=roles_for(event))
+    return {"status": "updated", "outcome": event.outcome, "responder": user["username"]}
 

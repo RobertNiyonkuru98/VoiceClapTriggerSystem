@@ -18,6 +18,7 @@ function Form({ config, send }) {
     clap_window: config.clap_window ?? 3,
     modifier_window: config.modifier_window ?? 5,
     countdown_seconds: config.countdown_seconds ?? 8,
+    quiet_alerts: config.quiet_alerts === true,
     engine: config.engine ?? '',
     channel: config.channel ?? '',
     backend_url: config.backend_url ?? '',
@@ -49,6 +50,12 @@ function Form({ config, send }) {
         <Slider label="Clap window" value={d.clap_window} min={1} max={10} step={0.5} unit=" s" onChange={set('clap_window')} help="Time allowed to finish the claps." />
         <Slider label="Modifier window" value={d.modifier_window} min={1} max={15} step={0.5} unit=" s" onChange={set('modifier_window')} help="Time allowed to say Health, Fire or Police." />
         <Stepper label="Countdown" value={d.countdown_seconds} min={3} max={30} unit=" s" onChange={set('countdown_seconds')} help="Seconds you have to cancel before the alert leaves the device." />
+      </Group>
+      <Group title="Quiet mode">
+        <button type="button" className={`btn ${d.quiet_alerts ? 'btn--primary' : 'btn--outline'}`} aria-pressed={d.quiet_alerts} onClick={() => set('quiet_alerts')(!d.quiet_alerts)}>
+          {d.quiet_alerts ? 'Quiet alerts: on' : 'Quiet alerts: off'}
+        </button>
+        <p className="help">Alerts show on the screen only: no speech, and no listening while an alert is open. Save to apply.</p>
       </Group>
       <Group title="Dispatch">
         <TextField label="Channel" value={d.channel} onChange={(e) => set('channel')(e.target.value)} mono />
