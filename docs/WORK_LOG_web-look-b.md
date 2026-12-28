@@ -13,10 +13,7 @@
 - **Unsorted alerts:** an alert with no category (null or `general`) is now shown to, rings for,
   and can be accepted from every responder desk, labelled "Unsorted".
 
-## Still needed from the backend for unsorted alerts
-- `backend/routes/dispatch.py` sends an alert with no category to `roles=[]`, so only admins get
-  it live. Responder desks see it on load or reconnect until that changes.
-- `backend/routes/events.py` refuses a responder's Accept for it (403). Fixed separately.
+The backend already sends such an alert to every responder, and since #44 lets any of them accept it.
 
 ## Visible words and names that changed (for browser tests)
 - Queue rows: tags "Waiting", "Escalated", "Yours" or the unit name (shown in capitals by CSS).
@@ -48,4 +45,6 @@ stay on (the default).
 - Behaviour, same mocks: alarm on new and loaded alerts, stops on accept here or elsewhere,
   mute, escalation banner, answers from the device, 409 on accept, J/K/arrows/A/Escape, both
   confirmations, reconnect, unsorted alerts for all three roles, admin Live now. All pass.
-- Not tested: a real backend, real audio by ear, desktop notifications, real users.
+- The repo's browser tests (`e2e/`, real backend and node, local PostgreSQL): 6 of 6 pass after
+  rebasing on `dev`, with no test edited.
+- Not tested: the deployed site, real audio by ear, desktop notifications, real users.
