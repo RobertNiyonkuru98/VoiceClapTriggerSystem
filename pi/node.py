@@ -57,7 +57,7 @@ class Node:
         client.on_delivered = self._on_delivered
         client.on_rejected = self._on_rejected
         logger = EventLogger(log_path)
-        kd = KeywordDetector(self.cfg.keyword, self.cfg.keyword_engine)
+        kd = KeywordDetector(self.cfg.keyword, self.cfg.speech_engine)
         self.system = EmergencySystem(store, logger, keyword_detector=kd)
         self.system.on(self._on_event)
         self.listener: Listener | None = None
@@ -302,6 +302,12 @@ class Node:
                                  on_status=lambda m: log.info(m), lock=self.lock,
                                  conversation=self.conversation, muted=self.listening_muted,
                                  **self.listener_hooks)
+        problem = self.listener.speech_problem()
+        if problem:
+            log.error("VOICE TRIGGERS ARE OFF: %s. The HELP button still works.", problem)
+        else:
+            log.info("speech recognition: %s", "ONLINE (audio is sent to Google)"
+                     if self.cfg.speech_engine == "google" else "offline (vosk)")
         self.listener.start()
         log.info("MTEAS node up - keyword '%s', %d claps, backend %s",
                  self.cfg.keyword, self.cfg.clap_pattern, self.client.base_url)

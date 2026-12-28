@@ -44,7 +44,7 @@ function Form({ config, send }) {
       <Group title="Trigger">
         <TextField label="Keyword" value={d.keyword} onChange={(e) => set('keyword')(e.target.value)} help="The word the device listens for first." />
         <Stepper label="Claps required" value={d.required_claps} min={1} max={5} onChange={set('required_claps')} help="How many claps follow the keyword." />
-        <TextField label="Speech engine" value={d.engine} onChange={(e) => set('engine')(e.target.value)} mono />
+        <TextField label="Speech engine" value={d.engine} onChange={(e) => set('engine')(e.target.value)} mono help="vosk: offline, audio stays on this device. google: everything heard while listening is sent to Google." />
       </Group>
       <Group title="Timing">
         <Slider label="Clap window" value={d.clap_window} min={1} max={10} step={0.5} unit=" s" onChange={set('clap_window')} help="Time allowed to finish the claps." />

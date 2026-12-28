@@ -50,7 +50,7 @@ const str = (v, d = '') => (typeof v === 'string' ? v : d)
 const clamp01 = (v) => Math.min(1, Math.max(0, v))
 const nowMs = (a) => num(a && a._at, Date.now())
 const WINDOWS = ['keyword', 'claps', 'modifier', 'idle']
-const MIC_STATUS = ['live', 'simulated', 'unavailable', 'error']
+const MIC_STATUS = ['live', 'simulated', 'unavailable', 'error', 'no_speech']
 
 let localId = 0
 

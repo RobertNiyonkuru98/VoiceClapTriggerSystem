@@ -294,7 +294,7 @@ class UiBridge:
         return {"type": "config", "config": {
             "keyword": c.keyword, "required_claps": c.clap_pattern, "clap_window": c.clap_window_seconds,
             "modifier_window": c.modifier_window_seconds, "countdown_seconds": c.countdown_seconds,
-            "engine": c.keyword_engine, "channel": c.dispatch_channel, "backend_url": c.backend_url,
+            "engine": c.speech_engine, "channel": c.dispatch_channel, "backend_url": c.backend_url,
             "mic": None if c.mic_device_index is None else str(c.mic_device_index),
             "quiet_alerts": c.quiet_alerts,
             "device_token_masked": mask_token(c.device_token)}}
@@ -368,11 +368,19 @@ class UiBridge:
             status = "simulated"
         else:
             status = "unavailable"
+        problem = self._speech_problem()
+        if problem and status != "simulated":
+            status, err = "no_speech", problem          # voice triggers are off
         msg = {"type": "mic", "status": status,
                "name": None if status == "simulated" else self._mic_name()}
-        if status in ("error", "unavailable") and err:
-            msg["detail"] = err[:160]
+        if status in ("error", "unavailable", "no_speech") and err:
+            msg["detail"] = err[:300]
         return msg
+
+    def _speech_problem(self) -> Optional[str]:
+        """Set when the node's listener could not recognise speech."""
+        fn = getattr(self.node.listener, "speech_problem", None)
+        return fn() if fn else None
 
     def _mic_snapshot(self) -> dict:
         m = self.mic_msg()
@@ -711,7 +719,10 @@ class UiBridge:
                 elif k == "mic":
                     cfg.mic_device_index = v
                 else:
-                    setattr(cfg, CONFIG_KEYS[k], v)
+                    if k == "engine":
+                        cfg.choose_engine(v)          # choosing google is the opt-in
+                    else:
+                        setattr(cfg, CONFIG_KEYS[k], v)
                     if k == "backend_url":
                         n.client.base_url = v.rstrip("/")
                     elif k == "keyword":

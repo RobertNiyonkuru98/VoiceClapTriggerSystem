@@ -104,7 +104,13 @@ source .venv/bin/activate
 
 # Install everything : backend + desktop app
 pip install -r requirements-gui.txt
+
+# Offline speech model for the desktop app and device node (about 40 MB, once)
+python scripts/get_speech_model.py
 ```
+
+Speech is recognised on your machine (Vosk); no audio is sent anywhere. Without the model, voice triggers are
+off and say so. The online `google` engine is used only if you choose it in Settings.
 
 ### 4. Backend : environment variables
 

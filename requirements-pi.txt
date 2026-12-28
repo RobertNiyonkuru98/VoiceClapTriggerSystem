@@ -1,7 +1,8 @@
 # ── Headless MTEAS wall node (Raspberry Pi / Linux). No Qt, no backend deps. ──
 # apt first: sudo apt install -y portaudio19-dev flac espeak-ng
 pyaudio
-SpeechRecognition
+vosk                # offline speech (then: python scripts/get_speech_model.py)
+SpeechRecognition   # only for the opt-in "google" engine
 pyttsx3
 gpiozero
 

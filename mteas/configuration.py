@@ -31,7 +31,10 @@ class Configuration:
     mic_sample_rate: int = 44100
     mic_block_size: int = 1024
     mic_device_index: Optional[int] = None  # PyAudio input device; None = system default
-    keyword_engine: str = "google"       # "google" (network) or "vosk" (offline)
+    keyword_engine: str = "vosk"         # "vosk" (offline) or "google" (audio leaves the machine)
+    # Google is used only if this is True too. Profiles saved before offline speech
+    # hold "google" merely because it was the default; they have no opt-in.
+    online_speech_opt_in: bool = False
     dispatch_channel: str = "backend"    # "simulated", "email", or "backend"
     responder_email: str = ""            # recipient of email dispatch
     backend_url: str = "https://mteas-backend.onrender.com"  # MTEAS backend API base URL (FR7.1)
@@ -47,13 +50,25 @@ class Configuration:
     # Keys are the clap count as a string (JSON requires string keys).
     clap_category_map: Dict[str, str] = field(default_factory=dict)
 
+    @property
+    def speech_engine(self) -> str:
+        """The engine that is actually used."""
+        return "google" if self.keyword_engine == "google" and self.online_speech_opt_in is True else "vosk"
+
+    def choose_engine(self, engine: str) -> None:
+        """A person picked an engine; picking "google" is the opt-in."""
+        self.keyword_engine = engine
+        self.online_speech_opt_in = engine == "google"
+
     def to_dict(self) -> dict:
         return asdict(self)
 
     @classmethod
     def from_dict(cls, data: dict) -> "Configuration":
         known = {k: v for k, v in data.items() if k in cls.__dataclass_fields__}
-        return cls(**known)
+        cfg = cls(**known)
+        cfg.keyword_engine = cfg.speech_engine
+        return cfg
 
 
 class ConfigStore:

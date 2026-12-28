@@ -27,7 +27,7 @@ system spec is in the owner's Obsidian vault (`Evuze/E-Vuze Design System (LOCKE
 - D12 The bridge is off unless `--ui-port` is set, binds 127.0.0.1 only, rejects non-localhost browser origins, and masks device tokens.
 - D13 `GET /api/devices/me` takes the token in an `X-Device-Token` header (not the query string, which gets logged) and never writes `last_seen`.
 - D14 `test_alert` never reaches `/api/dispatch`. `simulate` and `inject_*` do go through the real engine (a real alert if not cancelled).
-- D15 Do not open a second audio stream while the Google recogniser captures; the level meter pausing then is accepted.
+- D15 Do not open a second audio stream while the recogniser captures; the level meter pausing then is accepted.
 - D16 Colours only from tokens (derived tints use `color-mix` inside the token block). Presentational passes never change logic.
 - D17 PR policy: sub-agents push a branch and open a PR; the main session verifies diff and CI, merges into `dev` in dependency order,
   re-checks CI on the merge commit. Never merge to `main`. No AI co-author trailer.
@@ -67,7 +67,7 @@ The owner has no Pi or ESP32 yet; hardware verification waits for parts.
 - Server to UI: `state`, `link`, `spool`, `event`, `config`, `level`, `heard`, `window`, `mic`, `mics`, `calibration`, `link_result`, `test_result`.
 - UI to server: `cancel`, `start`, `stop`, `simulate`, `inject_keyword|claps|modifier`, `get_config`, `set_config`, `list_mics`, `calibrate`, `link_check`, `test_alert`.
 - `test_alert` never posts to `/api/dispatch`. `simulate` and the inject commands go through the real engine, so an uncancelled countdown sends a real alert.
-- While the Google keyword recogniser captures, the listener is not reading the mic, so `level` pauses ("Recognising speech..."). By design.
+- While the keyword recogniser captures, the listener is not reading the mic, so `level` pauses ("Recognising speech..."). By design.
 
 ## Verified vs not
 - Verified (by agents, in scratch environments): 119 unit tests, 79 backend tests, device lint/build/29 reducer tests, a 43-check bridge smoke run against a local backend and throwaway Postgres, a 15-check fake-mic run. CI green on every merge. I (the main session) checked the diffs and CI, not every test run.

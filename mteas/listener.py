@@ -10,6 +10,8 @@ state machine can be tested with a fake microphone:
     stream_factory() -> object with read(n, exception_on_overflow=False) -> bytes
                         and close()
     recognizer(frames, sample_rate) -> lower-case phrase or ""
+        The default is mteas.speech.SpeechRecogniser (offline unless opted out);
+        if it reports a problem() the microphone is not used at all.
     clock() -> seconds (a fake clock lets tests run instantly)
 """
 from __future__ import annotations
@@ -20,25 +22,15 @@ from contextlib import nullcontext
 from typing import Callable, List, Optional
 
 from .clap_detector import block_energy, detect_claps
+from . import messages
 from .configuration import Configuration
 from .emergency_system import (EmergencySystem, STATE_CLAP, STATE_IDLE,
                                STATE_MODIFIER)
+from .speech import SpeechRecogniser
 
 
 def keyword_recognized(phrase: Optional[str], keyword: str) -> bool:
     return bool(phrase) and keyword in (phrase or "")
-
-
-def google_recognizer(frames: List[bytes], sample_rate: int) -> str:
-    """Default recognizer (needs internet + the SpeechRecognition package)."""
-    if not frames:
-        return ""
-    try:
-        import speech_recognition as sr
-        audio = sr.AudioData(b"".join(frames), sample_rate, 2)
-        return sr.Recognizer().recognize_google(audio).lower()
-    except Exception:
-        return ""
 
 
 class PyAudioStream:
@@ -52,7 +44,9 @@ class PyAudioStream:
             input=True, frames_per_buffer=cfg.mic_block_size,
             input_device_index=device_index)
 
-    def read(self, n: int, exception_on_overflow: bool = True) -> bytes:
+    # Overflow is not an error: recognising takes a moment and audio that piles up
+    # meanwhile may be dropped.
+    def read(self, n: int, exception_on_overflow: bool = False) -> bytes:
         return self._stream.read(n, exception_on_overflow=exception_on_overflow)
 
     def close(self) -> None:
@@ -71,7 +65,7 @@ class Listener:
         voice,
         *,
         stream_factory: Optional[Callable[[], object]] = None,
-        recognizer: Callable[[List[bytes], int], str] = google_recognizer,
+        recognizer: Optional[Callable[..., str]] = None,
         on_status: Callable[[str], None] = lambda msg: None,
         on_mic_level: Callable[[float], None] = lambda e: None,
         on_clap_progress: Optional[Callable[[str], None]] = None,
@@ -86,7 +80,7 @@ class Listener:
         self.system = system
         self.voice = voice
         self.stream_factory = stream_factory or (lambda: PyAudioStream(config, config.mic_device_index))
-        self.recognizer = recognizer
+        self.recognizer = recognizer or SpeechRecogniser(config)
         self.on_status = on_status
         self.on_mic_level = on_mic_level
         # Optional separate channel for live clap progress (the GUI shows it
@@ -118,12 +112,19 @@ class Listener:
     def run(self) -> None:
         """Blocking loop. Re-opens the mic if it disappears (NFR5.3)."""
         self._running = True
+        for warning in self._speech("warnings") or []:
+            self.system.logger.log_error(warning)
+            self.on_status(f"Warning: {warning}")
         while self._running:
+            problem = self.speech_problem()
+            if problem:
+                self._speech_off(problem)
+                return
             stream = None
             try:
                 stream = self.stream_factory()
                 self.calibrate(stream)
-                while self._running:
+                while self._running and not self.speech_problem():
                     self.run_cycle(stream)
             except Exception as exc:
                 self.system.logger.log_error(f"listener: {exc}")
@@ -138,6 +139,33 @@ class Listener:
                     except Exception:
                         pass
         self.on_status("Stopped listening.")
+
+    # --------------------------------------------------------------- speech
+    def _speech(self, name: str):
+        fn = getattr(self.recognizer, name, None)
+        return fn() if fn else None
+
+    def speech_problem(self) -> Optional[str]:
+        return self._speech("problem")
+
+    def _speech_off(self, problem: str) -> None:
+        """No speech recognition: say so and stop. No other engine is tried."""
+        self._running = False
+        self.system.logger.log_error(f"voice triggers off: {problem}")
+        self.on_status(f"Voice triggers are OFF: {problem}. The HELP button still works.")
+        with self._lock:
+            busy = self.system.alert.is_active()
+            if not busy:
+                self.system.reset()
+        if not busy and not self.muted():
+            self.voice.speak("Voice triggers are off. Please use the help button.")
+
+    def _recognise(self, frames: List[bytes], words) -> str:
+        """`words`: the only words expected in this window (offline grammar), None = any."""
+        rate = self.config.mic_sample_rate
+        if getattr(self.recognizer, "takes_words", False):
+            return self.recognizer(frames, rate, words=words)
+        return self.recognizer(frames, rate)
 
     def _sleep(self, seconds: float) -> None:
         end = time.time() + seconds
@@ -220,7 +248,9 @@ class Listener:
         if getattr(self.voice, "generation", 0) != spoken or self.muted():
             return
         self._window("keyword", 0.0)      # recognising (the recogniser may block on the network)
-        phrase = self.recognizer(frames, cfg.mic_sample_rate)
+        # Open vocabulary on purpose: offered only the keyword and "[unk]", Vosk
+        # hears it in other words ("health" and "held" become "help").
+        phrase = self._recognise(frames, None)
         matched = keyword_recognized(phrase, cfg.keyword)
         self._heard("keyword", phrase, matched)
         if not matched:
@@ -267,7 +297,8 @@ class Listener:
         if (getattr(self.voice, "generation", 0) != spoken or self.muted()
                 or self._answer_token() != token):
             return
-        phrase = self.recognizer(frames, cfg.mic_sample_rate)
+        answers = messages.ANSWER_WORDS.get(token[1], {}).values() if token else []
+        phrase = self._recognise(frames, [w for ws in answers for w in ws])
         if phrase:
             self.conversation.heard(token, phrase)
 
@@ -324,7 +355,8 @@ class Listener:
             frames.append(data)
             self._window("modifier", max(0.0, cfg.modifier_window_seconds - (self.clock() - start)))
         self._window("modifier", 0.0)     # recognising
-        mod = self.recognizer(frames, cfg.mic_sample_rate) or None
+        # open vocabulary too: a grammar picked the wrong service from noisy speech
+        mod = self._recognise(frames, None) or None
         if mod:
             self._heard("modifier", mod, self.system.modifier.classify(mod) is not None)
         self._window("idle", None)
