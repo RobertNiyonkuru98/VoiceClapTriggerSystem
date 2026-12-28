@@ -95,3 +95,24 @@ test('a cancelled countdown raises no alert', async ({ device, responder }) => {
   await expect(accept(police)).toBeVisible()
   expect((await added()).sort()).toEqual(['activated', 'cancelled'])
 })
+
+test('HELP stays on screen while an alert is open, on a phone and on the 1024x600 kiosk', async ({ device }) => {
+  await helpButton(device).click()
+  await expect(device.getByText('Is anyone hurt?')).toBeVisible()
+  for (const size of [{ width: 390, height: 844 }, { width: 1024, height: 600 }]) {
+    await device.setViewportSize(size)
+    await expect(helpButton(device)).toBeInViewport({ ratio: 1 })
+  }
+  // the whole alert card fits the kiosk too
+  await expect(device.getByRole('button', { name: 'This was a false alarm' })).toBeInViewport({ ratio: 1 })
+  await expect(device.getByRole('button', { name: /^Quiet/ })).toBeInViewport({ ratio: 1 })
+})
+
+test('a desk reloaded while the server can not be reached stays signed in', async ({ responder }) => {
+  const police = await responder('police')
+  await police.route('**/api/auth/me', (route) => route.abort())
+  await police.reload()
+  await expect(police.getByText('Cannot reach the server. Trying again')).toBeVisible()
+  await police.unroute('**/api/auth/me')
+  await expect(police.getByText('No active incidents')).toBeVisible()
+})
