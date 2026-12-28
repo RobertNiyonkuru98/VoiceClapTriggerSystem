@@ -54,7 +54,9 @@ app = FastAPI(
 def _cors_origins() -> list[str]:
     """Allowed browser origins. Extra origins via MTEAS_CORS_ORIGINS (comma-separated)."""
     cfg = get_settings()
-    origins = ["https://voice-clap-trigger-system.vercel.app"]
+    # The second entry is the Windows desktop app (desktop/): Tauri serves it from this
+    # fixed origin. `.localhost` names only ever resolve to the user's own machine.
+    origins = ["https://voice-clap-trigger-system.vercel.app", "http://tauri.localhost"]
     if not cfg.is_production:
         origins += ["http://localhost:5173", "http://127.0.0.1:5173"]
     return origins + cfg.cors_origins_extra

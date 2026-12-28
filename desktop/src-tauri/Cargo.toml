@@ -1,0 +1,19 @@
+[package]
+name = "mteas-desktop"
+version = "0.1.0"
+description = "MTEAS responder and admin console for Windows"
+edition = "2021"
+publish = false
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-notification = "2"
+tauri-plugin-opener = "2"
+
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1
