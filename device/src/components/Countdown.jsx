@@ -22,13 +22,15 @@ const Countdown = forwardRef(function Countdown({ engine, quiet, send }, stopRef
         <h1 id="state-word" className="count-title">
           Sending in<span className="sr-only"> {countdown} seconds</span>
         </h1>
-        <span className="numeral" aria-hidden="true">
-          {countdown ?? ''}
-        </span>
-        <p className="count-title">seconds. Press STOP.</p>
-        <div className="count-bar" aria-hidden="true">
-          <div style={{ width: `${left * 100}%` }} />
+        {/* the ring empties as the time runs out */}
+        <div className="ring" aria-hidden="true">
+          <svg viewBox="0 0 100 100">
+            <circle className="ring-track" cx="50" cy="50" r="44" />
+            <circle className="ring-left" cx="50" cy="50" r="44" pathLength="100" strokeDasharray={`${left * 100} 100`} />
+          </svg>
+          <span className="numeral">{countdown ?? ''}</span>
         </div>
+        <p className="count-title">seconds. Press STOP.</p>
       </div>
       <button
         ref={stopRef}

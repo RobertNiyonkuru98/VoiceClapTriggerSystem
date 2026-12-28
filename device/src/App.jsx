@@ -99,10 +99,10 @@ export default function App() {
   }
 
   const tabs = [
-    ['home', 'Home'],
-    ['timeline', 'Timeline'],
-    ['settings', 'Settings'],
-    ...(dev ? [['dev', 'Developer']] : []),
+    ['home', 'Home', 'place-home'],
+    ['timeline', 'Timeline', 'state-no-answer'],
+    ['settings', 'Settings', 'nav-settings'],
+    ...(dev ? [['dev', 'Developer', 'state-test']] : []),
   ]
   const current = tabs.some(([k]) => k === tab) ? tab : 'home'
 
@@ -142,7 +142,7 @@ export default function App() {
         </div>
       )}
       <nav className="tabs" aria-label="Screens">
-        {tabs.map(([k, label]) => (
+        {tabs.map(([k, label, icon]) => (
           <button
             key={k}
             type="button"
@@ -150,6 +150,7 @@ export default function App() {
             aria-current={current === k ? 'page' : undefined}
             onClick={() => setTab(k)}
           >
+            <Icon name={icon} />
             {label}
           </button>
         ))}
