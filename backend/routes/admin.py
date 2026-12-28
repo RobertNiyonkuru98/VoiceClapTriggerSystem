@@ -18,7 +18,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
-from sqlalchemy import delete, update
+from sqlalchemy import delete, func, update
 
 from backend.auth import get_current_user
 from backend.database import get_db, User, Household, Event, _hash_password
@@ -246,7 +246,7 @@ async def analytics_trend(
     _admin = Depends(_require_admin),
     db: AsyncSession = Depends(get_db),
 ):
-    """Alerts that were activated (any outcome except 'cancelled'), bucketed by
+    """Alerts that were activated (any outcome except 'cancelled' or 'false_alarm'), bucketed by
     the UTC day of events.created_at. Zero-filled, oldest day first."""
     days = max(1, min(90, days))
     today = datetime.now(timezone.utc).date()
@@ -255,7 +255,7 @@ async def analytics_trend(
 
     rows = (await db.execute(
         select(Event.created_at, Event.category)
-        .where(Event.created_at >= start, Event.outcome != "cancelled")
+        .where(Event.created_at >= start, Event.outcome.not_in(("cancelled", "false_alarm")))
     )).all()
 
     buckets = {first + timedelta(days=i): {} for i in range(days)}
@@ -273,7 +273,11 @@ async def analytics_trend(
         {"date": d.isoformat(), "count": sum(by_cat.values()), "by_category": by_cat}
         for d, by_cat in buckets.items()
     ]
-    return {"days": days, "total": sum(p["count"] for p in series), "series": series}
+    false_alarms = (await db.execute(
+        select(func.count(Event.id)).where(Event.created_at >= start, Event.outcome == "false_alarm")
+    )).scalar() or 0
+    return {"days": days, "total": sum(p["count"] for p in series), "series": series,
+            "false_alarms": false_alarms}
 
 
 @router.get("/analytics/workload", summary="Per-responder workload and response latency")
