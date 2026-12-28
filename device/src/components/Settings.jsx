@@ -52,7 +52,7 @@ function Form({ config, send }) {
         <Stepper label="Countdown" value={d.countdown_seconds} min={3} max={30} unit=" s" onChange={set('countdown_seconds')} help="Seconds you have to cancel before the alert leaves the device." />
       </Group>
       <Group title="Quiet mode">
-        <button type="button" className={`btn ${d.quiet_alerts ? 'btn--primary' : 'btn--outline'}`} aria-pressed={d.quiet_alerts} onClick={() => set('quiet_alerts')(!d.quiet_alerts)}>
+        <button type="button" className={`btn${d.quiet_alerts ? ' btn--primary' : ''}`} aria-pressed={d.quiet_alerts} onClick={() => set('quiet_alerts')(!d.quiet_alerts)}>
           {d.quiet_alerts ? 'Quiet alerts: on' : 'Quiet alerts: off'}
         </button>
         <p className="help">Alerts show on the screen only: no speech, and no listening while an alert is open. Save to apply.</p>
@@ -99,10 +99,10 @@ export default function Settings({ state, send, onRunWizard, dev, onToggleDev })
       <fieldset className="group">
         <legend className="group-title">Maintenance</legend>
         <div className="actions actions--row">
-          <button type="button" className="btn btn--outline" onClick={onRunWizard}>
+          <button type="button" className="btn" onClick={onRunWizard}>
             Run setup again
           </button>
-          <button type="button" className="btn btn--outline" aria-pressed={dev} onClick={onToggleDev}>
+          <button type="button" className="btn" aria-pressed={dev} onClick={onToggleDev}>
             {dev ? 'Hide developer panel' : 'Show developer panel'}
           </button>
         </div>

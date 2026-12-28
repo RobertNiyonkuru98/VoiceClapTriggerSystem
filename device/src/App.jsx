@@ -46,11 +46,11 @@ export default function App() {
     }
   }, [inCountdown, send])
 
-  // a question must be seen: come back to Home when one arrives
+  // a question or a countdown must be seen: come back to Home when one arrives
   const asking = state.question?.q
   useEffect(() => {
-    if (asking) setTab('home')
-  }, [asking])
+    if (asking || inCountdown) setTab('home')
+  }, [asking, inCountdown])
 
   // H = the HELP button, never while typing
   const connected = state.conn === 'open'

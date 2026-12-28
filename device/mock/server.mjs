@@ -7,7 +7,7 @@
 //   run 3: link comes back, spool flushes to 0, full flow -> sent
 // Live feedback: `mic` on connect (MOCK_MIC=live|simulated|unavailable|error, default live), `level` ~10/s while
 // listening or in a flow (clap bursts during the clap step), `window` and `heard` (one unmatched phrase, then the keyword).
-// Press CANCEL in any countdown and the flow stops with "cancelled" (nothing sent).
+// Press STOP in any countdown and the flow stops with "cancelled" (nothing sent).
 import { WebSocketServer } from 'ws'
 
 const PORT = Number(process.env.PORT || 8770)
@@ -62,14 +62,15 @@ const baseState = () => (listening ? 'listening' : 'idle')
 
 function reset(message = '') {
   manual = { keyword: false, claps: 0, category: null }
-  pushState({ state: baseState(), claps: 0, countdown: null, countdown_total: null, message, category: null })
+  pushState({ state: baseState(), claps: 0, countdown: null, countdown_total: null, message, category: null, service: undefined })
 }
 
-async function countdown(id, category) {
+async function countdown(id, category, chosen) {
+  service = chosen
   const total = config.countdown_seconds
   ev('activation', 'Countdown started', { countdown: total, category })
   for (let n = total; n >= 1; n--) {
-    pushState({ state: 'countdown', countdown: n, countdown_total: total, message: `Alert in ${n}`, category })
+    pushState({ state: 'countdown', countdown: n, countdown_total: total, message: `Alert in ${n}`, category, service })
     await wait(1000)
     if (id !== flowId) return false // cancelled
   }
@@ -80,7 +81,7 @@ async function countdown(id, category) {
 let alert = null
 let alertRun = 0
 function pushAlert(status, unit = null, eventId = alert?.event_id ?? null) {
-  const frame = { type: 'alert', status, event_id: eventId, unit }
+  const frame = { type: 'alert', status, event_id: eventId, unit, service }
   if (status !== 'cancelled') alert = ['resolved', 'false_alarm'].includes(status) ? null : frame
   all(frame)
 }
@@ -112,14 +113,18 @@ async function deliver(category) {
     pushSpool()
     ev('sent', 'Alert saved, will send when online', { category, spooled: true })
   }
-  pushState({ state: 'sent', countdown: null, message: 'Alert sent', category })
+  pushState({ state: 'sent', countdown: null, message: 'Alert sent', category, service })
   await wait(3500)
 }
+
+const SERVICES = ['police', 'health', 'fire']
+const serviceOf = (c) => (c === 'danger' ? 'police' : SERVICES.includes(c) ? c : undefined)
+let service // the sign the screen shows; undefined for HELP
 
 const win = (name, seconds_left = null) => all({ type: 'window', name, seconds_left })
 const heard = (stage, text, matched) => all({ type: 'heard', stage, text, matched, ts: Date.now() / 1000 })
 
-async function runFlow(id, { skipInput = false, category = 'health' } = {}) {
+async function runFlow(id, { skipInput = false, category = 'health', chosen = serviceOf(category) } = {}) {
   if (!skipInput) {
     pushState({ state: 'listening', claps: 0, message: 'Listening' })
     win('keyword', 5)
@@ -151,7 +156,7 @@ async function runFlow(id, { skipInput = false, category = 'health' } = {}) {
     win('idle')
     ev('modifier', 'Modifier heard', { phrase: category, category })
   }
-  const done = await countdown(id, category)
+  const done = await countdown(id, category, chosen)
   if (!done) return
   await deliver(category)
   if (id !== flowId) return
@@ -164,7 +169,7 @@ function cancelFlow() {
   if (!wasActive) return
   ev('cancelled', 'Cancelled', {})
   pushAlert('cancelled', null, null)
-  pushState({ state: 'cancelled', countdown: null, countdown_total: null, message: 'Cancelled - no one was alerted', category: null })
+  pushState({ state: 'cancelled', countdown: null, countdown_total: null, message: 'Cancelled - no one was alerted', category: null, service: undefined })
   const id = flowId
   wait(3000).then(() => id === flowId && reset())
 }
@@ -228,7 +233,11 @@ function handle(ws, m) {
       return cancelFlow()
     case 'button':
       if (st.state === 'countdown') return
-      return void runFlow(++flowId, { skipInput: true, category: 'danger' })
+      return void runFlow(++flowId, {
+        skipInput: true,
+        category: SERVICES.includes(m.service) ? m.service : 'danger',
+        chosen: SERVICES.includes(m.service) ? m.service : undefined,
+      })
     case 'false_alarm':
       if (alert?.event_id != null) {
         ask(null, null)

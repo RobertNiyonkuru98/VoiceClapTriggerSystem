@@ -2,19 +2,19 @@
 // Honesty rule: only "accepted" may say that help is coming.
 
 const TEXT = {
-  sending: { icon: 'send', tone: 'pending', line: 'Sending your alert.' },
+  sending: { icon: 'state-sending', tone: 'pending', line: 'Sending your alert.' },
   queued: {
-    icon: 'nolink',
+    icon: 'state-saved-offline',
     tone: 'pending',
     line: 'No connection. Your alert is saved and we keep trying. If you can, shout for someone nearby.',
   },
-  failed: { icon: 'warn', tone: 'bad', line: 'Your alert could not be sent. Shout for someone nearby.' },
-  sent: { icon: 'inbox', tone: 'pending', line: 'Your alert was received. Waiting for a responder.' },
-  escalated: { icon: 'clock', tone: 'pending', line: 'No answer yet. We are still trying.' },
-  accepted: { icon: 'check', tone: 'ok', line: null },
-  resolved: { icon: 'closed', tone: 'calm', line: 'This alert is closed.' },
-  cancelled: { icon: 'cross', tone: 'calm', line: 'Alert cancelled. No one was alerted.' },
-  false_alarm: { icon: 'cross', tone: 'calm', line: 'Marked as a false alarm.' },
+  failed: { icon: 'state-failed', tone: 'bad', line: 'Your alert could not be sent. Shout for someone nearby.' },
+  sent: { icon: 'state-received', tone: 'pending', line: 'Your alert was received. Waiting for a responder.' },
+  escalated: { icon: 'state-no-answer', tone: 'pending', line: 'No answer yet. We are still trying.' },
+  accepted: { icon: 'state-help-coming', tone: 'ok', line: null },
+  resolved: { icon: 'state-closed', tone: 'calm', line: 'This alert is closed.' },
+  cancelled: { icon: 'state-cancelled', tone: 'calm', line: 'Alert cancelled. No one was alerted.' },
+  false_alarm: { icon: 'state-false-alarm', tone: 'calm', line: 'Marked as a false alarm.' },
 }
 
 export const ALERT_STATUSES = Object.keys(TEXT)
@@ -37,16 +37,16 @@ export const QUESTIONS = {
   hurt: {
     line: 'Is anyone hurt?',
     answers: [
-      { value: 'yes', label: 'Yes', icon: 'check' },
-      { value: 'no', label: 'No', icon: 'cross' },
+      { value: 'yes', label: 'Yes', icon: 'state-accepted' },
+      { value: 'no', label: 'No', icon: 'state-cancelled' },
     ],
   },
   situation: {
     line: 'What is happening? Fire, medical, or danger?',
     answers: [
-      { value: 'fire', label: 'Fire', icon: 'flame' },
-      { value: 'medical', label: 'Medical', icon: 'medical' },
-      { value: 'danger', label: 'Danger', icon: 'warn' },
+      { value: 'fire', label: 'Fire', icon: 'service-fire' },
+      { value: 'medical', label: 'Medical', icon: 'service-health' },
+      { value: 'danger', label: 'Danger', icon: 'service-police' },
     ],
   },
 }

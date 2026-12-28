@@ -28,7 +28,7 @@ from mteas.backend_client import BackendClient
 from mteas.configuration import ConfigStore
 from mteas.conversation import Conversation
 from mteas.dispatch import build_dispatch, format_dispatch
-from mteas.emergency_system import EmergencySystem
+from mteas.emergency_system import SERVICES, EmergencySystem
 from mteas.event_logger import EventLogger
 from mteas.followup import FINAL, FOLLOW_S, AlertFollower
 from mteas.keyword_detector import KeywordDetector
@@ -120,7 +120,8 @@ class Node:
             self.conversation.interrupt()
             self._led(True)
             self.voice.speak(f"Emergency alert in {data.get('seconds')} seconds. "
-                             f"Category: {data.get('category') or 'general'}. Press cancel to abort.")
+                             f"Category: {data.get('service') or data.get('category') or 'general'}. "
+                             "Press stop to cancel.")
         elif name == "countdown_tick":
             if data.get("remaining") in (5, 3, 2, 1):
                 self.voice.speak(str(data["remaining"]))
@@ -129,7 +130,7 @@ class Node:
             text = format_dispatch(build_dispatch(event, channel=cfg.dispatch_channel))
             log.warning("ALERT %s", event.get("category"))
             key = uuid.uuid4().hex
-            self.follower.begin(key)
+            self.follower.begin(key, data.get("service"))
             self._post({**self._payload(event), "outcome": "activated", "dispatch_text": text,
                         "client_event_id": key})
             self._led(False)
@@ -185,11 +186,11 @@ class Node:
             if self.system.cancel():
                 log.info("CANCEL pressed")
 
-    def button(self) -> None:
-        """HELP button: start the cancellable countdown (ignored if one is running)."""
+    def button(self, service: str | None = None) -> None:
+        """HELP or a service button: start the cancellable countdown (ignored if one is running)."""
         with self.lock:
-            if self.system.inject_button():
-                log.info("HELP button pressed")
+            if self.system.inject_button(service):
+                log.info("%s button pressed", service if service in SERVICES else "HELP")
 
     def _ticker(self) -> None:
         while not self.stop_event.wait(1.0):

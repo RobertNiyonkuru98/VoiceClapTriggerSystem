@@ -19,17 +19,17 @@ export default function DevPanel({ send, state }) {
       <fieldset className="group">
         <legend className="group-title">Keyword</legend>
         <TextField label="Phrase" value={kw} onChange={(e) => setKw(e.target.value)} />
-        <button type="button" className="btn btn--outline" onClick={() => send(msg.injectKeyword(kw))}>Inject keyword</button>
+        <button type="button" className="btn" onClick={() => send(msg.injectKeyword(kw))}>Inject keyword</button>
       </fieldset>
       <fieldset className="group">
         <legend className="group-title">Claps</legend>
         <Stepper label="Claps" value={claps} min={1} max={5} onChange={setClaps} />
-        <button type="button" className="btn btn--outline" onClick={() => send(msg.injectClaps(claps))}>Inject claps</button>
+        <button type="button" className="btn" onClick={() => send(msg.injectClaps(claps))}>Inject claps</button>
       </fieldset>
       <fieldset className="group">
         <legend className="group-title">Modifier</legend>
         <TextField label="Phrase" value={mod} onChange={(e) => setMod(e.target.value)} />
-        <button type="button" className="btn btn--outline" onClick={() => send(msg.injectModifier(mod))}>Inject modifier</button>
+        <button type="button" className="btn" onClick={() => send(msg.injectModifier(mod))}>Inject modifier</button>
       </fieldset>
     </section>
   )

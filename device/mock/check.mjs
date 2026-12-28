@@ -77,6 +77,12 @@ try {
   await until(() => state.alert?.status === 'sent', 'alert sent')
   tx({ type: 'false_alarm' }); await until(() => state.alert?.status === 'false_alarm', 'false alarm')
 
+  // a service button names its service all the way through
+  await until(() => state.engine.state === 'idle', 'idle 5')
+  tx({ type: 'button', service: 'fire' }); await until(() => state.engine.state === 'countdown', 'fire countdown')
+  assert.deepEqual([state.engine.category, state.engine.service], ['fire', 'fire'])
+  tx({ type: 'cancel' }); await until(() => state.engine.state === 'cancelled', 'fire cancel')
+
   for (const t of ['alert', 'state', 'link', 'spool', 'event', 'config', 'level', 'mics', 'calibration', 'link_result', 'test_result', 'heard', 'window', 'mic'])
     assert.ok(types.has(t), `mock emitted ${t}`)
   for (const s of ['idle', 'listening', 'collecting_claps', 'waiting_modifier', 'countdown', 'sent', 'cancelled'])

@@ -1,4 +1,5 @@
 import { ALERT_STATUSES, QUESTIONS } from './alertText.js'
+import { SERVICES } from './services.js'
 
 // Pure state reducer for the device screen. No React, no DOM: unit-tested with node --test.
 // Actions are either a server frame (has a string `type`) or a local action (type starts with "ui/").
@@ -48,6 +49,8 @@ const LINKS = ['linked', 'connecting', 'offline']
 const num = (v, d = null) => (typeof v === 'number' && Number.isFinite(v) ? v : d)
 const str = (v, d = '') => (typeof v === 'string' ? v : d)
 const clamp01 = (v) => Math.min(1, Math.max(0, v))
+// the key exists only when the engine names one of the three services
+const serviceOf = (v) => (SERVICES.includes(v) ? { service: v } : {})
 const nowMs = (a) => num(a && a._at, Date.now())
 const WINDOWS = ['keyword', 'claps', 'modifier', 'idle']
 const MIC_STATUS = ['live', 'simulated', 'unavailable', 'error', 'no_speech']
@@ -72,6 +75,7 @@ export function reduce(state, action) {
               status: action.status,
               event_id: num(action.event_id),
               unit: typeof action.unit === 'string' && action.unit ? action.unit : null,
+              ...serviceOf(action.service),
             },
           }
         : state
@@ -101,6 +105,7 @@ export function reduce(state, action) {
           countdown_total: num(action.countdown_total),
           message: str(action.message),
           category: typeof action.category === 'string' ? action.category : null,
+          ...serviceOf(action.service),
         },
       }
     }

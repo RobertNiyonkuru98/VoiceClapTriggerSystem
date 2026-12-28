@@ -28,7 +28,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 from mteas.backend_client import BackendClient
 from mteas.configuration import ConfigStore
-from mteas.emergency_system import (EmergencySystem, STATE_CLAP, STATE_COUNTDOWN,
+from mteas.emergency_system import (SERVICES, EmergencySystem, STATE_CLAP, STATE_COUNTDOWN,
                                     STATE_IDLE, STATE_KEYWORD, STATE_MODIFIER)
 from mteas.event_logger import EventLogger
 
@@ -208,6 +208,7 @@ class UiBridge:
         self._countdown: Optional[int] = None
         self._countdown_total: Optional[int] = None
         self._category: Optional[str] = None
+        self._service: Optional[str] = None        # whose sign the screen shows
         self._message = "Idle"
         self._hold_until = 0.0
         self._link = "connecting"
@@ -277,11 +278,14 @@ class UiBridge:
             st = self._ui_state
             if st == "idle" and self._listener_running():
                 st = "listening"
-            return {"type": "state", "state": st, "claps": self._claps,
+            msg = {"type": "state", "state": st, "claps": self._claps,
                     "required": self.node.cfg.clap_pattern, "countdown": self._countdown,
                     "countdown_total": self._countdown_total,
                     "message": "Listening for the keyword" if st == "listening" and self._message == "Idle"
-                    else self._message, "category": self._category}
+                   else self._message, "category": self._category}
+            if self._service:
+                msg["service"] = self._service
+            return msg
 
     def link_msg(self) -> dict:
         return {"type": "link", "status": self._link, "household": self._household}
@@ -409,6 +413,8 @@ class UiBridge:
                 self._category = kw["category"]
             elif state not in ("countdown", "sent", "cancelled"):
                 self._category = None
+            if state not in ("countdown", "sent", "cancelled"):
+                self._service = None
             msg = self.state_msg()
         self.publish(msg)
 
@@ -424,6 +430,7 @@ class UiBridge:
         elif name == "modifier":
             self._event("modifier", f"Modifier: {d.get('phrase') or '(none)'} -> {d.get('category') or 'general'}", d)
         elif name == "countdown_start":
+            self._service = d.get("service")
             self._event("activation", "Countdown started", {"seconds": d.get("seconds"), "category": d.get("category")})
             self._set_state("countdown", "Alert in progress - press cancel", countdown=d.get("seconds"),
                             total=d.get("seconds"), category=d.get("category"), claps=self._claps)
@@ -594,7 +601,9 @@ class UiBridge:
         self.node.cancel()
 
     def _cmd_button(self, msg, reply) -> None:
-        self.node.button()
+        # only the three known services; anything else is a plain HELP press
+        service = msg.get("service")
+        self.node.button(service if service in SERVICES else None)
 
     def _cmd_false_alarm(self, msg, reply) -> None:
         if not self.node.follower.false_alarm():
