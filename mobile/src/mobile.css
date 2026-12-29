@@ -1,0 +1,30 @@
+/* On top of device/src/styles.css: one column on a phone, no keyboard, no tab bar. */
+:root { --tabs-height: 0px; --top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px)); --bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)); }
+.main { padding-top: calc(var(--mt-space-3) + var(--top)); }
+.main.home, .link-screen { display: flex; flex-direction: column; gap: var(--mt-space-3); }
+.link-screen { padding-bottom: calc(var(--mt-space-5) + var(--bottom)); }
+.link-screen form { display: flex; flex-direction: column; gap: var(--mt-space-3); }
+.main.home { min-height: 100vh; padding-bottom: 0; }
+.home .topbar, .home .badge { margin-bottom: 0; }
+.home .topbar { order: -2; flex-wrap: nowrap; } /* an open question (order -1) comes right under it */
+.home .btn--quiet .btn-hint { display: none; } /* it says "listening": a phone never listens */
+.home .alert-card .panel .art { height: 80px; }
+.help-dock { position: sticky; bottom: 0; z-index: 1; margin-top: auto; padding: var(--mt-space-2) 0 calc(var(--mt-space-4) + var(--bottom)); background: var(--mt-page); }
+.help-dock .btn--help { position: static; min-height: 84px; box-shadow: 0 var(--mt-lip) 0 var(--mt-edge-quiet); }
+.btn--stop .btn-hint { display: none; } /* "Esc or Space": a phone has neither */
+.fallback { display: flex; flex-direction: column; gap: var(--mt-space-2); padding: var(--mt-space-3); background: var(--mt-bg); border: var(--mt-line) solid var(--mt-outline); border-radius: var(--mt-radius-large); text-align: center; }
+.fallback-actions { display: flex; gap: var(--mt-space-3); }
+.fallback-actions .btn { flex: 1; min-height: var(--mt-target-home); }
+/* a small phone (360 x 740): state, the three signs and HELP with little scrolling */
+@media (max-height: 820px) {
+  .home .panel { padding-block: var(--mt-space-3); }
+  .home .panel .art { height: 96px; }
+  .home .tiles { gap: var(--mt-space-2); }
+  .home .tile { min-height: 76px; }
+  .home .tile .sign .icon { width: 56px; height: 56px; }
+  .countdown .ring { width: 168px; height: 168px; }
+  .countdown .numeral { font-size: 6rem; }
+  .countdown .btn--stop { min-height: 180px; }
+}
+.home .link { flex: none; white-space: nowrap; }
+.fallback-actions .btn { padding-inline: var(--mt-space-2); white-space: nowrap; }

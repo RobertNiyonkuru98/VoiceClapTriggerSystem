@@ -1,0 +1,115 @@
+# Builds the Android app for the home (mobile/) and tries it on an emulator. No Android build is
+# done on a developer PC. See docs/ANDROID_APP.md.
+name: android
+on:
+  workflow_dispatch:
+    inputs:
+      api_url:
+        description: 'Backend URL. Blank = public Render. For a laptop on the same Wi-Fi: http://192.168.x.x:8000'
+        required: false
+  pull_request:
+    paths: ['mobile/**', 'device/src/**', 'design/**', '.github/workflows/android.yml']
+  push:
+    branches: [dev]
+    paths: ['mobile/**', 'device/src/**', 'design/**', '.github/workflows/android.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run: { working-directory: mobile }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '24', cache: npm, cache-dependency-path: mobile/package-lock.json }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21', cache: gradle }
+      - name: Choose the backend
+        env:
+          API_URL: ${{ inputs.api_url || 'https://mteas-backend.onrender.com' }}
+        run: |
+          private='^http://(10\.[0-9]{1,3}|192\.168|172\.(1[6-9]|2[0-9]|3[01]))\.[0-9]{1,3}\.[0-9]{1,3}(:[0-9]{1,5})?/?$'
+          if [[ "$API_URL" =~ ^https://[A-Za-z0-9._:/-]+$ ]]; then
+            cleartext=false
+          elif [[ "$API_URL" =~ $private ]]; then
+            cleartext=true   # unencrypted, so only ever to an address inside a home network
+          else
+            echo "::error::Use https://..., or http:// with a private IPv4 address such as http://192.168.1.20:8000"
+            exit 1
+          fi
+          echo "VITE_API_URL=$API_URL" >> "$GITHUB_ENV"
+          echo "MTEAS_CLEARTEXT=$cleartext" >> "$GITHUB_ENV"
+          echo "Backend: $API_URL (cleartext allowed: $cleartext)" >> "$GITHUB_STEP_SUMMARY"
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run sync
+      - run: ./gradlew --no-daemon assembleDebug
+        working-directory: mobile/android
+      - name: Check the APK
+        run: |
+          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          "$tools/aapt2" dump badging "$apk" > badging.txt
+          grep -E "sdkVersion|targetSdkVersion|native-code|uses-permission" badging.txt
+          unzip -l "$apk" | grep -o 'lib/[^/]*/' | sort -u > abis.txt
+          cat abis.txt
+          # a budget phone: both ARM builds must be in it (or there is no native code at all)
+          if [ -s abis.txt ]; then
+            grep -q lib/arm64-v8a/ abis.txt
+            grep -q lib/armeabi-v7a/ abis.txt
+          fi
+          if grep -E "uses-permission.*(LOCATION|RECORD_AUDIO|CALL_PHONE|SEND_SMS|READ_SMS)" badging.txt; then
+            echo "::error::a permission this app must not ask for"; exit 1
+          fi
+          mkdir -p out && cp "$apk" "out/mteas-home-debug.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mteas-home-apk
+          path: mobile/out/mteas-home-debug.apk
+          if-no-files-found: error
+      # a second build of the same code that talks to the stand-in server on the emulator's host
+      - name: Build the emulator test APK
+        env:
+          VITE_API_URL: http://10.0.2.2:8899
+          MTEAS_CLEARTEXT: 'true'
+        run: |
+          npm run sync
+          (cd android && ./gradlew --no-daemon assembleDebug)
+          mkdir -p smoke && cp android/app/build/outputs/apk/debug/app-debug.apk smoke/smoke.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: emulator-test-only-apk
+          path: mobile/smoke/smoke.apk
+          retention-days: 1
+          if-no-files-found: error
+
+  emulator:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: emulator-test-only-apk, path: apk }
+      - name: Allow hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Link, press HELP and reopen on Android 13, 720x1612
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          script: bash mobile/smoke.sh apk/smoke.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: emulator-screenshots
+          path: smoke-out
