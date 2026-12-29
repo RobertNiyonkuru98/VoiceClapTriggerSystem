@@ -48,7 +48,7 @@ desktop browser at 360 x 734, the size a 720 x 1612 phone such as the TECNO Spar
 ## Size and licences
 
 The speech model (about 40 MB) is inside the APK, so turning voice on needs no download. With the
-recogniser's native libraries the APK is @SIZE@. The first start copies the model out of the APK and
+recogniser's native libraries the APK is about 81 MB (a 62 MB zip from Actions). The first start copies the model out of the APK and
 uses about 70 MB more storage. CI fetches the model with `scripts/get_speech_model.py`, which checks a
 pinned SHA-256; it is not in the repository.
 
