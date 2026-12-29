@@ -6,7 +6,7 @@ import ServiceSign from '../../components/ServiceSign';
 import StateTag from '../../components/StateTag';
 import StateNote from '../../components/StateNote';
 import BaseMap from '../../components/BaseMap';
-import { isButton, triggerText } from '../../components/alertText';
+import { isButton, isDoor, doorNote, DOOR_TEXT, triggerText } from '../../components/alertText';
 import { PhoneNumber, Timeline, Helpers, FalseAlarmHistory } from './cadParts';
 import ListenPanel from './ListenPanel';
 import { whatText, duration, clockTime, categoryName, isForRole, viewFor, answerLines } from './cadText';
@@ -262,7 +262,7 @@ export default function LiveFeed({ user, setUser }) {
 
     if (Notification.permission === 'granted') {
       new Notification(`NEW ${categoryName(alert.added ? { category: alert.also_category } : alert).toUpperCase()} EMERGENCY!`, {
-        body: `${isButton(alert) ? 'Button pressed. ' : ''}Location: ${alert.location?.address || 'Unknown'}`,
+        body: `${isButton(alert) ? 'Button pressed. ' : ''}${isDoor(alert) ? `${DOOR_TEXT}. ` : ''}Location: ${alert.location?.address || 'Unknown'}`,
       });
     }
 
@@ -565,7 +565,7 @@ export default function LiveFeed({ user, setUser }) {
                   </span>
                   <span>{a.location?.owner_name || 'Unknown resident'}</span>
                   <span className="qrow-how">
-                    <Icon name={isButton(a) ? 'action-call' : 'state-clap'} />{triggerText(a)}
+                    <Icon name={isButton(a) ? 'action-call' : isDoor(a) ? 'state-door-open' : 'state-clap'} />{triggerText(a)}
                   </span>
                   <span className="qrow-time">
                     <span className="sr-only">{a.outcome !== 'acknowledged' ? 'Waiting' : 'Open'} </span>
@@ -604,6 +604,9 @@ export default function LiveFeed({ user, setUser }) {
                   </div>
                   <div className="incident-where">{selected.location?.address || 'Unknown location'}</div>
                   <h3>{whatText(selected)}</h3>
+                  {isDoor(selected) && (
+                    <p className="cad-door"><Icon name="state-door-open" /><span><strong>{DOOR_TEXT}.</strong> {doorNote(selected)}</span></p>
+                  )}
                 </div>
                 <div className="cad-actions">
                   {selectedIsUnacked && (

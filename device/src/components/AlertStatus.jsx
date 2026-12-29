@@ -8,7 +8,7 @@ import StateArt from './StateArt.jsx'
 import StepRow from './StepRow.jsx'
 import Helpers from './Helpers.jsx'
 
-export default function AlertStatus({ alert, send, onClose, quiet }) {
+export default function AlertStatus({ alert, send, onClose, quiet, locked }) {
   const [confirming, setConfirming] = useState(false)
   const t = alertText(alert)
   if (!t) return null
@@ -34,12 +34,13 @@ export default function AlertStatus({ alert, send, onClose, quiet }) {
           ))}
         </ol>
       )}
-      {alert.falseAlarmFailed && canMarkFalse(alert) && (
+      {locked && canMarkFalse(alert) && <p className="alert-question">To call it off, turn off the watch first.</p>}
+      {alert.falseAlarmFailed && canMarkFalse(alert) && !locked && (
         <p className="alert-question" role={quiet ? undefined : 'alert'}>
           Could not mark it. Your alert is still open.
         </p>
       )}
-      {canMarkFalse(alert) &&
+      {canMarkFalse(alert) && !locked &&
         (confirming ? (
           <div className="alert-confirm" role="group" aria-label="Confirm false alarm">
             <p className="alert-question">Was it a false alarm?</p>

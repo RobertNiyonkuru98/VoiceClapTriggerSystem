@@ -35,6 +35,8 @@ class Configuration:
     clap_window_seconds: float = 5.0     # time allowed to clap after keyword (FR2.2)
     modifier_window_seconds: float = 4.5  # time allowed for modifier word (FR3.3)
     countdown_seconds: int = 10          # cancellation window length (FR4.1/FR4.2)
+    watch_entry_seconds: int = 30        # door opened: time to turn the watch off
+    watch_exit_seconds: int = 45         # "Away": time to go out and close the door
     mic_sample_rate: int = 44100
     mic_block_size: int = 1024
     mic_device_index: Optional[int] = None  # PyAudio input device; None = system default

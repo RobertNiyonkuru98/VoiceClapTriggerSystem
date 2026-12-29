@@ -10,7 +10,7 @@ import Pagination from '../../components/Pagination';
 import usePagination from '../../components/usePagination';
 import { useToast } from '../../components/ToastContext';
 import EscalatedBadge from '../../components/EscalatedBadge';
-import { isButton, outcomeLabel } from '../../components/alertText';
+import { isDoor, DOOR_TEXT, isButton, outcomeLabel } from '../../components/alertText';
 
 export default function AlertLogs() {
   const [logs, setLogs] = useState([]);
@@ -39,7 +39,7 @@ export default function AlertLogs() {
     const rows = logs.map(log => [
       new Date(log.timestamp).toLocaleString(),
       log.category || 'general',
-      isButton(log) ? 'Button pressed' : log.keyword || '',
+      isButton(log) ? 'Button pressed' : isDoor(log) ? DOOR_TEXT : log.keyword || '',
       log.outcome || '',
       log.responder_name || '',
       log.responded_at ? new Date(log.responded_at).toLocaleString() : '',
@@ -110,7 +110,7 @@ export default function AlertLogs() {
                         ? <ServiceSign category={log.category} word />
                         : <strong>{isUnsorted(log.category) ? 'Unsorted' : log.category}</strong>}
                     </td>
-                    <td data-label="Detected Keyword">{isButton(log) ? 'Button pressed' : `"${log.keyword}"`}</td>
+                    <td data-label="Detected Keyword">{isButton(log) ? 'Button pressed' : isDoor(log) ? DOOR_TEXT : `"${log.keyword}"`}</td>
                     <td data-label="Outcome">
                       <StateTag state={STATE_OF[log.outcome] || log.outcome}>{outcomeLabel(log.outcome)}</StateTag>
                       {log.escalated && <> <EscalatedBadge /></>}

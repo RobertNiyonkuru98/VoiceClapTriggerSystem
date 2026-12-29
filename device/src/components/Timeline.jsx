@@ -11,6 +11,7 @@ const ICONS = {
   cancelled: 'state-cancelled',
   sent: 'state-sending',
   error: 'state-failed',
+  watch: 'state-watch',
 }
 
 export default function Timeline({ events }) {

@@ -36,6 +36,7 @@ from mteas.listener import Listener
 from mteas.live_listen import LiveListen
 from mteas.practice import Practice
 from mteas.voice import QuietVoice, SilentVoice, Voice
+from mteas.watch import TICK_S, BrokenDoor, GpioDoor, SimDoor, Watch
 
 log = logging.getLogger("mteas.node")
 
@@ -45,7 +46,8 @@ SILENT_HOLD_S = 1.5         # the silent button must be held this long at all
 
 
 class Node:
-    def __init__(self, store: ConfigStore, client: BackendClient, voice, log_path: str):
+    def __init__(self, store: ConfigStore, client: BackendClient, voice, log_path: str,
+                 door=None, watch_path: str | None = None):
         self.store = store
         self.cfg = store.current
         self.client = client
@@ -69,6 +71,9 @@ class Node:
                                  lambda: self.end_practice())
         self._practice_silent = False               # quiet was chosen by a rehearsed silent press
         self._silent_holds = 0
+        self.watch = Watch(door, watch_path, self._watch_say, self._door_alert,
+                           entry_s=lambda: self.cfg.watch_entry_seconds,
+                           exit_s=lambda: self.cfg.watch_exit_seconds)
         client.listen_allowed = self.live.available
         client.on_delivered = self._on_delivered
         client.on_rejected = self._on_rejected
@@ -118,10 +123,46 @@ class Node:
         for sink in list(self.quiet_sinks):
             sink(msg)
 
+    # ------------------------------------------------------- watch my home
+    def _watch_say(self, line: str, silent: bool) -> None:
+        """The door warning is spoken even when "quiet alerts" is set: someone coming
+        home must hear it. Silent is the sleeping choice, or a silent alert in progress."""
+        choice = self._quiet_choice
+        if not silent and not (choice and choice[0] and self.quiet):
+            self.voice.inner.speak(line)
+
+    def arm_watch(self, mode: str, silent: bool = False) -> str | None:
+        with self.lock:
+            if self.practice.active:
+                return "End practice first."
+            if self.system.alert.is_active():
+                return "Wait until the countdown is over."
+            return self.watch.arm(mode, silent)
+
+    def _door_alert(self, mode: str, silent: bool) -> None:
+        """The entry delay ran out. Sent like any alert (retried, saved if offline)."""
+        with self.lock:
+            self.end_practice(announce=False)
+            key = uuid.uuid4().hex
+            log.warning("ALERT door opened while watched (%s)", mode)
+            # A person's own alert that is still open stays the one on the screen.
+            if self.follower.snapshot() is None:
+                if silent:
+                    self.set_quiet(True)
+                self.follower.begin(key, "police", None, source="door")
+            self._post({"keyword": f"door:{mode}", "clap_count": 0, "category": "police",
+                        "modifier_phrase": None, "outcome": "activated", "client_event_id": key,
+                        "dispatch_text": "Door opened while watched (household "
+                                         f"{'asleep' if mode == 'sleeping' else 'away'}). A sensor, "
+                                         "not a person: less certain than a HELP press."})
+
     # ------------------------------------------------------- practice mode
     def start_practice(self) -> bool:
         """Refused while a real alert is counting down or open."""
         with self.lock:
+            if self.watch.on:                   # "nothing is sent" must stay true
+                self.voice.speak(messages.PRACTICE_WHILE_WATCHING)
+                return False
             if self.system.alert.is_active() or self.follower.snapshot() is not None:
                 self.voice.speak(messages.PRACTICE_NOT_NOW)
                 return False
@@ -182,6 +223,10 @@ class Node:
 
     def false_alarm(self) -> bool:
         self.stop_listening()                  # before the server answers
+        alert = self.follower.snapshot()
+        # with a PIN, only someone who knows it may call a door alert off
+        if alert and alert.get("source") == "door" and self.watch.on and self.watch.pin_set:
+            return False
         return self.follower.false_alarm()
 
     def _on_alert_change(self, msg: dict) -> None:
@@ -190,6 +235,8 @@ class Node:
             # a real alert has news (saved from before): it comes first. On its own
             # thread, because the follower's lock is held here.
             threading.Thread(target=self.end_practice, daemon=True).start()
+        if msg.get("source") == "door" and status in ("resolved", "false_alarm"):
+            self.watch.alert_closed()
         if status != "accepted":               # closed, false alarm, or a new alert
             self.live.stop("closed")
         over = status in FINAL or (status == "cancelled" and self.follower.snapshot() is None)
@@ -200,7 +247,9 @@ class Node:
 
     def _on_delivered(self, payload: dict, event_id) -> None:
         if payload.get("outcome") == "activated":
-            self.follower.delivered(payload.get("client_event_id"), event_id)
+            door = str(payload.get("keyword", "")).startswith("door:")
+            self.follower.delivered(payload.get("client_event_id"), event_id,
+                                    source="door" if door else None)
 
     def _on_rejected(self, payload: dict) -> None:
         if payload.get("outcome") == "activated":
@@ -284,6 +333,8 @@ class Node:
         with self.lock:
             if self.system.cancel():
                 log.info("CANCEL pressed")
+            elif self.watch.state in ("arming", "entry") and not self.watch.pin_set:
+                self.watch.disarm()                 # no PIN: the STOP button also turns it off
 
     def button(self, service: str | None = None, silent: bool = False) -> None:
         """HELP or a service button: start the cancellable countdown (ignored if one is running).
@@ -304,6 +355,13 @@ class Node:
             with self.lock:
                 if self.system.alert.is_active():
                     self.system.tick_countdown()
+
+    def _watcher(self) -> None:
+        while not self.stop_event.wait(TICK_S):
+            try:
+                self.watch.tick()
+            except Exception:
+                log.exception("door watch failed")
 
     def _spool_flusher(self) -> None:
         while not self.stop_event.wait(self.flush_interval):
@@ -417,6 +475,7 @@ class Node:
         if use_gpio:
             self._setup_gpio(cancel_pin, led_pin, help_pin, silent_pin)
         threading.Thread(target=self._ticker, daemon=True).start()
+        threading.Thread(target=self._watcher, daemon=True).start()
         threading.Thread(target=self._spool_flusher, daemon=True).start()
         if not simulate:
             threading.Thread(target=self._heartbeat, daemon=True).start()
@@ -464,6 +523,22 @@ class Node:
         self.drain()
 
 
+def open_door(door_pin: int | None, check_pin: int | None, simulated: bool):
+    """The door sensor: a reed switch on GPIO, the demo door, or None (not fitted)."""
+    if door_pin is None:
+        return SimDoor() if simulated else None
+    try:
+        from gpiozero import DigitalInputDevice
+        contact = DigitalInputDevice(door_pin, pull_up=True)
+        check = None if check_pin is None else DigitalInputDevice(check_pin, pull_up=True)
+    except Exception as exc:
+        log.error("door sensor unavailable (%s) - shown as not working", exc)
+        return BrokenDoor()
+    log.info("door sensor on GPIO %d%s", door_pin,
+             "" if check_pin is None else f", check contact on GPIO {check_pin}")
+    return GpioDoor(contact, check)
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="MTEAS wall node")
     ap.add_argument("--config", default=os.environ.get("MTEAS_CONFIG", "mteas_config.json"))
@@ -475,6 +550,16 @@ def main(argv=None) -> int:
                     help="BCM GPIO for a silent HELP button, held 1.5 s (off by default; suggested 22)")
     ap.add_argument("--led-pin", type=int, help="BCM GPIO for an alert LED")
     ap.add_argument("--no-gpio", action="store_true")
+    ap.add_argument("--door-pin", type=int,
+                    help="BCM GPIO of the door reed switch, closed door = conducts (suggested 27)")
+    ap.add_argument("--door-check-pin", type=int,
+                    help="BCM GPIO of the second contact of a three-wire reed switch: shows a cut wire")
+    ap.add_argument("--sim-door", action="store_true",
+                    help="demo: a door that is opened from the screen (also with --simulate)")
+    ap.add_argument("--watch-state", default="mteas_watch.json",
+                    help="file that keeps the watch on over a restart")
+    ap.add_argument("--entry-delay", type=int, help="override the door warning seconds")
+    ap.add_argument("--exit-delay", type=int, help="override the seconds to go out when arming Away")
     ap.add_argument("--countdown", type=int, help="override countdown seconds")
     ap.add_argument("--no-voice", action="store_true", help="disable spoken prompts")
     ap.add_argument("--voice-language", help="play recordings from voices/<name>/ (else computer speech)")
@@ -495,6 +580,10 @@ def main(argv=None) -> int:
                           or cfg.voice_language)
     if args.countdown:
         cfg.countdown_seconds = args.countdown
+    if args.entry_delay:
+        cfg.watch_entry_seconds = args.entry_delay
+    if args.exit_delay:
+        cfg.watch_exit_seconds = args.exit_delay
     if not cfg.device_token:
         log.error("No device token. Create a household in the admin portal, then pass "
                   "--device-token or set MTEAS_DEVICE_TOKEN.")
@@ -504,7 +593,9 @@ def main(argv=None) -> int:
     # a bare --simulate is a scripted, silent test run; with the UI it is a demo and speaks
     silent = args.no_voice or (args.simulate and not args.ui_port)
     voice = SilentVoice() if silent else Voice(lambda: cfg.voice_language)
-    node = Node(store, client, voice, args.log_file)
+    door = open_door(None if args.no_gpio else args.door_pin, args.door_check_pin,
+                     args.sim_door or (args.simulate and args.door_pin is None))
+    node = Node(store, client, voice, args.log_file, door=door, watch_path=args.watch_state)
     node.simulate = args.simulate
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: node.stop_event.set())

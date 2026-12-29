@@ -74,6 +74,26 @@ def accepted(unit: Optional[str] = None) -> str:
     return f"{who} accepted. Help is on the way."
 
 
+# -- watch my home (mteas.watch): the door while asleep or away ----------------
+WATCH_SLEEPING = "Watching the door while you sleep."
+WATCH_LEAVING = "Watch is starting. Go out and close the door."
+WATCH_AWAY = "Watching the door. You are away."
+WATCH_OFF = "Watch is off. The door is not watched."
+WATCH_CLOSE_DOOR = "Close the door first."
+WATCH_NOT_CLOSED = ("The door is open, or the sensor is unplugged. "
+                    "It is watched only after it is closed.")
+WATCH_FAULT = "The door sensor is not working. The door is not watched."
+WATCH_RESTARTED = "The device restarted. The watch is still on."
+WATCH_INTERRUPTED = ("The device restarted during the door warning. No alert was sent. "
+                     "The watch is still on.")
+WATCH_LOST = "The watch settings were lost. The door is not watched."
+PRACTICE_WHILE_WATCHING = "Turn off the door watch before you practise."
+
+
+def door_warning(seconds: int) -> str:
+    return f"Door opened. Turn off the watch now, or police are told in {seconds} seconds."
+
+
 # -- people around the home (never a responder: nothing here may sound official) --
 PERSON_GOING = "Someone you chose says they are coming. This is not an official responder."
 VOLUNTEER_GOING = "A community first responder says they are coming. This is not an official responder."
@@ -148,6 +168,18 @@ VOICE_LINES = {
     "count_1": "1",
     "voice_off": VOICE_OFF,
     "listening": LISTENING,
+    "watch_sleeping": WATCH_SLEEPING,
+    "watch_leaving": WATCH_LEAVING,
+    "watch_away": WATCH_AWAY,
+    "watch_off": WATCH_OFF,
+    "watch_close_door": WATCH_CLOSE_DOOR,
+    "watch_not_closed": WATCH_NOT_CLOSED,
+    "watch_fault": WATCH_FAULT,
+    "watch_restarted": WATCH_RESTARTED,
+    "watch_interrupted": WATCH_INTERRUPTED,
+    "watch_lost": WATCH_LOST,
+    "practice_while_watching": PRACTICE_WHILE_WATCHING,
+    "door_warning": "Door opened. Turn off the watch now, or police are told.",
     "person_going": PERSON_GOING,
     "volunteer_going": VOLUNTEER_GOING,
 }
@@ -156,6 +188,7 @@ _EXACT[keyword_heard(2)] = "keyword_heard"      # the recording says "two"
 _EXACT["Emergency cancelled."] = "cancelled"    # desktop app
 # Lines with a changing part. The desktop app words the countdown a bit differently.
 _PATTERNS = (
+    (r"Door opened\. Turn off the watch now, or police are told in \d+ seconds\.", "door_warning"),
     (r"Emergency alert in \d+ seconds\. Category: (police|danger)\. .*", "countdown_police"),
     (r"Emergency alert in \d+ seconds\. Category: health\. .*", "countdown_health"),
     (r"Emergency alert in \d+ seconds\. Category: fire\. .*", "countdown_fire"),

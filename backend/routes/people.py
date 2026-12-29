@@ -174,6 +174,8 @@ def _page(link, event, household, person, share_address) -> dict:
             "kind": "trusted" if link.trusted_id is not None else "volunteer",
             # a closed alert tells nothing more about the home
             "who": household.owner_name if live else None,
+            # a sensor, not a person, raised it: the page must not say "needs help"
+            **({"door": True} if live and notify.is_door(event) else {}),
             "address": household.address if live and share_address else None,
             "raised_at": event.timestamp, "expires_at": link.expires_at.isoformat(),
             "response": link.response}

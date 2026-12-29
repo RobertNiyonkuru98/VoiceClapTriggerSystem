@@ -52,6 +52,7 @@ export default function Home({ state, send, dispatch }) {
 
   const quietButton = (open || quiet) && <QuietButton quiet={quiet} send={send} />
   const panel = homePanel(engine, mic, attempt, practice)
+  const watching = !!state.watch && state.watch.state !== 'off'
 
   return (
     <section className="home" aria-labelledby="state-word">
@@ -74,7 +75,7 @@ export default function Home({ state, send, dispatch }) {
           <>
             <div className="home-state">
               {alert && (
-                <AlertStatus alert={alert} quiet={quiet} send={send} onClose={() => dispatch({ type: 'ui/close_alert' })} />
+                <AlertStatus alert={alert} locked={alert.source === 'door' && watching && state.watch.pin} quiet={quiet} send={send} onClose={() => dispatch({ type: 'ui/close_alert' })} />
               )}
               {carded ? (
                 <h1 id="state-word" className="sr-only">
@@ -103,7 +104,7 @@ export default function Home({ state, send, dispatch }) {
               {listening ? 'Stop listening' : 'Start listening'}
             </button>
           )}
-          {!counting && !open && !practice && <PracticeStart send={send} />}
+          {!counting && !open && !practice && !watching && <PracticeStart send={send} />}
         </div>
       </div>
     </section>

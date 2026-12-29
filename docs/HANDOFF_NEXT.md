@@ -39,13 +39,16 @@ First time only: `python -m venv .venv`, `pip install -r requirements.txt -r req
   without its last (trigger) commit. The last `deploy-check` run failed waiting for the new version. Look at
   Render's deploy log and auto-deploy setting before relying on a release.
 - So nothing from PR #31 onwards is live: safety loop, buttons, questions, quiet mode, offline speech, new
-  look, live listening.
+  look, live listening, watch my home.
 
 ## What is built (all in `dev`, PRs #31-#51)
 Safety loop (status, false alarm, escalation after 60 s), HELP and three service buttons, two questions and
 quiet mode, offline speech (Vosk), road-sign look on device and web, admin "Live now", server-side limit on
 which alerts a responder can read, recorded voice playback (no recordings yet), Windows desktop app for
 responders and admin (built by GitHub Actions), one-way live listening (off unless the household turns it on).
+
+Watch my home (`docs/WATCH_MODE.md`): door watch while asleep or away, tried with a simulated door only.
+The reed switch wiring has not been tried on a Pi.
 
 ## Checked, and not checked
 Last CI run on `dev` (2026-12-28, after #51): 216 engine tests (2 skipped), 147 backend, 47 device,

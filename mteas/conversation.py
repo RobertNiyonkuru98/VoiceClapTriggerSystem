@@ -82,6 +82,9 @@ class Conversation:
     def on_alert(self, msg: dict) -> None:
         """Follower frames: start on delivery, stop when the alert is over. Never blocks."""
         status, event_id = msg.get("status"), msg.get("event_id")
+        if msg.get("source") == "door":     # nobody raised it, so nobody is asked
+            self.stop()
+            return
         if status == "sent" and isinstance(event_id, int) and hasattr(self.client, "alert_status"):
             with self._lock:
                 if event_id in self._asked:

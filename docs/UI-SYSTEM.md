@@ -114,6 +114,12 @@ Icon names are files in `design/icons/`. Sounds are targets: most are not built 
 | Practice (mode) | dashed banner and frame on every screen | Practice. Nothing is sent. | said on start, at each countdown, at the end |
 | Screen cannot reach the device | ink border, `state-unreachable` | This screen is not connected. Shout for someone nearby. | two low notes, repeated |
 
+| Watch off (Watch tab) | white panel, `state-watch-off` | Watch is off. The door is not watched. | spoken when turned off |
+| Watch starting (Away) | ink border, `state-watch-away` | Leave now. Go out and close the door. | spoken once |
+| Watching | blue panel, `state-watch-sleeping` or `state-watch-away` | Watching: Sleeping (or Away) | spoken once |
+| Door opened | red panel `state-door-open`, big number | Turn off the watch, or police are told. | spoken about every 6 s; none if silent |
+| Door not watched | diamond or `state-door-open` | The door is open, or the sensor is unplugged. / The door sensor is not working. | spoken once |
+
 - "Cancelled" and "false alarm" are different. A false alarm **was** sent, so it must never say that
   no one was alerted.
 - The one exception: practice mode shows an example of the green "Help is coming" plate, inside the

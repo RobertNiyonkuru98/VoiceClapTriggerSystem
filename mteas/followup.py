@@ -57,6 +57,8 @@ class AlertFollower:
             msg["service"] = a["service"]
         if a.get("named"):              # the person already said what is happening
             msg["named"] = a["named"]
+        if a.get("source"):             # "door": raised by the watch, not by a person
+            msg["source"] = a["source"]
         if a.get("people"):             # trusted people and volunteers, never responders
             msg["people"] = a["people"]
         return msg
@@ -78,22 +80,25 @@ class AlertFollower:
         self._publish(self._msg(self._cur))
 
     # -------------------------------------------------------- alert journey
-    def begin(self, key: str, service: Optional[str] = None, named: Optional[str] = None) -> None:
+    def begin(self, key: str, service: Optional[str] = None, named: Optional[str] = None,
+              source: Optional[str] = None) -> None:
         with self._lock:
             self._known.add(key)
             self._cur = {"key": key, "status": "sending", "event_id": None, "unit": None,
                          "since": None, "escalated": False, "service": service,
-                         "named": named}
+                         "named": named, "source": source}
             self._set("sending", messages.SENDING, interrupt=True)
 
-    def delivered(self, key: Optional[str], event_id: Optional[int]) -> None:
+    def delivered(self, key: Optional[str], event_id: Optional[int],
+                  source: Optional[str] = None) -> None:
         """The backend has the alert (first try or a later spool replay)."""
         with self._lock:
             a = self._cur
             if key not in self._known and (a is None or a.get("adopted")):
                 # spooled before a restart: still a real alert, so follow it
                 a = self._cur = {"key": key, "status": "queued", "event_id": None, "unit": None,
-                                 "since": None, "escalated": False, "adopted": True}
+                                 "since": None, "escalated": False, "adopted": True,
+                                 "source": source}
             if a is None or a["key"] != key or a["status"] not in ("sending", "queued"):
                 return
             self._set("sent", messages.DELIVERED, event_id=event_id, since=self.clock())

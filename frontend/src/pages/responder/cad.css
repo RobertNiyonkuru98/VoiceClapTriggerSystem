@@ -109,3 +109,6 @@
   .cad-map { border-top: 0; }
   .cad-keys { display: none; }
 }
+
+/* a door sensor alert says so where the responder decides */
+.cad-door { display: flex; align-items: center; gap: var(--mt-space-3); margin-top: var(--mt-space-2); padding: var(--mt-space-2) var(--mt-space-3); border: var(--mt-line-thin) dashed currentColor; border-radius: var(--mt-radius-small); }
