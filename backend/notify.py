@@ -35,6 +35,11 @@ def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+def is_door(event: Event) -> bool:
+    """Raised by the home's door sensor while it was watched, not by a person."""
+    return (event.keyword or "").startswith("door:")
+
+
 def is_health(event: Event) -> bool:
     return event.category == "health" or also_category(event.category, event.answer_situation) == "health"
 
@@ -67,6 +72,8 @@ async def alert_people(event_id: int) -> None:
                 return
             cfg = get_settings()
             owner = household.owner_name
+            what = (f"the door of {owner}'s home was opened while it was watched. "
+                    "It may not be a break-in." if is_door(event) else f"{owner} needs help.")
             expires = datetime.now(timezone.utc) + timedelta(minutes=cfg.link_minutes)
             # plain values: a rollback below would expire the loaded rows
             todo = [(column, p.id, p.phone) for column, p in await _recipients(db, event, household)]
@@ -78,7 +85,7 @@ async def alert_people(event_id: int) -> None:
                     await db.commit()
                     # after "#": the token never reaches a web server's access log or a Referer
                     await sms.get_provider().send(
-                        phone, f"MTEAS: {owner} needs help. {cfg.effective_app_url}/a#{token} "
+                        phone, f"MTEAS: {what} {cfg.effective_app_url}/a#{token} "
                                "This is not an official emergency service.")
                     write_log("INFO", "people", f"Event #{event_id}: message queued to {sms.mask_phone(phone)}")
                 except Exception as exc:     # one bad number must not stop the others

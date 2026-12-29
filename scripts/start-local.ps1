@@ -113,7 +113,7 @@ $web = ''
 if ($LocalApi) { $web = "`$env:VITE_API_URL = 'http://localhost:8000'; `$env:VITE_WS_URL = 'ws://localhost:8000'; " }
 Start-Window '2 Web app' (Join-Path $Root 'frontend') ($web + 'node node_modules\vite\bin\vite.js --port 5173 --strictPort')
 
-$engine = "$py -m pi.node --no-gpio --ui-port 8770 --backend-url http://localhost:8000 --device-token dev_kigali_123"
+$engine = "$py -m pi.node --no-gpio --ui-port 8770 --backend-url http://localhost:8000 --device-token dev_kigali_123 --sim-door"
 if ($Simulate) { $engine += ' --simulate' }
 Start-Window '3 Device engine' $Root $engine
 

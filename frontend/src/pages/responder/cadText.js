@@ -1,5 +1,5 @@
 // Wording and time formats for the responder terminal.
-import { isButton } from '../../components/alertText';
+import { isButton, isDoor } from '../../components/alertText';
 
 const CATEGORY_NAMES = { fire: 'Fire', health: 'Health', police: 'Police', danger: 'Police' };
 
@@ -7,7 +7,7 @@ const CATEGORY_NAMES = { fire: 'Fire', health: 'Health', police: 'Police', dange
 export const isUnsorted = (category) => !category || category === 'general';
 
 export const categoryName = (a) => (isUnsorted(a?.category) ? 'Unsorted' : CATEGORY_NAMES[a.category] || 'General');
-export const whatText = (a) => `${categoryName(a)}${isButton(a) ? ' · Panic button' : ''}`;
+export const whatText = (a) => `${categoryName(a)}${isButton(a) ? ' · Panic button' : ''}${isDoor(a) ? ' · Door sensor' : ''}`;
 
 export function duration(fromIso, toMs) {
   const s = Math.max(0, Math.floor((toMs - new Date(fromIso).getTime()) / 1000));

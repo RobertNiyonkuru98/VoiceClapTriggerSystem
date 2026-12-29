@@ -341,3 +341,55 @@ button { font: inherit; }
 .person { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--mt-space-3); padding: var(--mt-space-2) 0; border-bottom: var(--mt-line-thin) solid var(--mt-divider); overflow-wrap: anywhere; }
 .check { display: flex; align-items: center; gap: var(--mt-space-3); min-height: var(--mt-target); font-weight: var(--mt-weight-bold); }
 .check input { width: 28px; height: 28px; flex: none; accent-color: var(--mt-action-bg); }
+
+/* Watch my home */
+.watch-grid { display: grid; gap: var(--mt-space-3); align-items: start; }
+.watch-act { display: flex; flex-direction: column; gap: var(--mt-space-3); }
+.watch-choice { justify-content: flex-start; min-height: 112px; text-align: left; font-size: var(--mt-text-heading); border-radius: var(--mt-radius-large); }
+.watch-choice .art { width: 120px; height: 72px; margin: 0; --art-bg: var(--mt-bg); }
+.door { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--mt-space-3); margin: var(--mt-space-3) 0; padding: var(--mt-space-3) var(--mt-space-4); background: var(--mt-bg); border: var(--mt-line-thin) solid var(--mt-divider); border-radius: var(--mt-radius); }
+.door--open, .door--fault, .door--none { border: var(--mt-line) dashed var(--mt-outline); }
+.door-state { display: flex; align-items: center; gap: var(--mt-space-3); font-size: var(--mt-text-large); font-weight: var(--mt-weight-black); }
+.door-state .icon { width: 36px; height: 36px; }
+.door-demo { display: flex; flex-wrap: wrap; align-items: center; gap: var(--mt-space-2); }
+.watch-sign { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--mt-space-2) var(--mt-space-3); padding: var(--mt-space-2) var(--mt-space-4); background: var(--mt-ready-bg); color: var(--mt-on-ready); }
+.watch-sign--pending { background: var(--mt-waiting-bg); color: var(--mt-on-waiting); }
+.watch-sign--failed { background: var(--mt-bg); color: var(--mt-text); border-bottom: var(--mt-line) dashed var(--mt-outline); }
+.watch-line { display: flex; align-items: center; gap: var(--mt-space-3); font-size: var(--mt-text-title); font-weight: var(--mt-weight-black); line-height: var(--mt-leading-tight); }
+.watch-line .icon { width: 40px; height: 40px; --mt-on-sign: var(--mt-ready-bg); }
+
+/* the door was opened: red like the countdown, nothing else on the screen but what helps */
+.door-alarm { display: grid; gap: var(--mt-space-3); align-content: start; }
+.door-warning { --art-bg: var(--mt-stop-bg); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--mt-space-1); padding: var(--mt-space-4); background: var(--mt-stop-bg); color: var(--mt-on-stop); border-radius: var(--mt-radius-large); text-align: center; }
+.door-warning .art { height: 120px; }
+.door-act { display: flex; flex-direction: column; gap: var(--mt-space-3); }
+.door-act .btn--stop { min-height: 200px; font-size: var(--mt-text-sign); }
+.keypad { display: flex; flex-direction: column; align-items: center; gap: var(--mt-space-2); }
+.keypad-dots { display: flex; gap: var(--mt-space-3); }
+.keypad-dots .dot { width: 24px; height: 24px; }
+.keypad-keys { display: grid; grid-template-columns: repeat(3, minmax(var(--mt-target-home), 112px)); gap: var(--mt-space-2) var(--mt-space-3); }
+.keypad-key { min-height: var(--mt-target-home); padding: 0; font-size: var(--mt-text-heading); }
+.keypad-zero { grid-column: 2; }
+
+@media (min-width: 820px) {
+  .watch-grid, .door-alarm { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: var(--mt-space-5); }
+  .door-alarm { align-content: stretch; }
+}
+@media (max-height: 640px) {
+  .watch .panel .art { height: 96px; }
+  .watch-choice { min-height: 96px; }
+  .keypad { gap: var(--mt-space-1); }
+  .keypad-key { min-height: 56px; }
+  .door-alarm .btn--help { min-height: var(--mt-target-home); }
+  .door-alarm .keypad ~ .btn--help { min-height: var(--mt-target); }
+}
+/* five tabs on a narrow phone: picture over word */
+@media (max-width: 520px) {
+  .tab { flex-direction: column; gap: 0; min-width: 0; font-size: var(--mt-text-caption); }
+}
+/* a phone with the keypad at the door: all the numbers on screen without scrolling */
+@media (max-width: 819px) and (max-height: 820px) {
+  .door-alarm:has(.keypad) .art { display: none; }
+  .door-alarm:has(.keypad) .numeral { font-size: 4rem; }
+  .door-alarm .keypad-key { min-height: 56px; }
+}

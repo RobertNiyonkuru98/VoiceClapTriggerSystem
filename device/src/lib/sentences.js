@@ -41,6 +41,8 @@ export function eventSentence(ev) {
       const s = pick(d, 'countdown', 'seconds')
       return isNum(s) ? `Countdown started - alert in ${s} seconds` : 'Countdown started'
     }
+    case 'watch':
+      return ev.text
     case 'cancelled':
       if (d.practice) return 'Practice: stopped, nothing was sent'
       return 'Cancelled - no one was alerted'

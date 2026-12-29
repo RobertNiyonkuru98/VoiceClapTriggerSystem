@@ -7,7 +7,7 @@ import StateNote from '../../components/StateNote';
 import { serviceOf, SERVICE_NAMES } from '../../components/services';
 import BaseMap from '../../components/BaseMap';
 import { useToast } from '../../components/ToastContext';
-import { isButton } from '../../components/alertText';
+import { isDoor, DOOR_TEXT, isButton } from '../../components/alertText';
 
 // Each service has its own fill pattern, sign and word: never colour alone.
 const ALERT_CATEGORIES = [
@@ -250,7 +250,7 @@ export default function Overview() {
             <div><strong>Phone:</strong> {selectedIncident.location?.phone || 'N/A'}</div>
             {selectedIncident.modifier_phrase && <div><strong>Reported:</strong> "{selectedIncident.modifier_phrase}"</div>}
             <div className="quote">
-              {selectedIncident.dispatch_text || (isButton(selectedIncident) ? 'Button pressed' : `Emergency keyword triggered: "${selectedIncident.keyword}"`)}
+              {selectedIncident.dispatch_text || (isButton(selectedIncident) ? 'Button pressed' : isDoor(selectedIncident) ? DOOR_TEXT : `Emergency keyword triggered: "${selectedIncident.keyword}"`)}
             </div>
           </aside>
         )}

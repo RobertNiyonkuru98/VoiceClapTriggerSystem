@@ -192,6 +192,19 @@ Design, security and privacy detail: `docs/PEOPLE_AROUND_HOME.md`. SMS is simula
 | FR 16.4 | Silent help | A large "Silent help" plate on Home, held 1.5 s, or a second GPIO button (in practice, holding that one on to 3 s is real; on screen use "This is real" or hold HELP). The alert goes to the police with the same cancel window, and the device makes no sound until that alert is over (quiet mode, FR 12.4), also if HELP is pressed again meanwhile. |
 | FR 16.5 | False alarm history | A responder sees how many other alerts of that home were closed as false alarms in the last 30 days, with "Respond as usual". It changes nothing about who is alerted, the order of the queue, or what can be accepted. |
 
+## FR 17 -- WATCH MY HOME
+
+Design, wiring and limits: `docs/WATCH_MODE.md`. Tried with a simulated door only.
+
+| Req ID | Requirement | Description |
+|---|---|---|
+| FR 17.1 | Two modes | The household turns the watch on as "Sleeping" (at once) or "Away" (after an exit delay). The state is on screen and spoken. |
+| FR 17.2 | Turning it off | By default no PIN. A household may set a 4-number PIN, which is then required. |
+| FR 17.3 | Door trigger | A closed door that opens starts an entry delay with a spoken warning; if the watch is not turned off, police and trusted people are told. Sleeping has a silent choice. |
+| FR 17.4 | Lower certainty | Such an alert says "door opened while watched" everywhere it is shown, never that a person asked for help. |
+| FR 17.5 | Restart | The watch survives a restart, and a restart never raises an alert. |
+| FR 17.6 | Sensor health | An open, broken or unplugged sensor is shown; the screen never says "watching" then. |
+
 ## Privacy rules
 
 1. Audio is not recorded or stored. With the default offline engine it never leaves the device, except

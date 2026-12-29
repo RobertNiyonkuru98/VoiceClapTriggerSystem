@@ -82,13 +82,14 @@ export default function AlertLink() {
             <>
               <div className={`banner link-head ${head.cls}`} role="status">
                 <Icon name={head.icon} />
-                <h1>{live ? `${page.who} needs help` : head.title}</h1>
+                <h1>{!live ? head.title : page.door ? `Door opened while watched: ${page.who}` : `${page.who} needs help`}</h1>
               </div>
               <p>
                 {page.you}, you are told because {page.kind === 'volunteer'
                   ? 'you are a community first responder in this sector.'
                   : 'this home chose you as someone they trust.'}
               </p>
+              {page.door && <p><strong>A door sensor raised this, not a person. It may not be a break-in.</strong></p>}
               <p className="muted">Alert raised at {clockTime(page.raised_at)}.</p>
               {page.status === 'accepted' && <p><strong>A responder accepted. Help is on the way.</strong></p>}
               {live && (

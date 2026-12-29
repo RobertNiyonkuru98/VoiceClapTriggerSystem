@@ -36,6 +36,8 @@ export const initialState = {
   calibration: { status: 'idle', threshold: null },
   linkResult: null,
   testResult: null,
+  watch: null, // the door watch as the engine says it; null = the engine has none
+  watchError: null, // why the last watch command was refused
   people: null, // the household's trusted people, as the server last said; null = not loaded
 }
 
@@ -63,6 +65,20 @@ function peopleOf(v) {
     .map((p) => ({ id: num(p.id), name: p.name, kind: p.kind === 'volunteer' ? 'volunteer' : 'trusted' }))
   return { people: { told: v.told, simulated: v.simulated === true, going } }
 }
+const WATCH_STATES = ['off', 'arming', 'armed', 'entry', 'alerted']
+const DOORS = ['closed', 'open', 'fault', 'none']
+const watchOf = (a) => ({
+  state: WATCH_STATES.includes(a.state) ? a.state : 'off',
+  mode: a.mode === 'sleeping' || a.mode === 'away' ? a.mode : null,
+  silent: a.silent === true,
+  secondsLeft: num(a.seconds_left),
+  door: DOORS.includes(a.door) ? a.door : 'fault',
+  simulated: a.simulated === true,
+  pin: a.pin === true,
+  notice: typeof a.notice === 'string' ? a.notice : null,
+  entrySeconds: num(a.entry_seconds, 30),
+  exitSeconds: num(a.exit_seconds, 45),
+})
 const nowMs = (a) => num(a && a._at, Date.now())
 const WINDOWS = ['keyword', 'claps', 'modifier', 'idle']
 const MIC_STATUS = ['live', 'simulated', 'unavailable', 'error', 'no_speech']
@@ -88,6 +104,7 @@ export function reduce(state, action) {
               event_id: num(action.event_id),
               unit: typeof action.unit === 'string' && action.unit ? action.unit : null,
               ...serviceOf(action.service),
+              ...(action.source === 'door' ? { source: 'door' } : {}),
               ...peopleOf(action.people),
               ...(action.earlier_open === true ? { earlierOpen: true } : {}),
               ...(action.by_others === true ? { byOthers: true } : {}),
@@ -95,6 +112,13 @@ export function reduce(state, action) {
             },
           }
         : state
+    case 'watch': {
+      const w = watchOf(action)
+      const same = state.watch && state.watch.state === w.state && state.watch.pin === w.pin
+      return { ...state, watch: w, watchError: same ? state.watchError : null }
+    }
+    case 'watch_result':
+      return { ...state, watchError: action.ok === true ? null : str(action.error, 'That did not work.') }
     case 'question':
       return {
         ...state,

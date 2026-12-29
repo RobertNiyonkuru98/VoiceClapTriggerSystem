@@ -13,6 +13,7 @@ import Unreachable from './components/Unreachable.jsx'
 import ListeningSign from './components/ListeningSign.jsx'
 import HelpButton from './components/HelpButton.jsx'
 import { PracticeSign } from './components/Practice.jsx'
+import Watch, { DoorAlarm, WatchSign } from './components/Watch.jsx'
 
 const isTextTarget = (el) =>
   !!el && (['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) || el.isContentEditable)
@@ -51,6 +52,24 @@ export default function App() {
       window.removeEventListener('keyup', up)
     }
   }, [inCountdown, send])
+
+  // the door warning: without a PIN, Esc or Space turns the watch off, like STOP
+  const watch = state.watch
+  const doorOpened = state.conn === 'open' && watch?.state === 'entry' && !inCountdown
+  const keyOff = doorOpened && !watch.pin
+  useEffect(() => {
+    if (!keyOff) return undefined
+    const down = (e) => {
+      if (isTextTarget(e.target) || e.repeat || (e.key !== 'Escape' && e.key !== ' ')) return
+      e.preventDefault()
+      send(msg.watchDisarm())
+    }
+    window.addEventListener('keydown', down)
+    return () => window.removeEventListener('keydown', down)
+  }, [keyOff, send])
+  useEffect(() => {
+    if (doorOpened) setTab('watch')
+  }, [doorOpened])
 
   // a question, a countdown or someone else closing the alert must be seen: come back to Home
   const asking = state.question?.q
@@ -110,6 +129,16 @@ export default function App() {
     return <Unreachable conn={state.conn} retryAt={retryAt} url={url} onRetry={retryNow} />
   }
 
+  // before everything else, also setup: someone has to turn it off or be warned
+  if (doorOpened) {
+    return (
+      <>
+        {sign}
+        <DoorAlarm watch={watch} error={state.watchError} send={send} />
+      </>
+    )
+  }
+
   if (showWizard) {
     return (
       <>
@@ -129,6 +158,7 @@ export default function App() {
 
   const tabs = [
     ['home', 'Home', 'place-home'],
+    ...(watch ? [['watch', 'Watch', 'state-watch']] : []),
     ['timeline', 'Timeline', 'state-no-answer'],
     ['people', 'People', 'people'],
     ['settings', 'Settings', 'nav-settings'],
@@ -139,8 +169,10 @@ export default function App() {
   return (
     <div className={`shell${practising ? ' shell--practice' : ''}`}>
       {sign}
+      {watch && watch.state !== 'off' && current !== 'watch' && <WatchSign watch={watch} onOpen={() => setTab('watch')} />}
       <main className="main" id="main">
         {current === 'home' && <Home state={state} send={send} dispatch={dispatch} />}
+        {current === 'watch' && <Watch watch={watch} error={state.watchError} send={send} />}
         {current === 'timeline' && <Timeline events={state.events} />}
         {current === 'people' && <People people={state.people} send={send} />}
         {current === 'settings' && (
