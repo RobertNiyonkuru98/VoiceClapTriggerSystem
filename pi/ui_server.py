@@ -49,6 +49,7 @@ CONFIG_KEYS = {
 }
 LEVEL_SCALE = 5000.0           # energy -> 0..1 (a guess, same scale as calibration)
 LEVEL_INTERVAL_S = 0.1         # ~10 level frames per second
+FAILED_HOLD_S = 15.0           # how long "that did not work" stays on screen
 WINDOW_NAMES = ("keyword", "claps", "modifier", "idle")
 CLAP_PROGRESS_RE = re.compile(r"^(\d+) clap\(s\) detected - need (\d+)")
 
@@ -213,6 +214,7 @@ class UiBridge:
         self._service: Optional[str] = None        # whose sign the screen shows
         self._message = "Idle"
         self._hold_until = 0.0
+        self._attempt: Optional[dict] = None       # what went wrong with a voice attempt
         self._link = "connecting"
         self._spool = 0
         self._stop = threading.Event()
@@ -235,6 +237,7 @@ class UiBridge:
         self.node.follower.on_change(self.publish)
         self.node.conversation.on_change(self.publish)
         self.node.quiet_sinks.append(self.publish)
+        self.node.practice.on_change(self._on_practice)
         self.node.live.on_change(self.publish)
         self.node.live.has_screen = self.has_screen
         nl = logging.getLogger("mteas.node")
@@ -317,7 +320,9 @@ class UiBridge:
         except Exception:
             pass
         frames = [self.state_msg(), self.link_msg(), self.spool_msg(), self.config_msg(), self._mic_snapshot()]
-        extra = [self.node.follower.snapshot(), self.node.conversation.snapshot(),
+        extra = [self.node.practice.frame() if self.node.practice.active else None,
+                 self._attempt,
+                 self.node.follower.snapshot(), self.node.conversation.snapshot(),
                  {"type": "quiet", "on": True} if self.node.quiet else None,
                  self.node.live.snapshot()]
         return frames + [f for f in extra if f]
@@ -411,6 +416,28 @@ class UiBridge:
         self.publish(m)
 
     # ------------------------------------------------------- observation
+    def _set_attempt(self, stage: Optional[str], data: Optional[dict] = None) -> None:
+        with self._lock:
+            if stage is None and self._attempt is None:
+                return
+            msg = {"type": "attempt", "stage": stage}
+            if stage:
+                msg.update({k: data.get(k) for k in ("reason", "count", "required")})
+            self._attempt = msg if stage else None
+        self.publish(msg)
+        if stage == "failed":
+            timer = threading.Timer(FAILED_HOLD_S, self._expire_attempt, args=(msg,))
+            timer.daemon = True
+            timer.start()
+
+    def _on_practice(self, msg: dict) -> None:
+        self._set_attempt(None)           # what went wrong before is not part of this
+        self.publish(msg)
+
+    def _expire_attempt(self, msg: dict) -> None:
+        if self._attempt is msg:
+            self._set_attempt(None)
+
     def _set_state(self, state: str, message: str, **kw) -> None:
         with self._lock:
             self._ui_state = state
@@ -429,7 +456,17 @@ class UiBridge:
 
     def _on_engine(self, name: str, d: dict) -> None:
         cfg = self.node.cfg
-        if name == "keyword":
+        practice = "Practice: " if d.get("practice") else ""
+        if name in ("keyword", "countdown_start", "clap_ok"):
+            self._set_attempt(None)
+        elif name == "reset" and self._attempt and self._attempt["stage"] == "retry":
+            self._set_attempt(None)
+        if name == "retry":
+            self._set_attempt("retry", d)
+        elif name == "attempt_failed":
+            self._set_attempt("failed", d)
+            self._event("error", "That did not work - no alert was sent", {})
+        elif name == "keyword":
             self._event("keyword", f"Keyword heard: {d.get('phrase')}", d)
         elif name == "clap_ok":
             self._claps = d.get("count", 0)
@@ -440,13 +477,20 @@ class UiBridge:
             self._event("modifier", f"Modifier: {d.get('phrase') or '(none)'} -> {d.get('category') or 'general'}", d)
         elif name == "countdown_start":
             self._service = d.get("service")
-            self._event("activation", "Countdown started", {"seconds": d.get("seconds"), "category": d.get("category")})
+            self._event("activation", practice + "Countdown started",
+                        {"seconds": d.get("seconds"), "category": d.get("category"),
+                         **({"practice": True} if practice else {})})
             self._set_state("countdown", "Alert in progress - press cancel", countdown=d.get("seconds"),
                             total=d.get("seconds"), category=d.get("category"), claps=self._claps)
         elif name == "countdown_tick":
             if self._ui_state == "countdown":
                 self._set_state("countdown", "Alert in progress - press cancel", countdown=d.get("remaining"),
                                 total=self._countdown_total, category=self._category, claps=self._claps)
+        elif name in ("alert", "cancelled") and practice:
+            # no outcome to wait for and nothing to hold: the practice frames say what happened
+            self._event("cancelled" if name == "cancelled" else "activation",
+                        "Practice: nothing was sent", {"practice": True, "over": True})
+            self._set_state("idle", "Idle")
         elif name == "alert":
             ev = d.get("event", {})
             self._outcomes.append(("activated", ev.get("category")))
@@ -619,7 +663,19 @@ class UiBridge:
     def _cmd_button(self, msg, reply) -> None:
         # only the three known services; anything else is a plain HELP press
         service = msg.get("service")
-        self.node.button(service if service in SERVICES else None)
+        service = service if service in SERVICES else None
+        silent = msg.get("silent") is True
+        # "real" = the person said this is not practice (long press, or "This is real")
+        press = self.node.real_help if msg.get("real") is True else self.node.button
+        press(service, silent)
+
+    def _cmd_practice(self, msg, reply) -> None:
+        if not isinstance(msg.get("on"), bool):
+            return self._event("error", "practice needs a boolean 'on'", {}, reply)
+        if not msg["on"]:
+            self.node.end_practice()
+        elif not self.node.start_practice():
+            self._event("error", "an alert is still open - practice later", {}, reply)
 
     def _cmd_false_alarm(self, msg, reply) -> None:
         if not self.node.false_alarm():

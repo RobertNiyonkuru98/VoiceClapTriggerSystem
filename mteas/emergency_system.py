@@ -44,6 +44,10 @@ def service_of(category: Optional[str]) -> Optional[str]:
 _GENERIC_WORDS = ("help", "emergency")      # routed to health, but they name no service
 _SITUATION = {"fire": "fire", "health": "medical", "police": "danger", "danger": "danger"}
 
+RETRIES = 1                 # one more go at the claps without saying the keyword again
+# what speech recognition makes of noise: the same as saying nothing
+_NOISE_WORDS = frozenset("a ah hm huh mm oh the uh um".split())
+
 
 class EmergencySystem:
     def __init__(
@@ -74,6 +78,11 @@ class EmergencySystem:
         self._pending_keyword: Optional[str] = None   # None = the configured keyword
         self._pending_service: Optional[str] = None   # None = no service chosen (HELP)
         self._pending_named: Optional[str] = None     # "what is happening", if the person said it
+        self._retries = 0
+        # Practice mode (mteas.practice). Latched when a countdown starts, so a
+        # practice countdown can never turn real, nor a real one into practice.
+        self.practice = False
+        self._pending_practice = False
 
     # ---- observer (GUI hook) ----
     def on(self, cb: Observer) -> None:
@@ -96,6 +105,8 @@ class EmergencySystem:
         self._pending_keyword = None
         self._pending_service = None
         self._pending_named = None
+        self._retries = 0
+        self._pending_practice = False
         self._emit("state", {"state": self.state})
         self._emit("reset", {})
 
@@ -104,6 +115,7 @@ class EmergencySystem:
         phrase = (phrase or self.config.keyword).lower()
         self.logger.log_keyword(phrase)
         self._pending_keyword = None
+        self._retries = RETRIES
         self.state = STATE_CLAP
         self._emit("keyword", {"phrase": phrase})
         self._emit("state", {"state": self.state})
@@ -121,9 +133,31 @@ class EmergencySystem:
                 f"clap mismatch: got {count}, needed >= {required}"
             )
             self._emit("clap_fail", {"count": count, "required": required})
+            self._attempt_failed("claps", count)
+
+    def _attempt_failed(self, reason: str, count: int) -> None:
+        """A missed clap count or a word that was not understood. Nothing is ever
+        sent from here: the person claps again (once), or the attempt is dropped."""
+        info = {"reason": reason, "count": count, "required": self.config.clap_pattern}
+        if self._retries > 0:
+            self._retries -= 1
+            self.state = STATE_CLAP
+            self._emit("retry", info)
+            self._emit("state", {"state": self.state})
+        else:
+            self._emit("attempt_failed", info)
             self.reset()
 
+    def _understood(self, phrase: Optional[str]) -> bool:
+        """False only if real words were heard and none of them names anything."""
+        words = [w for w in (phrase or "").lower().split() if w not in _NOISE_WORDS]
+        return not words or self.modifier.classify(" ".join(words)) is not None
+
     def inject_modifier(self, phrase: Optional[str] = None) -> None:
+        if not self._understood(phrase):
+            self.logger.log_modifier(phrase, None)
+            self._attempt_failed("word", self._pending_claps)
+            return
         category = self.modifier.classify(phrase)
         # Named = the person's own words chose it (not the clap count, not "help").
         own = " ".join(w for w in (phrase or "").lower().split() if w not in _GENERIC_WORDS)
@@ -139,6 +173,7 @@ class EmergencySystem:
         self._pending_category = category
         self._pending_modifier = phrase
         self._pending_service = service_of(category)
+        self._pending_practice = self.practice
         self.state = STATE_COUNTDOWN
         self.alert.countdown_seconds = self.config.countdown_seconds
         self.alert.begin()
@@ -147,6 +182,7 @@ class EmergencySystem:
             "seconds": self.config.countdown_seconds,
             "category": category,
             "service": self._pending_service,
+            "practice": self._pending_practice,
         })
         self._emit("state", {"state": self.state})
 
@@ -163,6 +199,7 @@ class EmergencySystem:
         self._pending_service = category if category in SERVICES else None
         self._pending_category = self._pending_service or "danger"
         self._pending_named = _SITUATION.get(self._pending_service)
+        self._pending_practice = self.practice
         self.state = STATE_COUNTDOWN
         self.alert.countdown_seconds = self.config.countdown_seconds
         self.alert.begin()
@@ -170,6 +207,7 @@ class EmergencySystem:
             "seconds": self.config.countdown_seconds,
             "category": self._pending_category,
             "service": self._pending_service,
+            "practice": self._pending_practice,
         })
         self._emit("state", {"state": self.state})
         return True
@@ -191,11 +229,25 @@ class EmergencySystem:
                 category=self._pending_category,
                 outcome="cancelled",
             )
-            self.logger.log_cancellation(event)
-            self._emit("cancelled", {"event": event.to_dict()})
+            practice = self._pending_practice
+            if practice:
+                self.logger.log_practice("cancelled", event)
+            else:
+                self.logger.log_cancellation(event)
+            self._emit("cancelled", {"event": event.to_dict(), "practice": practice})
             self.reset()
             return True
         return False
+
+    def discard_practice(self) -> None:
+        """Drop an unfinished practice countdown without a word (practice ended)."""
+        if self.alert.is_active() and self._pending_practice:
+            self.alert.cancel()
+            self.reset()
+
+    @property
+    def practice_countdown(self) -> bool:
+        return self.alert.is_active() and self._pending_practice
 
     def _trigger_alert(self) -> None:
         # D4: SIMULATED alert only — never launches/kills real processes.
@@ -206,6 +258,12 @@ class EmergencySystem:
             category=self._pending_category,
             outcome="activated",
         )
+        if self._pending_practice:          # nothing leaves the engine
+            self.logger.log_practice("activated", event)
+            self._emit("alert", {"event": event.to_dict(), "service": self._pending_service,
+                                 "named": None, "practice": True})
+            self.reset()
+            return
         self.logger.log_activation(event)
         if self.dispatch_fn is not None:
             try:

@@ -47,6 +47,16 @@ export function Helpers({ helpers }) {
   );
 }
 
+// Information only: it changes nothing about the queue or what a responder must do.
+export function FalseAlarmHistory({ count }) {
+  if (!count) return null;
+  return (
+    <p className="muted">
+      False alarms from this home in the last 30 days: <strong>{count}</strong>. Respond as usual.
+    </p>
+  );
+}
+
 // Only times the backend records are shown; it stores none for escalation or closing.
 export function Timeline({ incident: a }) {
   const received = a.created_at || a.timestamp;

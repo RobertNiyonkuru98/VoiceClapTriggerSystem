@@ -109,10 +109,15 @@ Icon names are files in `design/icons/`. Sounds are targets: most are not built 
 | Cancelled | white panel, `state-cancelled` | Alert cancelled. No one was alerted. | one falling note, spoken |
 | False alarm | white panel, `state-false-alarm` | Marked as a false alarm. | one falling note, spoken |
 | Test | dashed ink border, `state-test` | Test mode. Nothing was sent. | spoken once |
+| Clap again | ink border, `state-clap` | Clap again. What went wrong. | spoken once |
+| That did not work | diamond `state-failed` | No new alert was sent. To get help, press the HELP button. | spoken once |
+| Practice (mode) | dashed banner and frame on every screen | Practice. Nothing is sent. | said on start, at each countdown, at the end |
 | Screen cannot reach the device | ink border, `state-unreachable` | This screen is not connected. Shout for someone nearby. | two low notes, repeated |
 
 - "Cancelled" and "false alarm" are different. A false alarm **was** sent, so it must never say that
   no one was alerted.
+- The one exception: practice mode shows an example of the green "Help is coming" plate, inside the
+  dashed practice frame and saying "No one is coming". The device never speaks it as a fact.
 - "Help is coming" appears only for the `accepted` status. If an admin accepted, say "The control
   room accepted."
 - The words match `mteas/messages.py` and `device/src/lib/alertText.js`. Change all of them together.
@@ -144,6 +149,7 @@ People around the home (trusted people, community first responders) are never sh
 | Service tile | full width, 4 px ink outline, 72 px sign, word 28 px, Kinyarwanda under it |
 | HELP button | ink fill, 104 px high, `action-call` and HELP |
 | STOP button | red fill, at least 92 px high, the word STOP; the only control that stops a countdown |
+| Silent help | full column width, 144 px (96 on the kiosk), 4 px ink outline, `mute` icon; must be held |
 | State panel | top of the home screen; icon, title, one line |
 | Step row | 48 px ink square with an icon, or the service sign; time; 2 px divider |
 | Button | 4 px ink outline, white; the main action is blue fill; icon plus word |

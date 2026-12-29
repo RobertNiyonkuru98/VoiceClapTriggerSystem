@@ -73,6 +73,44 @@ export const LISTENING = {
     'Off unless you turn it on here. When it is on, a responder who has accepted your alert can hear this room through the microphone, for up to 5 minutes. They cannot talk to you. This screen says "A responder can hear you" the whole time, and you can press "Stop listening to me". Nobody else can listen, and MTEAS does not record it. It works only while this screen is open.',
 }
 
+// A failed voice attempt (the spoken copies are in mteas/messages.py).
+export const ATTEMPT = {
+  claps: (count, required) =>
+    `${count === 0 ? 'I did not hear a clap.' : `I heard ${count} clap${count === 1 ? '' : 's'}.`} Clap ${required} times again.`,
+  word: 'I did not understand the word. Clap again, then say Police, Health or Fire.',
+  failed: 'No new alert was sent. To get help, press the HELP button.',
+}
+
+export const SILENT = {
+  label: 'Silent help',
+  hint: 'Press and hold. No sound.',
+  practiceHint: 'Practice: press and hold. Nothing is sent.',
+}
+
+// Practice mode: nothing is sent, and every screen says so.
+export const PRACTICE = {
+  sign: 'Practice. Nothing is sent.',
+  endsIn: (min) => `Ends by itself in ${min} ${min === 1 ? 'minute' : 'minutes'}.`,
+  real: 'This is real: send HELP',
+  end: 'End practice',
+  start: 'Practice mode',
+  ask: 'Start practice? While you practise, pressing HELP sends nothing.',
+  yes: 'Yes, start practice',
+  no: 'No, go back',
+  helpHint: 'Practice press. Hold for real help.',
+  stages: {
+    ready: { icon: 'state-test', title: 'Practice', line: 'Say the word and clap, or press a button. Nothing is sent.' },
+    sending: { icon: 'state-sending', title: 'Practice: sending', line: 'A real alert would be sent now. Nothing was sent.' },
+    waiting: { icon: 'state-received', title: 'Practice: waiting', line: 'A real alert would now wait for a responder.' },
+    coming: {
+      icon: 'state-help-coming',
+      title: 'Help is coming',
+      line: 'This is only an example of what you see when a responder accepts. No one is coming.',
+    },
+    cancelled: { icon: 'state-cancelled', title: 'Practice: stopped', line: 'You stopped the countdown. Nothing was sent.' },
+  },
+}
+
 // People around the home. They are not responders: nothing here may sound official.
 export const helpersText = {
   told: (n, simulated) =>

@@ -230,6 +230,15 @@ modifier processor) on a headless Pi. **This is the SRS "IoT wall device".**
    ```
    * Wire the **CANCEL** button between GPIO 17 and GND; an optional LED + 330 Ω from GPIO 27 to GND
      lights during the countdown. Over SSH you can also press **Enter** to cancel.
+   * Optional buttons, each between the pin and GND (BCM numbers, off unless given):
+
+     | Option | Suggested pin | What it does |
+     |---|---|---|
+     | `--help-pin 23` | GPIO 23 | HELP. A press starts the countdown. In practice mode, holding it 2 s is real. |
+     | `--silent-pin 22` | GPIO 22 (header pin 15; GND pin 14) | **Silent help**: must be held 1.5 s; no sound for that alert. Mount it low for a foot, or at elbow height. In practice mode, holding on to 3 s is real. |
+
+     The silent button has the same countdown and is cancelled by the same CANCEL button. A button that
+     can be trodden on needs a guard ring or recess. Neither button has been tried on a real board.
    * Options: `--no-gpio`, `--no-voice`, `--countdown N`, `--spool FILE`, `--config FILE`;
      env vars `MTEAS_BACKEND_URL` / `MTEAS_DEVICE_TOKEN` also work.
    * **If WiFi drops**, an activated alert is retried 3 times, then saved to `mteas_spool.jsonl`

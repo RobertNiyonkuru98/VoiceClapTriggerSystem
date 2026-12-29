@@ -56,9 +56,11 @@ class TestEmergencySystem(unittest.TestCase):
         types = [e["type"] for e in self.logger.read_all()]
         self.assertIn("cancellation", types)
 
-    def test_clap_mismatch_resets(self):
+    def test_clap_mismatch_resets_after_one_retry(self):
         self.system.inject_keyword("help")
         self.system.inject_claps(1)  # needs >=2
+        self.assertEqual(self.system.state, STATE_CLAP)
+        self.system.inject_claps(1)
         self.assertEqual(self.system.state, STATE_IDLE)
         names = [n for n, _ in self.events]
         self.assertIn("clap_fail", names)

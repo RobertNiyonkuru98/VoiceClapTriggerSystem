@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from sqlalchemy import func, or_, update
 
-from backend import notify
+from backend import falsealarms, notify
 from backend.answers import answer_fields, is_added_role, roles_for, visible_events
 from backend.auth import get_current_user
 from backend.database import get_db, Event, Household
@@ -55,6 +55,7 @@ async def list_events(
     result = await db.execute(stmt)
     rows = result.all()
     helpers = await notify.helpers(db, [e.id for e, _ in rows])
+    false_alarms = await falsealarms.recent(db, [e for e, _ in rows])
 
     return [
         {
@@ -74,6 +75,7 @@ async def list_events(
             "responder_notes": e.responder_notes,
             **answer_fields(e),
             "helpers": helpers.get(e.id, []),
+            "false_alarms_30d": false_alarms.get(e.id, 0),
             "created_at": e.created_at.isoformat() if e.created_at else None,
             "location": {
                 "lat": h.lat,

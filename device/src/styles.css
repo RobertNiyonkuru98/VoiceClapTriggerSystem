@@ -82,7 +82,8 @@ button { font: inherit; }
 .link--offline, .link--connecting { border: var(--mt-line-thin) dashed var(--mt-outline); }
 .badge { display: flex; align-items: center; gap: var(--mt-space-3); padding: var(--mt-space-2) var(--mt-space-4); margin-bottom: var(--mt-space-3); border: var(--mt-line) dashed var(--mt-outline); border-radius: var(--mt-radius); background: var(--mt-bg); font-weight: var(--mt-weight-bold); }
 
-.home-grid { display: grid; gap: var(--mt-space-3); grid-template-columns: minmax(0, 1fr); grid-template-areas: 'state' 'act' 'extra'; }
+.home-grid { display: grid; gap: var(--mt-space-3); grid-template-columns: minmax(0, 1fr); grid-template-areas: 'state' 'act' 'silent' 'extra'; }
+.btn--silent { grid-area: silent; }
 .home-state { grid-area: state; display: flex; flex-direction: column; gap: var(--mt-space-3); min-width: 0; }
 .home-act { grid-area: act; display: flex; flex-direction: column; gap: var(--mt-space-3); }
 .home-extra { grid-area: extra; display: flex; flex-direction: column; align-items: center; gap: var(--mt-space-4); min-width: 0; }
@@ -197,9 +198,10 @@ button { font: inherit; }
 
 /* Small touchscreen and desktop: state on the left, the signs and HELP on the right */
 @media (min-width: 820px) {
-  .home-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: 'state act' 'extra act'; grid-template-rows: auto 1fr; column-gap: var(--mt-space-5); align-items: start; }
+  .home-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: 'state act' 'silent act' 'extra act'; grid-template-rows: auto auto 1fr; column-gap: var(--mt-space-5); align-items: start; }
   .countdown { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: stretch; }
   .btn--stop { min-height: 360px; font-size: 6rem; }
+  .shell--practice .btn--stop { min-height: 300px; }
   .btn--stop .icon { width: 112px; height: 112px; }
   .tabs { padding-inline: max(var(--mt-space-4), calc((100% - 1100px) / 2 + var(--mt-space-4))); }
 }
@@ -213,7 +215,7 @@ button { font: inherit; }
 }
 /* HELP on the other screens: stays above the tabs while the page scrolls */
 .help-bar { position: sticky; bottom: var(--tabs-height); z-index: 1; width: 100%; max-width: 1100px; margin: 0 auto; padding: var(--mt-space-2) var(--mt-space-4) var(--mt-space-3); background: var(--mt-page); }
-.help-bar .btn--help { position: static; flex-direction: row; min-height: var(--mt-target); border-radius: var(--mt-radius); }
+.help-bar .btn--help { position: relative; flex-direction: row; min-height: var(--mt-target); border-radius: var(--mt-radius); }
 .help-bar .help-word { font-size: var(--mt-text-title); }
 .help-bar .help-word .icon { width: 28px; height: 28px; }
 
@@ -244,6 +246,16 @@ button { font: inherit; }
   .tiles { gap: 10px; margin-bottom: 0; }
   .home-act { gap: var(--mt-space-3); }
   .btn--help { min-height: 100px; }
+  .btn--silent { min-height: 96px; }
+  .practice-sign { padding-block: var(--mt-space-1); }
+  .btn--help.practice-real { min-height: var(--mt-target); }
+  .shell--practice .topbar { display: none; }
+  .shell--practice .panel .art { height: 96px; }
+  .shell--practice .tile { min-height: 72px; }
+  .shell--practice .tile .sign .icon { width: 52px; height: 52px; }
+  .shell--practice .btn--help:not(.practice-real) { min-height: 88px; }
+  .shell--practice .ring { width: 148px; height: 148px; }
+  .shell--practice .numeral { font-size: 5rem; }
   .feedback { padding-block: var(--mt-space-2); gap: var(--mt-space-1); }
   .count-box { gap: 0; padding-block: var(--mt-space-2); }
   .sign--count .icon { width: 44px; height: 44px; }
@@ -258,6 +270,28 @@ button { font: inherit; }
   .shell:has(.listening) .sign .icon { width: 56px; height: 56px; }
   .shell:has(.listening) .btn--help { min-height: 88px; }
   .shell:has(.listening) .home-act, .shell:has(.listening) .tiles { gap: var(--mt-space-2); }
+}
+
+/* Silent help: a large plate that must be held. It fills while held. */
+.hold { position: relative; overflow: hidden; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.hold[data-holding]::after { content: ''; position: absolute; left: 0; bottom: 0; height: var(--mt-space-3); width: 100%; background: var(--mt-action-bg); transform-origin: left; animation: hold-fill var(--hold-ms) linear both; }
+@keyframes hold-fill { from { transform: scaleX(0); } }
+.btn--silent { width: 100%; min-height: 144px; justify-content: flex-start; text-align: left; font-size: var(--mt-text-heading); border-width: var(--mt-line); border-radius: var(--mt-radius-large); }
+.btn--silent .icon { width: 56px; height: 56px; }
+.btn--help.hold { overflow: hidden; }
+.btn--help[data-holding]::after { background: var(--mt-on-help); }
+
+/* Practice mode: dashed everywhere (the "test" look), so it is never taken for real */
+.practice-sign { position: sticky; top: 0; z-index: 9; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--mt-space-2) var(--mt-space-3); padding: var(--mt-space-2) var(--mt-space-4); background: var(--mt-bg); border: var(--mt-line) dashed var(--mt-outline); }
+.practice-line { flex: 1 1 300px; display: flex; align-items: center; gap: var(--mt-space-3); font-size: var(--mt-text-title); font-weight: var(--mt-weight-black); line-height: var(--mt-leading-tight); }
+.practice-line .icon { width: 40px; height: 40px; }
+.btn--help.practice-real { flex: 1 1 240px; width: auto; min-height: var(--mt-target-home); font-size: var(--mt-text-large); border-radius: var(--mt-radius); }
+.shell--practice .main { border-inline: var(--mt-line) dashed var(--mt-outline); }
+.panel.panel--practice { border: var(--mt-line) dashed var(--mt-outline); box-shadow: none; }
+.panel--failed .art { height: 120px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .hold[data-holding]::after { animation: none; opacity: 0.5; }
 }
 
 /* A new state arrives with a short rise, so the change is noticed */

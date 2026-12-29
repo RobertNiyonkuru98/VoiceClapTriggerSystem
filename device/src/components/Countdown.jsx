@@ -5,7 +5,7 @@ import ServiceSign from './ServiceSign.jsx'
 import { SERVICE_NAMES } from '../lib/services.js'
 
 // The cancel window. STOP is the only control here that stops it.
-const Countdown = forwardRef(function Countdown({ engine, quiet, send }, stopRef) {
+const Countdown = forwardRef(function Countdown({ engine, quiet, practice, send }, stopRef) {
   const { countdown, countdown_total: total, service } = engine
   const left = total ? Math.min(1, Math.max(0, (countdown ?? 0) / total)) : 1
   return (
@@ -20,7 +20,7 @@ const Countdown = forwardRef(function Countdown({ engine, quiet, send }, stopRef
           </span>
         )}
         <h1 id="state-word" className="count-title">
-          Sending in<span className="sr-only"> {countdown} seconds</span>
+          {practice ? 'Practice: sending in' : 'Sending in'}<span className="sr-only"> {countdown} seconds</span>
         </h1>
         {/* the ring empties as the time runs out */}
         <div className="ring" aria-hidden="true">
@@ -45,7 +45,7 @@ const Countdown = forwardRef(function Countdown({ engine, quiet, send }, stopRef
         <span className="btn-hint">Esc or Space</span>
       </button>
       <div className="sr-only" aria-live={quiet ? 'off' : 'assertive'}>
-        {`${service ? `${SERVICE_NAMES[service]}. ` : ''}Sending in ${countdown} seconds. Press STOP.`}
+        {`${practice ? 'Practice. ' : ''}${service ? `${SERVICE_NAMES[service]}. ` : ''}Sending in ${countdown} seconds. Press STOP.`}
       </div>
     </div>
   )

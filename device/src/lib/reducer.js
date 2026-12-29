@@ -1,4 +1,4 @@
-import { ALERT_STATUSES, QUESTIONS } from './alertText.js'
+import { ALERT_STATUSES, PRACTICE, QUESTIONS } from './alertText.js'
 import { SERVICES } from './services.js'
 
 // Pure state reducer for the device screen. No React, no DOM: unit-tested with node --test.
@@ -22,6 +22,8 @@ export const initialState = {
   alert: null, // { status, event_id, unit } from the engine
   question: null, // { q, event_id } while the engine is asking
   quiet: false, // screen only: no speech, no listening
+  practice: null, // { stage, service, endsAt } while practising: nothing is sent
+  attempt: null, // { stage: 'retry'|'failed', reason, count, required } after a failed voice attempt
   listening: null, // session id while a responder can hear this home
   events: [], // newest first
   config: null,
@@ -73,7 +75,7 @@ export function reduce(state, action) {
     case 'ui/conn':
       // the engine re-sends an active alert on connect, so never keep a stale one
       return action.status === 'open'
-        ? { ...state, conn: action.status, alert: null, question: null, quiet: false, listening: null }
+        ? { ...state, conn: action.status, alert: null, question: null, quiet: false, listening: null, practice: null, attempt: null }
         : { ...state, conn: action.status, listening: null }
     case 'ui/close_alert':
       return { ...state, alert: null }
@@ -100,6 +102,30 @@ export function reduce(state, action) {
       }
     case 'listening':
       return { ...state, listening: action.on === true && typeof action.session === 'string' ? action.session : null }
+    case 'practice':
+      return {
+        ...state,
+        practice:
+          action.on === true
+            ? {
+                stage: Object.hasOwn(PRACTICE.stages, action.stage) ? action.stage : 'ready',
+                ...serviceOf(action.service),
+                endsAt: nowMs(action) + Math.max(0, num(action.seconds_left, 0)) * 1000,
+              }
+            : null,
+      }
+    case 'attempt':
+      return {
+        ...state,
+        attempt: ['retry', 'failed'].includes(action.stage)
+          ? {
+              stage: action.stage,
+              reason: action.reason === 'word' ? 'word' : 'claps',
+              count: num(action.count, 0),
+              required: num(action.required, state.engine.required),
+            }
+          : null,
+      }
     case 'quiet':
       return { ...state, quiet: action.on === true }
     case 'people': {

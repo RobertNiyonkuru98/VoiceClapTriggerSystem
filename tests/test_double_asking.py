@@ -56,9 +56,7 @@ class NamedService(unittest.TestCase):
         self.check_asked(self.word(None))
 
     def test_a_word_that_names_no_service_still_asks(self):
-        for phrase in ("help", "banana"):
-            with self.subTest(phrase):
-                self.check_asked(self.word(phrase))
+        self.check_asked(self.word("help"))
 
 
 class AnswerCapture(unittest.TestCase):

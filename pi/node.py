@@ -34,9 +34,14 @@ from mteas.followup import FINAL, FOLLOW_S, AlertFollower
 from mteas.keyword_detector import KeywordDetector
 from mteas.listener import Listener
 from mteas.live_listen import LiveListen
+from mteas.practice import Practice
 from mteas.voice import QuietVoice, SilentVoice, Voice
 
 log = logging.getLogger("mteas.node")
+
+# A second or two of holding, so that a knock or a passing elbow does nothing.
+HELP_HOLD_S = 2.0           # HELP button held this long leaves practice and sends
+SILENT_HOLD_S = 1.5         # the silent button must be held this long at all
 
 
 class Node:
@@ -60,6 +65,10 @@ class Node:
             quiet=lambda: self.quiet, accepted=self._accepted,
             has_mic=lambda: bool(getattr(self.listener, "has_stream", False)))
         self.follower.on_poll = self.live.on_status
+        self.practice = Practice(lambda line, interrupt=True: self.voice.speak(line, interrupt=interrupt),
+                                 lambda: self.end_practice())
+        self._practice_silent = False               # quiet was chosen by a rehearsed silent press
+        self._silent_holds = 0
         client.listen_allowed = self.live.available
         client.on_delivered = self._on_delivered
         client.on_rejected = self._on_rejected
@@ -109,6 +118,58 @@ class Node:
         for sink in list(self.quiet_sinks):
             sink(msg)
 
+    # ------------------------------------------------------- practice mode
+    def start_practice(self) -> bool:
+        """Refused while a real alert is counting down or open."""
+        with self.lock:
+            if self.system.alert.is_active() or self.follower.snapshot() is not None:
+                self.voice.speak(messages.PRACTICE_NOT_NOW)
+                return False
+            self.system.reset()                 # a half-finished voice attempt is dropped
+            self.system.practice = True
+            self.practice.start()
+        log.info("practice mode on")
+        return True
+
+    def end_practice(self, announce: bool = True) -> None:
+        with self.lock:
+            if not self.practice.active:
+                return
+            self.system.discard_practice()
+            self.system.practice = False
+            if not self.system.alert.is_active():
+                self.system.reset()
+            self._unsilence()
+            self.practice.end()
+            if announce:
+                self.voice.speak(messages.PRACTICE_ENDED)
+        log.info("practice mode off")
+
+    def real_help(self, service: str | None = None, silent: bool = False) -> None:
+        """"This is real": leave practice and start a real countdown at once."""
+        with self.lock:
+            self.end_practice(announce=False)
+            self.button(service, silent)
+
+    def _unsilence(self) -> None:
+        if self._practice_silent:
+            self._practice_silent = False
+            self._quiet_choice = None
+            self.publish_quiet()
+
+    def _on_practice_event(self, name: str, data: dict) -> None:
+        """A rehearsed countdown: the follower and the backend are never involved."""
+        if name == "countdown_start":
+            self.practice.counting(data.get("service"))
+            what = data.get("service") or data.get("category") or "general"
+            self.voice.speak(messages.PRACTICE_REMINDER)
+            self.voice.speak(messages.countdown(data.get("seconds"), what), interrupt=False)
+        elif name == "cancelled":
+            self.practice.cancelled()
+        elif name == "alert":
+            self._led(False)
+            self.practice.sent()
+
     # ------------------------------------------------------ live listening
     def _accepted(self, event_id) -> bool:
         alert = self.follower.snapshot()
@@ -125,10 +186,15 @@ class Node:
 
     def _on_alert_change(self, msg: dict) -> None:
         status = msg.get("status")
+        if self.practice.active and status != "cancelled":
+            # a real alert has news (saved from before): it comes first. On its own
+            # thread, because the follower's lock is held here.
+            threading.Thread(target=self.end_practice, daemon=True).start()
         if status != "accepted":               # closed, false alarm, or a new alert
             self.live.stop("closed")
         over = status in FINAL or (status == "cancelled" and self.follower.snapshot() is None)
-        if over and self._quiet_choice is not None:
+        # never during a countdown: a silent one must stay silent if an older alert closes
+        if over and self._quiet_choice is not None and not self.system.alert.is_active():
             self._quiet_choice = None
             self.publish_quiet()
 
@@ -143,7 +209,9 @@ class Node:
     # ------------------------------------------------------------- events
     def _on_event(self, name: str, data: dict) -> None:
         cfg = self.cfg
-        if name == "countdown_start":
+        if data.get("practice"):
+            self._on_practice_event(name, data)
+        elif name == "countdown_start":
             self.conversation.interrupt()
             self._led(True)
             what = data.get("service") or data.get("category") or "general"
@@ -167,8 +235,13 @@ class Node:
                 log.info("an earlier alert is still %s", earlier["status"])
             self._post({**self._payload(data.get("event", {})), "outcome": "cancelled"})
             self._led(False)
-        elif name == "clap_fail":
-            self.voice.speak(messages.claps_missing(data.get("count", 0), data.get("required", 2)))
+        elif name == "keyword" and self.practice.active:
+            self.voice.speak(messages.PRACTICE_REMINDER, interrupt=False)
+        elif name == "retry":
+            self.voice.speak(messages.retry_claps(data["count"], data["required"])
+                             if data["reason"] == "claps" else messages.RETRY_WORD)
+        elif name == "attempt_failed":
+            self.voice.speak(messages.ATTEMPT_FAILED)
 
     @staticmethod
     def _payload(event: dict) -> dict:
@@ -212,9 +285,17 @@ class Node:
             if self.system.cancel():
                 log.info("CANCEL pressed")
 
-    def button(self, service: str | None = None) -> None:
-        """HELP or a service button: start the cancellable countdown (ignored if one is running)."""
+    def button(self, service: str | None = None, silent: bool = False) -> None:
+        """HELP or a service button: start the cancellable countdown (ignored if one is running).
+
+        `silent`: the device makes no sound for this alert, screen only (the same
+        quiet mode as the Quiet button, chosen before the first sound)."""
         with self.lock:
+            if silent:
+                self.set_quiet(True)
+                self._practice_silent = self.practice.active
+            elif self.practice.active:
+                self._unsilence()
             if self.system.inject_button(service):
                 log.info("%s button pressed", service if service in SERVICES else "HELP")
 
@@ -247,7 +328,7 @@ class Node:
                 return
 
     def _setup_gpio(self, cancel_pin: int | None, led_pin: int | None,
-                    help_pin: int | None = None) -> None:
+                    help_pin: int | None = None, silent_pin: int | None = None) -> None:
         try:
             from gpiozero import LED, Button
         except Exception:
@@ -267,21 +348,57 @@ class Node:
             try:
                 helper = Button(help_pin, pull_up=True, bounce_time=0.05)
                 helper.when_pressed = self.button
+                helper.hold_time = HELP_HOLD_S
+                helper.when_held = self.help_held
                 self._help_btn = helper
                 log.info("HELP button on GPIO %d", help_pin)
             except Exception as exc:
                 log.warning("GPIO HELP button unavailable (%s) - continuing without it", exc)
+        if silent_pin is not None:
+            try:
+                quiet = Button(silent_pin, pull_up=True, bounce_time=0.05,
+                               hold_time=SILENT_HOLD_S, hold_repeat=True)
+                quiet.when_held = self.silent_held
+                quiet.when_released = self.silent_released
+                self._silent_btn = quiet
+                log.info("SILENT HELP button on GPIO %d (hold %.1f s)", silent_pin, SILENT_HOLD_S)
+            except Exception as exc:
+                log.warning("GPIO silent button unavailable (%s) - continuing without it", exc)
         if led_pin is not None:
             try:
                 self.led = LED(led_pin)
             except Exception as exc:
                 log.warning("GPIO LED unavailable (%s) - continuing without it", exc)
 
+    # ------------------------------------------------------ physical buttons
+    def help_held(self) -> None:
+        """The HELP button kept down. Outside practice the press already did its work."""
+        with self.lock:
+            if self.practice.active:
+                self.real_help()
+
+    def silent_held(self) -> None:
+        """Called every SILENT_HOLD_S while the silent button stays down. A press
+        shorter than that does nothing. In practice the first call rehearses and
+        keeping it down is real."""
+        with self.lock:
+            self._silent_holds += 1
+            if self._silent_holds == 1:
+                self.button(silent=True)
+            elif self._silent_holds == 2 and self.practice.active:
+                self.real_help(silent=True)
+
+    def silent_released(self) -> None:
+        self._silent_holds = 0
+
     def flush_pending_alert(self) -> bool:
         """On shutdown: a countdown in progress is treated as a real alert (safety
         first - the person may be unable to cancel). It is sent, or spooled by the
         client if the network is down. Returns True if an alert was raised."""
         with self.lock:
+            if self.system.practice_countdown:
+                self.system.discard_practice()      # a rehearsal is never sent
+                return False
             if not self.system.alert.is_active():
                 return False
             log.warning("Shutting down during a countdown - sending the alert now")
@@ -295,10 +412,10 @@ class Node:
 
     # ----------------------------------------------------------------- run
     def run(self, cancel_pin=None, led_pin=None, use_gpio=True, simulate=False,
-            help_pin=None) -> None:
+            help_pin=None, silent_pin=None) -> None:
         self.simulate = simulate
         if use_gpio:
-            self._setup_gpio(cancel_pin, led_pin, help_pin)
+            self._setup_gpio(cancel_pin, led_pin, help_pin, silent_pin)
         threading.Thread(target=self._ticker, daemon=True).start()
         threading.Thread(target=self._spool_flusher, daemon=True).start()
         if not simulate:
@@ -354,6 +471,8 @@ def main(argv=None) -> int:
     ap.add_argument("--device-token")
     ap.add_argument("--cancel-pin", type=int, default=17, help="BCM GPIO for the CANCEL button (default 17)")
     ap.add_argument("--help-pin", type=int, help="BCM GPIO for a HELP button (off by default)")
+    ap.add_argument("--silent-pin", type=int,
+                    help="BCM GPIO for a silent HELP button, held 1.5 s (off by default; suggested 22)")
     ap.add_argument("--led-pin", type=int, help="BCM GPIO for an alert LED")
     ap.add_argument("--no-gpio", action="store_true")
     ap.add_argument("--countdown", type=int, help="override countdown seconds")
@@ -401,7 +520,7 @@ def main(argv=None) -> int:
             ui = None
     try:
         node.run(cancel_pin=args.cancel_pin, led_pin=args.led_pin, use_gpio=not args.no_gpio, simulate=args.simulate,
-                 help_pin=args.help_pin)
+                 help_pin=args.help_pin, silent_pin=args.silent_pin)
     finally:
         if ui:
             ui.stop()

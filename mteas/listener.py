@@ -321,12 +321,29 @@ class Listener:
             return
         self._while_blocked(stream, cfg, self.voice.wait)
 
+        # The claps, then the word. The engine allows one more go without the
+        # keyword (guided retry); buttons are not held up, they act on the engine.
+        while self._attempt(stream, cfg, bd):
+            if not self._running:
+                with self._lock:
+                    self.system.reset()
+                return
+            self._while_blocked(stream, cfg, self.voice.wait)   # "clap again"
+
+    def _retrying(self) -> bool:
+        with self._lock:
+            return self.system.state == STATE_CLAP and not self.system.alert.is_active()
+
+    def _attempt(self, stream, cfg, bd) -> bool:
+        """One clap window and, after it, the word. True = the engine asks again."""
         count = self._capture_claps(stream, cfg, bd)
         if count is None:        # engine was cancelled/reset/restarted meanwhile
-            return
+            return False
         if count < cfg.clap_pattern:
-            self.on_status(f"Only {count}/{cfg.clap_pattern} claps detected - say the keyword and try again.")
-            return
+            retry = self._retrying()
+            self.on_status(f"Only {count}/{cfg.clap_pattern} claps detected - "
+                           + ("clap again." if retry else "say the keyword and try again."))
+            return retry
         self.voice.speak(messages.claps_heard(count))
         self.on_status(f"Claps: {count} - modifier next (optional)")
 
@@ -337,6 +354,8 @@ class Listener:
             self.voice.speak(messages.SAY_MODIFIER)
             self._while_blocked(stream, cfg, self.voice.wait)  # else the recognizer hears our own TTS prompt
             self._capture_modifier(stream, cfg)
+            return self._retrying()
+        return False
 
     def _answer_token(self):
         return self.conversation.listening_token() if self.conversation else None
@@ -433,7 +452,8 @@ class Listener:
         self._window("idle", None)
         if mod:
             self.on_status(f"Modifier heard: '{mod}'")
-            self.voice.speak(messages.modifier_received(mod))
+            if self.system.modifier.classify(mod) is not None:
+                self.voice.speak(messages.modifier_received(mod))
         else:
             self.on_status("No modifier heard - proceeding to countdown")
         # Always advance the state machine, or it stays stuck in MODIFIER.

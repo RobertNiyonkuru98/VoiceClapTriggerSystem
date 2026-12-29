@@ -77,6 +77,10 @@ Last updated 2026-12-28. Everything below marked done is merged into `dev`; prod
   (`docs/PEOPLE_AROUND_HOME.md`, migration `0005`)
 - ⏳ No real SMS; not tried with real people or phones
 
+## When activation fails (Stage C, FR 16)
+- ✅ Guided retry, practice mode, silent help (screen and GPIO), false-alarm history for responders
+- ⏳ Not tried with a real microphone, real GPIO buttons, a touchscreen (elbow or foot) or real users
+
 ## Still open
 1. 🔧 Release blockers: live-listening data-protection check, live demo passwords, voice flow on a real
    microphone, Render deploying `main`. Details in `docs/HANDOFF_NEXT.md`.

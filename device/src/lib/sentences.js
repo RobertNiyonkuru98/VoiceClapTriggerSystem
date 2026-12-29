@@ -37,10 +37,12 @@ export function eventSentence(ev) {
       return m ? `Heard "${t}" - keyword matched` : `Heard "${t}" - not the keyword`
     }
     case 'activation': {
+      if (d.practice) return d.over ? 'Practice: nothing was sent' : 'Practice: countdown started'
       const s = pick(d, 'countdown', 'seconds')
       return isNum(s) ? `Countdown started - alert in ${s} seconds` : 'Countdown started'
     }
     case 'cancelled':
+      if (d.practice) return 'Practice: stopped, nothing was sent'
       return 'Cancelled - no one was alerted'
     case 'sent': {
       const c = pretty(pick(d, 'category'))
