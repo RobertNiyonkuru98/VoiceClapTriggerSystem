@@ -8,6 +8,15 @@ export const countdownLine = (seconds, what) =>
 export const WARN_BATTERY = 'Battery low. Plug in the phone.'
 export const WARN_OFFLINE = 'No internet connection. Alerts can not be sent right now.'
 
+// the hands-free lines, as in mteas/messages.py
+export const keywordLine = (claps) => `Keyword heard. Begin the ${claps} clap sequence.`
+export const clapsHeard = (count) => `You clapped ${count} times.`
+export const SAY_WORD = 'Speak the modifier word now, or stay silent.'
+export const retryClaps = (count, required) =>
+  `${count === 0 ? 'I did not hear a clap.' : `I heard ${count} clap${count === 1 ? '' : 's'}.`} Clap ${required} times again.`
+export const RETRY_WORD = 'I did not understand the word. Clap again, then say Police, Health or Fire.'
+export const ATTEMPT_FAILED = 'That did not work. No new alert was sent. To get help, press the HELP button.'
+
 const NEED = { police: 'the police', health: 'medical help', fire: 'the fire service' }
 
 // Only ever opened from a tap on a button: the phone shows its dialler or message app,

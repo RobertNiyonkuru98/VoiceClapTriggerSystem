@@ -27,7 +27,7 @@ export function createHomeEngine({ api, store, say, hush, emit, now = Date.now, 
   const stop = (t) => t && timers.clearTimeout(t)
   const uid = newId || (() => globalThis.crypto.randomUUID())
 
-  let countdown = null // { service, deadline, spoken }
+  let countdown = null // { service, named, voice, deadline, spoken }
   let queue = [] // alerts the server has not taken yet, oldest first
   let current = null // the alert on screen
   let quiet = false
@@ -96,9 +96,21 @@ export function createHomeEngine({ api, store, say, hush, emit, now = Date.now, 
 
   // ── countdown ────────────────────────────────────────────────────────────
   function press(service) {
-    if (countdown) return
     const s = SERVICES.includes(service) ? service : null
-    countdown = { service: s, deadline: now() + COUNTDOWN_S * 1000, spoken: COUNTDOWN_S }
+    begin({ service: s, named: s })
+  }
+
+  // the word and claps were accepted (lib/voice.js): the same countdown as a button
+  function voiceAlert({ clapCount, category, word, named }) {
+    const s = category === 'danger' ? 'police' : category
+    const service = SERVICES.includes(s) ? s : null
+    begin({ service, named: named ? service : null, voice: { clapCount, category, word } })
+  }
+
+  function begin(what) {
+    if (countdown || disposed) return
+    const s = what.service
+    countdown = { ...what, deadline: now() + COUNTDOWN_S * 1000, spoken: COUNTDOWN_S }
     stop(talk?.timer)
     stop(tm.restore)
     emitState()
@@ -123,11 +135,11 @@ export function createHomeEngine({ api, store, say, hush, emit, now = Date.now, 
     tm.tick = after(200, tick)
   }
 
-  const payloadFor = (service, outcome) => ({
-    keyword: 'button',
-    clap_count: 0,
-    category: service || 'danger',
-    modifier_phrase: null,
+  const payloadFor = ({ service, voice }, outcome) => ({
+    keyword: voice ? 'help' : 'button',
+    clap_count: voice?.clapCount ?? 0,
+    category: voice ? voice.category : service || 'danger',
+    modifier_phrase: voice?.word ?? null,
     outcome,
     timestamp: new Date(now()).toISOString(),
     client_event_id: uid(),
@@ -135,11 +147,11 @@ export function createHomeEngine({ api, store, say, hush, emit, now = Date.now, 
 
   function cancel() {
     if (!countdown) return
-    const { service } = countdown
+    const record = payloadFor(countdown, 'cancelled')
     countdown = null
     stop(tm.tick)
     emitState()
-    api.dispatch(payloadFor(service, 'cancelled')) // a record only: never kept or retried
+    api.dispatch(record) // a record only: never kept or retried
     const open = !!current && !FINAL.includes(current.status)
     emit({ type: 'alert', status: 'cancelled', event_id: null, unit: null, ...(open ? { earlier_open: true } : {}) })
     speak(alertText({ status: 'cancelled', earlierOpen: open }).line)
@@ -151,7 +163,8 @@ export function createHomeEngine({ api, store, say, hush, emit, now = Date.now, 
     }
   }
 
-  const newAlert = (key, service, createdAt) => ({
+  const newAlert = (key, service, createdAt, named = service) => ({
+    named,
     key,
     status: 'sending',
     event_id: null,
@@ -163,16 +176,16 @@ export function createHomeEngine({ api, store, say, hush, emit, now = Date.now, 
   })
 
   function fire() {
-    const { service } = countdown
+    const { service, named } = countdown
+    const payload = payloadFor(countdown, 'activated')
     countdown = null
     stop(tm.tick)
     stop(tm.poll)
     emitState()
     endTalk()
     setQuiet(false)
-    const payload = payloadFor(service, 'activated')
-    queue.push({ payload, service, createdAt: now() })
-    current = newAlert(payload.client_event_id, service, now())
+    queue.push({ payload, service, named, createdAt: now() })
+    current = newAlert(payload.client_event_id, service, now(), named)
     heardGoing.clear()
     emitSpool()
     speak(alertText({ status: 'sending' }).line)
@@ -228,7 +241,7 @@ export function createHomeEngine({ api, store, say, hush, emit, now = Date.now, 
   function delivered(item, id) {
     const key = item.payload.client_event_id
     // a saved alert whose card was closed comes back: a responder may answer it now
-    if (!current) current = newAlert(key, item.service, item.createdAt)
+    if (!current) current = newAlert(key, item.service, item.createdAt, item.named)
     if (current.key !== key) return
     if (!Number.isInteger(id)) {
       setStatus('sent', { noUpdates: true })
@@ -321,7 +334,8 @@ export function createHomeEngine({ api, store, say, hush, emit, now = Date.now, 
     if (countdown || talked.has(a.event_id) || !answers || typeof answers !== 'object') return
     talked.add(a.event_id)
     const missing = (q) => !answers[q] || answers[q] === 'no_answer'
-    const named = SITUATION[a.service]
+    // only what the person chose or said, not what the clap count implied
+    const named = SITUATION[a.named === undefined ? a.service : a.named]
     if (named && missing('situation')) sendAnswer(a.event_id, 'situation', named)
     const todo = ['hurt', 'situation'].filter((q) => missing(q) && !(q === 'situation' && named))
     if (!todo.length) return
@@ -439,7 +453,8 @@ export function createHomeEngine({ api, store, say, hush, emit, now = Date.now, 
     }
     // an unsent alert is always shown, with its warning
     if (!current && unsent) {
-      current = { ...newAlert(unsent.payload.client_event_id, unsent.service, unsent.createdAt), status: 'queued' }
+      const { payload, service, createdAt, named } = unsent
+      current = { ...newAlert(payload.client_event_id, service, createdAt, named), status: 'queued' }
     }
     emit({ type: 'link', status: 'connecting', household })
     emitState()
@@ -473,6 +488,8 @@ export function createHomeEngine({ api, store, say, hush, emit, now = Date.now, 
     dispose,
     forget,
     press,
+    voiceAlert,
+    counting: () => !!countdown,
     cancel,
     dismiss,
     setBattery,

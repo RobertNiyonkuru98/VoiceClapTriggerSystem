@@ -1,11 +1,37 @@
 # MTEAS Home for Android (first version)
 
-The home device as a phone app: HELP and Police / Health / Fire with a 10 second countdown, what
+The home device as a phone app: HELP and Police / Health / Fire with a 10 second countdown, optional
+voice and claps while the app is open, what
 happened to the alert, the two questions, false alarm, and which trusted people say they are coming.
 Source: `mobile/`. Built only by GitHub Actions; nothing Android is built on a developer PC.
 
-**It does not listen.** There is no voice word and no claps in this version, and the app asks for no
-microphone. It does not use the phone's location.
+**It does not listen until you turn that on** (see "Voice and claps"). It does not use the phone's
+location.
+
+## Voice and claps
+
+Off by default. **This phone → Turn on voice and claps** explains it and asks for the microphone.
+
+1. Say **HELP**. The phone answers "Keyword heard".
+2. **Clap 2 times** (more also count).
+3. Say **Police**, **Health** or **Fire**, or stay silent. Silent: 2 claps = health, 3 = fire,
+   4 = police.
+4. The same 10 second countdown starts. **STOP** cancels it.
+
+Too few claps, or a word it does not understand: one more go at the claps, then it says to press
+HELP. Nothing is sent. The rules are those of `mteas/listener.py` and `mteas/emergency_system.py`
+(`mobile/src/lib/claps.js`, `voice.js`); the word and clap numbers are fixed, there is no setting.
+
+- **Only while the app is open and on screen.** Closed, locked or behind another app, the microphone
+  is let go. There is no background service.
+- A bar on every screen says **Listening** while the microphone is open. **Quiet** closes it for the
+  current alert.
+- Recognition is offline (Vosk). Audio stays in the phone's memory: not sent, not saved, not logged.
+  The alert carries the matched service word only ("fire"), never the rest of what was heard.
+- A recording made while the phone itself was speaking is thrown away.
+- The two questions after an alert are still answered by buttons only.
+- It can miss you, or mishear a television or a conversation. That is what the countdown is for.
+  Speak after the spoken line has finished. The buttons always work.
 
 ## Why Capacitor
 
@@ -16,8 +42,21 @@ Rust toolchain and Android NDK builds for nothing this app needs. Speech, storag
 and QR scanning are ready-made Capacitor plugins. Requests go through Android's own HTTP
 (`CapacitorHttp`), so browser CORS does not apply and no backend change is needed for it.
 
-Minimum Android 8 (API 26). The APK is universal (arm64, armeabi-v7a, x86). Layout was checked in a
+Minimum Android 8 (API 26). The APK is for ARM phones (arm64-v8a, armeabi-v7a). Layout was checked in a
 desktop browser at 360 x 734, the size a 720 x 1612 phone such as the TECNO Spark 10C gives.
+
+## Size and licences
+
+The speech model (about 40 MB) is inside the APK, so turning voice on needs no download. With the
+recogniser's native libraries the APK is @SIZE@. The first start copies the model out of the APK and
+uses about 70 MB more storage. CI fetches the model with `scripts/get_speech_model.py`, which checks a
+pinned SHA-256; it is not in the repository.
+
+| Part | Licence |
+|---|---|
+| [Vosk Android](https://github.com/alphacep/vosk-api) 0.3.75 | Apache 2.0 |
+| [vosk-model-small-en-us-0.15](https://alphacephei.com/vosk/models) | Apache 2.0 |
+| [JNA](https://github.com/java-native-access/jna) (used by Vosk) | Apache 2.0 or LGPL 2.1 |
 
 ## Get the APK
 
@@ -137,7 +176,8 @@ alert queue does not contain it. The QR code on the admin page is drawn in the b
 
 ## Limits
 
-- No voice word, no claps, no live listening, no choosing of trusted people (use the home device).
+- No live listening, no choosing of trusted people, no settings for the voice word or claps (use the
+  home device).
 - Not a background service. A locked or swiped-away app sends nothing and receives nothing. The screen
   is kept on while the app is open, so leave it on a charger. Phone makers (TECNO among them) may
   close apps to save battery.
@@ -147,8 +187,14 @@ alert queue does not contain it. The QR code on the admin page is drawn in the b
 
 ## Not tried on a real phone
 
-The automated checks are unit tests of the engine, and an emulator (Android 13, 720 x 1612) that
-installs a test build pointed at a stand-in server, links it by typing a code, presses HELP, sees
-"Help is coming" and reopens the app. Nobody has yet tried on a real phone: installing on the
-TECNO, spoken lines, QR scanning, the call and text buttons, locking the screen during a countdown or
-with a saved alert, battery and network warnings, a full day of heartbeats, or a laptop on real Wi-Fi.
+The automated checks are unit tests of the engine and of the clap and word rules (synthetic audio),
+and an emulator (Android 13, 720 x 1612) that installs a test build pointed at a stand-in server,
+links it by typing a code, turns voice on (the model loads and the microphone opens), presses HELP,
+sees "Help is coming" and reopens the app. The emulator has no sound: **no spoken word or clap has
+been through the phone app's recogniser.**
+
+On a TECNO Spark 10C the owner has confirmed, for an earlier build without voice and claps, that the
+app's spoken voice works and that an alert reached the police screen. Nothing else is confirmed on a
+real phone: not voice and claps (how loud a clap must be, how well "help" is heard, false triggers,
+the phone hearing itself), QR scanning, the call and text buttons, locking the screen during a
+countdown or with a saved alert, battery and network warnings, or a full day of heartbeats.

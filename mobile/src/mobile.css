@@ -28,3 +28,9 @@
 }
 .home .link { flex: none; white-space: nowrap; }
 .fallback-actions .btn { padding-inline: var(--mt-space-2); white-space: nowrap; }
+/* voice turned on: always on screen */
+.voice-bar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: var(--mt-space-3); padding: calc(var(--mt-space-2) + var(--top)) var(--mt-space-3) var(--mt-space-2); background: var(--mt-bg); border-bottom: var(--mt-line) solid var(--mt-outline); }
+.voice-bar p { margin: 0; display: flex; flex-direction: column; }
+.voice-bar--open { border-bottom-width: calc(var(--mt-line) * 3); }
+.voice-bar ~ .main { padding-top: var(--mt-space-3); }
+.voice-bar ~ .main.home { min-height: calc(100vh - 80px - var(--top)); }

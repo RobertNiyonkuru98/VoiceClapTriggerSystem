@@ -68,7 +68,7 @@ export default function LinkScreen({ api, scan, onLinked }) {
       )}
       <p className="help">Server: {api.base}</p>
       <p className="help">
-        <Icon name="state-not-listening" /> This version does not listen: no voice word and no claps.
+        <Icon name="state-not-listening" /> The phone does not listen unless you turn on voice and claps later.
       </p>
     </main>
   )
