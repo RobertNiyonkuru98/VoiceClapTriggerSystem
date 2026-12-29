@@ -68,7 +68,6 @@ async def list_events(
             "outcome": e.outcome,
             "escalated": is_escalated(e.outcome, e.created_at),
             "household_id": e.household_id,
-            "device_id": e.device_id,
             "dispatch_text": e.dispatch_text,
             "responder_name": e.responder_name,
             "responded_at": e.responded_at,
