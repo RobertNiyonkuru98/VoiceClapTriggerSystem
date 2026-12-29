@@ -87,7 +87,7 @@ async def receive_dispatch(payload: DispatchPayload, db: AsyncSession = Depends(
     # Unknown device tokens are rejected unless dev mode explicitly allows
     # unregistered devices (e.g. the GUI's inject/test path sends "local").
     if not household and not ALLOW_UNREGISTERED:
-        write_log("WARN", "dispatch", f"Rejected dispatch from unregistered device '{payload.device_id}'")
+        write_log("WARN", "dispatch", "Rejected dispatch from an unregistered device")
         raise HTTPException(status_code=401, detail="Unknown device token")
 
     if household:
@@ -126,7 +126,7 @@ async def receive_dispatch(payload: DispatchPayload, db: AsyncSession = Depends(
         raise
     await db.refresh(event)
     event_id = event.id
-    write_log("INFO", "dispatch", f"Event #{event_id} received from device {payload.device_id} — outcome: {payload.outcome}, category: {payload.category or 'general'}")
+    write_log("INFO", "dispatch", f"Event #{event_id} received from household {household.id if household else 'unregistered'} — outcome: {payload.outcome}, category: {payload.category or 'general'}")
 
     # Broadcast only for activated alerts (no need to alarm on cancellations)
     if payload.outcome == "activated":
