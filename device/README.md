@@ -115,4 +115,5 @@ Notes
 - Colours, font and icons come from `../design` (`docs/UI-SYSTEM.md`); Vite bundles them, so the built screen works offline.
 - Engine to UI: `{"type":"alert","status":"sending|queued|failed|sent|accepted|escalated|resolved|cancelled|false_alarm","event_id":int|null,"unit":str|null}`; also sent on connect while an alert is active.
 - Screen lines live in `src/lib/alertText.js`, spoken lines in `mteas/messages.py`. Only `accepted` may say help is coming.
-- Optional GPIO HELP button: `python -m pi.node ... --help-pin 27`.
+- Optional GPIO HELP button: `python -m pi.node ... --help-pin 23`; silent HELP (hold 1.5 s):
+  `--silent-pin 22`. Wiring in `docs/HARDWARE_TRACK.md`.

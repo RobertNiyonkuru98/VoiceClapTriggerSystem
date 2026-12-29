@@ -6,6 +6,9 @@ import Icon from './Icon.jsx'
 import ServiceTiles from './ServiceTiles.jsx'
 import StatePanel from './StatePanel.jsx'
 import { QuestionCard, QuietButton } from './Conversation.jsx'
+import HelpButton from './HelpButton.jsx'
+import SilentHelp from './SilentHelp.jsx'
+import { PracticeStart } from './Practice.jsx'
 import { homePanel } from '../lib/homeView.js'
 import { msg } from '../lib/protocol.js'
 
@@ -27,14 +30,15 @@ function TopBar({ link }) {
 }
 
 export default function Home({ state, send, dispatch }) {
-  const { engine, link, spool, question, quiet, mic } = state
+  const { engine, link, spool, quiet, mic, practice, attempt } = state
+  const question = practice ? null : state.question
   const s = engine.state
   const stopRef = useRef(null)
   const counting = s === 'countdown'
   const listening = s !== 'idle'
-  const alert = counting ? null : state.alert
+  const alert = counting || practice ? null : state.alert
   // the card takes the place of the panel, unless a new attempt is being heard
-  const carded = !!alert && s !== 'collecting_claps' && s !== 'waiting_modifier'
+  const carded = !!alert && !attempt && s !== 'collecting_claps' && s !== 'waiting_modifier'
   const open = counting || (!!alert && ['sending', 'queued', 'sent', 'accepted', 'escalated'].includes(alert.status))
 
   // Put focus on STOP when a countdown starts, so Space/Enter cancels natively.
@@ -47,7 +51,7 @@ export default function Home({ state, send, dispatch }) {
   }, [counting])
 
   const quietButton = (open || quiet) && <QuietButton quiet={quiet} send={send} />
-  const panel = homePanel(engine, mic)
+  const panel = homePanel(engine, mic, attempt, practice)
 
   return (
     <section className="home" aria-labelledby="state-word">
@@ -63,7 +67,7 @@ export default function Home({ state, send, dispatch }) {
       <div className={counting ? 'home-count' : 'home-grid'}>
         {counting ? (
           <>
-            <Countdown ref={stopRef} engine={engine} quiet={quiet} send={send} />
+            <Countdown ref={stopRef} engine={engine} quiet={quiet} practice={!!practice} send={send} />
             {quietButton}
           </>
         ) : (
@@ -86,14 +90,10 @@ export default function Home({ state, send, dispatch }) {
             <div className="home-act">
               {/* while a question is open its answers are the only choices named after services */}
               {question ? <QuestionCard question={question} quiet={quiet} send={send} /> : <ServiceTiles send={send} />}
-              <button type="button" className="btn btn--help" onClick={() => send(msg.button())}>
-                <span className="help-word">
-                  <Icon name="action-call" />
-                  HELP
-                </span>
-                <span className="btn-hint">Press for help, or key H</span>
-              </button>
+              <HelpButton practice={!!practice} send={send} hint="Press for help, or key H" />
             </div>
+            {/* beside the state on a wide screen; after the signs on a narrow one */}
+            {!open && !question && <SilentHelp practice={!!practice} send={send} />}
           </>
         )}
         <div className="home-extra">
@@ -103,6 +103,7 @@ export default function Home({ state, send, dispatch }) {
               {listening ? 'Stop listening' : 'Start listening'}
             </button>
           )}
+          {!counting && !open && !practice && <PracticeStart send={send} />}
         </div>
       </div>
     </section>

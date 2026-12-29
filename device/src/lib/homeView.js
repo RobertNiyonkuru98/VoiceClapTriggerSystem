@@ -1,8 +1,25 @@
+import { ATTEMPT, PRACTICE } from './alertText.js'
+
 // What the state panel on Home shows when no alert card has taken its place. Pure.
 const DEAF = ['unavailable', 'error', 'no_speech']
 
-export function homePanel(engine, mic) {
+export function homePanel(engine, mic, attempt = null, practice = null) {
   const s = engine.state
+  // what went wrong comes before the plain state
+  if (attempt?.stage === 'retry' && s !== 'waiting_modifier') {
+    return {
+      tone: 'pending',
+      icon: 'state-clap',
+      title: 'Clap again',
+      line: attempt.reason === 'word' ? ATTEMPT.word : ATTEMPT.claps(attempt.count, attempt.required),
+    }
+  }
+  if (attempt?.stage === 'failed') {
+    return { tone: 'failed', icon: 'state-failed', title: 'That did not work', line: ATTEMPT.failed }
+  }
+  if (practice && s !== 'collecting_claps' && s !== 'waiting_modifier') {
+    return { tone: `practice panel--${practice.stage === 'coming' ? 'accepted' : 'plain'}`, ...PRACTICE.stages[practice.stage] }
+  }
   const notListening = {
     tone: 'plain',
     icon: 'state-not-listening',

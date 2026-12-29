@@ -182,6 +182,16 @@ Design, security and privacy detail: `docs/PEOPLE_AROUND_HOME.md`. SMS is simula
 | FR 15.6 | Community first responders | Register to a sector; told of health alerts there only after administrator approval; can be suspended. |
 | FR 15.7 | Demo outbox | An administrator can read the simulated messages; off in production by default. |
 
+## FR 16 -- WHEN ACTIVATION FAILS
+
+| Req ID | Requirement | Description |
+|---|---|---|
+| FR 16.1 | Guided retry | After too few claps, or a word after the claps that names no service, the device says what went wrong and takes the claps again without the keyword, once. A second failure says how to use HELP. A failed attempt never sends an alert. Silence after enough claps (or a noise heard as "the", "huh" and the like) is not a failure: the clap count chooses the service, as before. Buttons are never held up. |
+| FR 16.2 | Practice mode | Started on the home screen with a second confirming press; refused while an alert is counting down or open. The word, claps, buttons, countdown, STOP and an example of "help is coming" are rehearsed. Nothing reaches the backend, trusted people or responders. A dashed banner and frame are on every screen and it is announced aloud. Ends by itself after 5 minutes. |
+| FR 16.3 | Real help during practice | "This is real: send HELP", or holding HELP (button, key H or GPIO) for 2 s, leaves practice and starts a real countdown. A short press is a rehearsal. A practice countdown that is running when practice ends or the device shuts down is dropped, never sent. News of a real alert saved earlier ends practice. |
+| FR 16.4 | Silent help | A large "Silent help" plate on Home, held 1.5 s, or a second GPIO button (in practice, holding that one on to 3 s is real; on screen use "This is real" or hold HELP). The alert goes to the police with the same cancel window, and the device makes no sound until that alert is over (quiet mode, FR 12.4), also if HELP is pressed again meanwhile. |
+| FR 16.5 | False alarm history | A responder sees how many other alerts of that home were closed as false alarms in the last 30 days, with "Respond as usual". It changes nothing about who is alerted, the order of the queue, or what can be accepted. |
+
 ## Privacy rules
 
 1. Audio is not recorded or stored. With the default offline engine it never leaves the device, except
@@ -214,7 +224,7 @@ Status: **Done** = in the code and tested with simulated or mocked inputs (not p
 | H3 | person at home, say or press which help I need | Done |
 | H4 | person at home, see and hear that my alert arrived and someone is coming | Done |
 | H5 | person at home, say it was a false alarm | Done |
-| H6 | person at home, test the device without alerting anyone | Part (dry run in the device engine) |
+| H6 | person at home, test the device without alerting anyone | Done (practice mode, FR 16) |
 | H7 | person at home, know when the device is offline and what to do | Done |
 | H8 | person who cannot speak, use a button | Done |
 | H9 | person at home, have a family member told | Part (simulated SMS with a private link) |

@@ -1,15 +1,34 @@
 """Stage C, "when activation fails": guided retry, practice mode and silent help.
 
 Fake microphone, voice and backend client throughout: nothing real is used."""
+import threading
 import time
 import unittest
 
 from mteas import messages
 from mteas.practice import Practice
-from pi.node import Node
 from pi.ui_server import UiBridge
 from tests.test_listener import BD, FakeStream, make as make_listener
-from tests.test_safety_loop import FakeClient, RecordingVoice, expire, make_node, wait_for
+from tests.test_safety_loop import FakeClient, expire, wait_for
+from tests.test_safety_loop import make_node as _make_node
+
+_nodes = []
+
+
+def make_node(client=None):
+    node, voice = _make_node(client)
+    _nodes.append(node)
+    return node, voice
+
+
+def tearDownModule():
+    """Leave no follower or conversation threads behind: other tests count threads."""
+    for node in _nodes:
+        node.stop_event.set()
+    before = time.time()
+    while time.time() - before < 3 and any(
+            t.name in ("mteas-follow", "mteas-talk", "mteas-answer") for t in threading.enumerate()):
+        time.sleep(0.02)
 
 
 class RecordingClient(FakeClient):

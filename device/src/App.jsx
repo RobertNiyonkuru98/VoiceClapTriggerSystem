@@ -11,6 +11,8 @@ import DevPanel from './components/DevPanel.jsx'
 import Wizard from './components/Wizard.jsx'
 import Unreachable from './components/Unreachable.jsx'
 import ListeningSign from './components/ListeningSign.jsx'
+import HelpButton from './components/HelpButton.jsx'
+import { PracticeSign } from './components/Practice.jsx'
 
 const isTextTarget = (el) =>
   !!el && (['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) || el.isContentEditable)
@@ -58,22 +60,48 @@ export default function App() {
   }, [asking, inCountdown, closedByOthers])
 
   // H = the HELP button, never while typing
+  // In practice a tap on H rehearses and holding it is real, like the HELP button.
   const connected = state.conn === 'open'
+  const practising = !!state.practice
   useEffect(() => {
     if (!connected) return undefined
+    let held = null // the running "hold" timer
+    const isH = (e) => e.key === 'h' || e.key === 'H'
+    const press = (opts) => {
+      send(msg.button(undefined, opts))
+      setTab('home')
+    }
     const down = (e) => {
-      if (isTextTarget(e.target) || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
-      if (e.key === 'h' || e.key === 'H') {
-        send({ type: 'button' })
-        setTab('home')
-      }
+      if (isTextTarget(e.target) || e.repeat || e.ctrlKey || e.metaKey || e.altKey || !isH(e)) return
+      if (!practising) return press()
+      clearTimeout(held)
+      held = setTimeout(() => {
+        held = null
+        press({ real: true })
+      }, 2000)
+    }
+    const up = (e) => {
+      if (!isH(e) || !held) return
+      clearTimeout(held)
+      held = null
+      press()
     }
     window.addEventListener('keydown', down)
-    return () => window.removeEventListener('keydown', down)
-  }, [connected, send])
+    window.addEventListener('keyup', up)
+    return () => {
+      clearTimeout(held)
+      window.removeEventListener('keydown', down)
+      window.removeEventListener('keyup', up)
+    }
+  }, [connected, practising, send])
 
   // shown above every screen: setup, settings, anything
-  const sign = state.listening && <ListeningSign session={state.listening} send={send} />
+  const sign = (
+    <>
+      {state.listening && <ListeningSign session={state.listening} send={send} />}
+      {state.practice && <PracticeSign practice={state.practice} send={send} />}
+    </>
+  )
 
   const firstRun = state.conn === 'open' && needsSetup(state.config) && !setupSkipped
   const showWizard = wizardOpen || firstRun
@@ -109,7 +137,7 @@ export default function App() {
   const current = tabs.some(([k]) => k === tab) ? tab : 'home'
 
   return (
-    <div className="shell">
+    <div className={`shell${practising ? ' shell--practice' : ''}`}>
       {sign}
       <main className="main" id="main">
         {current === 'home' && <Home state={state} send={send} dispatch={dispatch} />}
@@ -129,19 +157,7 @@ export default function App() {
       {/* Home has its own HELP button; every other screen gets this one */}
       {current !== 'home' && (
         <div className="help-bar">
-          <button
-            type="button"
-            className="btn btn--help"
-            onClick={() => {
-              send(msg.button())
-              setTab('home')
-            }}
-          >
-            <span className="help-word">
-              <Icon name="action-call" />
-              HELP
-            </span>
-          </button>
+          <HelpButton practice={practising} send={send} onSent={() => setTab('home')} />
         </div>
       )}
       <nav className="tabs" aria-label="Screens">

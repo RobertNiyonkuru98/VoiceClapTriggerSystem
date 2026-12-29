@@ -237,7 +237,7 @@ class UiBridge:
         self.node.follower.on_change(self.publish)
         self.node.conversation.on_change(self.publish)
         self.node.quiet_sinks.append(self.publish)
-        self.node.practice.on_change(self.publish)
+        self.node.practice.on_change(self._on_practice)
         self.node.live.on_change(self.publish)
         self.node.live.has_screen = self.has_screen
         nl = logging.getLogger("mteas.node")
@@ -429,6 +429,10 @@ class UiBridge:
             timer = threading.Timer(FAILED_HOLD_S, self._expire_attempt, args=(msg,))
             timer.daemon = True
             timer.start()
+
+    def _on_practice(self, msg: dict) -> None:
+        self._set_attempt(None)           # what went wrong before is not part of this
+        self.publish(msg)
 
     def _expire_attempt(self, msg: dict) -> None:
         if self._attempt is msg:

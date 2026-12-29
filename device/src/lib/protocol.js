@@ -1,8 +1,15 @@
 // Client -> server frame builders (the only place frames are shaped).
 export const msg = {
   cancel: () => ({ type: 'cancel' }),
-  // no service = the plain HELP button
-  button: (service) => (service ? { type: 'button', service } : { type: 'button' }),
+  // no service = the plain HELP button. silent: no sound for this alert.
+  // real: "this is not practice" (leaves practice mode and sends)
+  button: (service, { silent, real } = {}) => ({
+    type: 'button',
+    ...(service ? { service } : {}),
+    ...(silent ? { silent: true } : {}),
+    ...(real ? { real: true } : {}),
+  }),
+  practice: (on) => ({ type: 'practice', on }),
   falseAlarm: () => ({ type: 'false_alarm' }),
   answer: (q, answer) => ({ type: 'answer', q, answer }),
   quiet: (on) => ({ type: 'quiet', on }),
