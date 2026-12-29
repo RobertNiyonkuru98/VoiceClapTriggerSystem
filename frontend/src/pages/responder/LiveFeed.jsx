@@ -7,7 +7,7 @@ import StateTag from '../../components/StateTag';
 import StateNote from '../../components/StateNote';
 import BaseMap from '../../components/BaseMap';
 import { isButton, triggerText } from '../../components/alertText';
-import { PhoneNumber, Timeline, Helpers } from './cadParts';
+import { PhoneNumber, Timeline, Helpers, FalseAlarmHistory } from './cadParts';
 import ListenPanel from './ListenPanel';
 import { whatText, duration, clockTime, categoryName, isForRole, viewFor, answerLines } from './cadText';
 
@@ -644,6 +644,7 @@ export default function LiveFeed({ user, setUser }) {
                   <h3 className="col-title">Person</h3>
                   <div className="person-name">{selected.location?.owner_name || 'Unknown resident'}</div>
                   <PhoneNumber phone={selected.location?.phone} />
+                  <FalseAlarmHistory count={selected.false_alarms_30d} />
                   {answerLines(selected).length > 0 && (
                     <div className="cad-answers" role="status">
                       {answerLines(selected).map(line => <strong key={line}>{line}</strong>)}
