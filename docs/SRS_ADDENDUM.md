@@ -168,6 +168,20 @@ check in that file is done.**
 | FR 14.7 | One way | The home hears nothing from the responder. |
 | FR 14.8 | Degrades silently | With an older device or server the responder is not offered "Listen"; alerts work as before. |
 
+## FR 15 -- PEOPLE AROUND THE HOME
+
+Design, security and privacy detail: `docs/PEOPLE_AROUND_HOME.md`. SMS is simulated: nothing is sent.
+
+| Req ID | Requirement | Description |
+|---|---|---|
+| FR 15.1 | Trusted people | A household chooses up to 5 (name, phone, relation) from its own device, and can remove them at any time. |
+| FR 15.2 | Told at once | Each alert sends each of them a message with their own link, at the same time as responders are alerted. |
+| FR 15.3 | The link | One alert, unguessable, expiring, no login. Shows who needs help, the address only if allowed for that person, "I'm going" and "I can't". |
+| FR 15.4 | Seen by home and responders | The home shows and says who is coming, never as official help. The responder screen lists answers. |
+| FR 15.5 | Closing | A false alarm or resolve is shown on the link page, which stops showing the name and address. |
+| FR 15.6 | Community first responders | Register to a sector; told of health alerts there only after administrator approval; can be suspended. |
+| FR 15.7 | Demo outbox | An administrator can read the simulated messages; off in production by default. |
+
 ## Privacy rules
 
 1. Audio is not recorded or stored. With the default offline engine it never leaves the device, except
@@ -203,7 +217,7 @@ Status: **Done** = in the code and tested with simulated or mocked inputs (not p
 | H6 | person at home, test the device without alerting anyone | Part (dry run in the device engine) |
 | H7 | person at home, know when the device is offline and what to do | Done |
 | H8 | person who cannot speak, use a button | Done |
-| H9 | person at home, have a family member told | Planned |
+| H9 | person at home, have a family member told | Part (simulated SMS with a private link) |
 | H10 | person at home, choose whether a responder may listen, see when they can, and stop it | Done |
 | C1 | caregiver, be told when the person I look after raises an alert | Planned |
 | O1 | owner, register my home and get a device token | Done |
@@ -286,10 +300,10 @@ flowchart LR
 
 * Suspected-emergency detection from distress sounds ("Are you OK?"). It needs consented test sounds first.
 * Talk-back (two-way voice). Live listening is one way only (FR 14).
-* Caregiver or family notification; SMS or GSM fall-back; missed check-in.
+* Real SMS (the provider is a fake, FR 15); GSM fall-back; missed check-in.
 * "On the way" and "arrived" messages from responders.
 * Kinyarwanda prompts; recorded voice files.
-* Desktop installers; Android app; public distress station; community responders.
+* Desktop installers; Android app; public distress station.
 * Battery backup and custom circuit board. The Raspberry Pi and ESP32 code has not run on real boards.
   The ESP32 app triggers on claps only and does not send to the server.
 

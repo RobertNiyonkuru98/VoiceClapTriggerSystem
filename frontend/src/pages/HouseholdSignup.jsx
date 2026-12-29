@@ -29,7 +29,7 @@ function MapUpdater({ position }) {
 }
 
 export default function HouseholdSignup() {
-  const [form, setForm] = useState({ owner_name: '', address: '', phone: '' });
+  const [form, setForm] = useState({ owner_name: '', address: '', phone: '', sector: '' });
   const [position, setPosition] = useState(null); // {lat, lng}
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -127,6 +127,10 @@ export default function HouseholdSignup() {
             <div className="field">
               <label htmlFor="address">Physical Address</label>
               <input id="address" type="text" className="input-field" required value={form.address} onChange={e => setForm({...form, address: e.target.value})} />
+            </div>
+            <div className="field">
+              <label htmlFor="sector">District and sector (optional)</label>
+              <input id="sector" type="text" className="input-field" maxLength={80} placeholder="Gasabo, Remera" value={form.sector} onChange={e => setForm({...form, sector: e.target.value})} />
             </div>
             <div className="field">
               <strong>Map Location (Click to set pin)</strong>

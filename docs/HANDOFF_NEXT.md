@@ -69,7 +69,7 @@ Windows PowerShell 5.1, a throwaway database and `-Simulate`.
 3. **Real voice flow confirmed** with a microphone.
 4. **Render deploys `main`** (see "Branches and production").
 
-Also check at release time: migrations up to `0004` run when the backend starts (back up first);
+Also check at release time: migrations up to `0005` run when the backend starts (back up first);
 `render.yaml` still names the database `mteas-db` while the real one is `mteasdb` (rename before any
 Blueprint re-sync); Vercel must keep "include files outside the root directory" on (the web app reads
 `design/`) and have `VITE_API_URL` / `VITE_WS_URL`; the desktop app needs the new backend
@@ -87,7 +87,8 @@ Blueprint re-sync); Vercel must keep "include files outside the root directory" 
 - Screens and spoken lines are English only.
 - A responder desk on a phone needs a scroll to "Accept incident".
 - "A Fire responder accepted" can show while police, who own the incident, have not accepted.
-- Not built: talk-back, distress-sound detection, caregiver or SMS notification, Android app, battery, PCB.
+- Not built: talk-back, distress-sound detection, real SMS (trusted people get a simulated one, see
+  `docs/PEOPLE_AROUND_HOME.md`), Android app, battery, PCB.
 - Parts of `docs/SRS_ADDENDUM.md` "What is not built" are out of date (recorded-voice playback and the
   desktop installer now exist).
 

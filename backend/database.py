@@ -6,7 +6,7 @@ import secrets
 from typing import AsyncGenerator
 from datetime import datetime, timezone
 
-from sqlalchemy import Column, Integer, String, Float, ForeignKey, DateTime, Index
+from sqlalchemy import Boolean, Column, Integer, String, Float, ForeignKey, DateTime, Index, false
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 from sqlalchemy.orm import declarative_base
 from dotenv import load_dotenv
@@ -47,6 +47,9 @@ class Household(Base):
     device_token = Column(String, unique=True, index=True, nullable=False)
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
     last_seen = Column(DateTime(timezone=True), nullable=True)   # last heartbeat/dispatch from the device
+    sector = Column(String, nullable=True)     # "District, Sector": which community first responders are near
+    # May a community first responder's link show the address? Off unless the household says so.
+    share_address_with_volunteers = Column(Boolean, nullable=False, default=False, server_default=false())
 
 class Event(Base):
     __tablename__ = "events"
@@ -77,6 +80,52 @@ class Event(Base):
 
     __table_args__ = (
         Index("uq_events_device_client_event", "device_id", "client_event_id", unique=True),
+    )
+
+
+class TrustedPerson(Base):
+    """Someone a household chose to be told about its alerts (at most 5, backend/people.py)."""
+    __tablename__ = "trusted_people"
+
+    id = Column(Integer, primary_key=True)
+    household_id = Column(Integer, ForeignKey("households.id", ondelete="CASCADE"), index=True, nullable=False)
+    name = Column(String, nullable=False)
+    phone = Column(String, nullable=False)
+    relation = Column(String, nullable=False)
+    share_address = Column(Boolean, nullable=False, default=False, server_default=false())
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+
+
+class CommunityResponder(Base):
+    """A volunteer in one sector. Receives nothing until an administrator approves them."""
+    __tablename__ = "community_responders"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String, nullable=False)
+    phone = Column(String, unique=True, nullable=False)
+    sector = Column(String, nullable=False)
+    status = Column(String, nullable=False, default="pending", server_default="pending")  # approved | suspended
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+
+
+class AlertLink(Base):
+    """One person's link to one alert. Only the SHA-256 of the token is stored."""
+    __tablename__ = "alert_links"
+
+    id = Column(Integer, primary_key=True)
+    event_id = Column(Integer, ForeignKey("events.id", ondelete="CASCADE"), index=True, nullable=False)
+    # exactly one of the two; removing the person removes their links
+    trusted_id = Column(Integer, ForeignKey("trusted_people.id", ondelete="CASCADE"), nullable=True)
+    volunteer_id = Column(Integer, ForeignKey("community_responders.id", ondelete="CASCADE"), nullable=True)
+    token_hash = Column(String, unique=True, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    response = Column(String, nullable=True)     # "going" | "cant"
+    responded_at = Column(DateTime(timezone=True), nullable=True)
+
+    __table_args__ = (
+        Index("uq_alert_links_trusted", "event_id", "trusted_id", unique=True),
+        Index("uq_alert_links_volunteer", "event_id", "volunteer_id", unique=True),
     )
 
 

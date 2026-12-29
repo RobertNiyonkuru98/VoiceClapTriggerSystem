@@ -96,6 +96,7 @@ class HouseholdSignup(BaseModel):
     lat: float
     lng: float
     phone: str
+    sector: str | None = None
 
 @router.post("/signup/household", summary="Register a new household device")
 async def signup_household(data: HouseholdSignup, db: AsyncSession = Depends(get_db),
@@ -116,7 +117,8 @@ async def signup_household(data: HouseholdSignup, db: AsyncSession = Depends(get
         lat=data.lat,
         lng=data.lng,
         phone=data.phone,
-        device_token=device_token
+        device_token=device_token,
+        sector=" ".join((data.sector or "").split()) or None,
     )
     db.add(new_house)
     await db.commit()

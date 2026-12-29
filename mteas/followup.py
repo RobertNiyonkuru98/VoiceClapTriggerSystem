@@ -57,6 +57,8 @@ class AlertFollower:
             msg["service"] = a["service"]
         if a.get("named"):              # the person already said what is happening
             msg["named"] = a["named"]
+        if a.get("people"):             # trusted people and volunteers, never responders
+            msg["people"] = a["people"]
         return msg
 
     def snapshot(self) -> Optional[dict]:
@@ -130,6 +132,7 @@ class AlertFollower:
         with self._lock:
             if not self._live(a) or data.get("id", a["event_id"]) != a["event_id"]:
                 return
+            self._apply_people(a, data.get("people"))
             status = data.get("status")
             if status == "accepted" and a["status"] != "accepted":
                 unit = data.get("responder_unit")
@@ -145,6 +148,22 @@ class AlertFollower:
                               interrupt=True, by_others=True)
             elif status == "sent" and data.get("escalated") is True and not a["escalated"] and a["status"] == "sent":
                 self._set("escalated", messages.ESCALATED, escalated=True)
+
+    def _apply_people(self, a: dict, people) -> None:
+        """Caller holds the lock. Says each "I'm going" once; the status is not touched."""
+        if not isinstance(people, dict) or people == a.get("people"):
+            return
+        a["people"] = people
+        heard = a.setdefault("heard_going", set())
+        going = people.get("going")
+        for person in going if isinstance(going, list) else []:
+            if not isinstance(person, dict) or person.get("id") in heard:
+                continue
+            heard.add(person.get("id"))
+            name, kind = person.get("name"), person.get("kind")
+            if isinstance(name, str) and name:
+                self.say(messages.person_going(name, kind), interrupt=False)
+        self._publish(self._msg(a))
 
     def poll_once(self, a: dict) -> None:
         try:

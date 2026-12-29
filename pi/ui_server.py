@@ -642,6 +642,33 @@ class UiBridge:
             return self._event("error", "quiet needs a boolean 'on'", {}, reply)
         self.node.set_quiet(msg["on"])
 
+    # people around the home: the server holds the list, the screen only shows it
+    def _people(self, reply, method="GET", path="", body=None) -> None:
+        def run():
+            data, error = self.node.client.household_people(method, path, body)
+            reply({"type": "people", "ok": error is None, "error": error, **(data or {})})
+        self._bg(self._guard(run, reply))
+
+    def _cmd_people(self, msg, reply) -> None:
+        self._people(reply)
+
+    def _cmd_people_add(self, msg, reply) -> None:
+        person = msg.get("person")
+        if not isinstance(person, dict):
+            return self._event("error", "people_add needs a 'person' object", {}, reply)
+        body = {k: person.get(k) for k in ("name", "phone", "relation", "share_address")}
+        self._people(reply, "POST", "", body)
+
+    def _cmd_people_remove(self, msg, reply) -> None:
+        pid = msg.get("id")
+        if isinstance(pid, bool) or not isinstance(pid, int) or pid < 1:
+            return self._event("error", "people_remove needs an 'id'", {}, reply)
+        self._people(reply, "DELETE", f"/{pid}")
+
+    def _cmd_people_settings(self, msg, reply) -> None:
+        body = {k: msg[k] for k in ("sector", "share_address_with_volunteers") if k in msg}
+        self._people(reply, "PATCH", "/settings", body)
+
     def _cmd_get_config(self, msg, reply) -> None:
         reply(self.config_msg())
 

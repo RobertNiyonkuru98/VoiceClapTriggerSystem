@@ -18,7 +18,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
@@ -28,6 +28,7 @@ from backend.answers import also_category, answer_fields, roles_for
 from backend.database import get_db, Household, Event, User
 from backend.escalation import is_escalated
 from backend.ratelimit import limit
+from backend import notify
 from backend.settings import get_settings
 from backend.syslog import write_log
 from backend.routes.ws import manager, CATEGORY_ROLES
@@ -141,7 +142,9 @@ async def device_alert(event_id: int, household: Household = Depends(_device_hou
     # live listening: the device says if the home allows it now; "listen" asks it to start
     wanted = listen.device_poll(event.id, household.id,
                                 x_listen_allowed == "1" and status == "accepted")
+    people = await notify.summary(db, event.id)
     return {"id": event.id, "status": status, **({"listen": True} if wanted else {}),
+            **({"people": people} if people else {}),
             "category": event.category, "responder_unit": unit,
             "accepted_at": accepted_at,
             "answers": {"hurt": event.answer_hurt, "situation": event.answer_situation},
@@ -159,7 +162,7 @@ _ANSWERS = {"hurt": ("yes", "no", "no_answer"),
 
 @router.post("/devices/alerts/{event_id}/answers", summary="Resident answers a question",
              dependencies=[Depends(limit("answers", "MTEAS_RL_ANSWERS", 30))])
-async def device_answer(event_id: int, body: Answer,
+async def device_answer(event_id: int, body: Answer, background: BackgroundTasks,
                         household: Household = Depends(_device_household),
                         db: AsyncSession = Depends(get_db)):
     """Idempotent. The first real answer stays (only "no_answer" can be replaced), so
@@ -184,6 +187,8 @@ async def device_answer(event_id: int, body: Answer,
     if stored:
         write_log("INFO", "devices", f"Event #{event_id} answer {body.question}: {body.answer}")
         await _announce_answer(event, household, body.question)
+        if body.answer == "medical":     # a health alert now: the sector's volunteers hear of it
+            background.add_task(notify.alert_people, event.id)
     return {"id": event.id, "stored": bool(stored),
             "answers": {"hurt": event.answer_hurt, "situation": event.answer_situation}}
 

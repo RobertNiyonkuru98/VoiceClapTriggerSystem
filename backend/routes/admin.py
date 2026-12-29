@@ -115,6 +115,7 @@ async def list_households(
             "lng": h.lng,
             "phone": h.phone,
             "device_token": h.device_token,
+            "sector": h.sector,
             "created_at": h.created_at.isoformat() if h.created_at else None,
             **device_status(h.last_seen),
         }
@@ -128,6 +129,7 @@ class UpdateHouseholdBody(BaseModel):
     lat: Optional[float] = None
     lng: Optional[float] = None
     phone: Optional[str] = None
+    sector: Optional[str] = None
 
 
 @router.patch("/households/{household_id}", summary="Edit a household record")

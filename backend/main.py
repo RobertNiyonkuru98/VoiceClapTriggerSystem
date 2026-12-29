@@ -25,6 +25,7 @@ from backend.routes.ws import router as ws_router
 from backend.routes.admin import router as admin_router
 from backend.routes.devices import router as devices_router
 from backend.routes.listen import router as listen_router
+from backend.routes.people import router as people_router
 
 
 @asynccontextmanager
@@ -67,6 +68,7 @@ app.include_router(ws_router,                            tags=["WebSocket"])
 app.include_router(admin_router,    prefix="/api/admin", tags=["Admin"])
 app.include_router(devices_router,  prefix="/api",       tags=["Devices"])
 app.include_router(listen_router,                           tags=["Live listening"])
+app.include_router(people_router,   prefix="/api",       tags=["People around the home"])
 
 
 @app.get("/", tags=["Health"])

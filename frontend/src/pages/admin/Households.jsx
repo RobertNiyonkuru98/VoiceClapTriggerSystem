@@ -13,6 +13,7 @@ function EditHouseholdModal({ household, onClose, onSaved }) {
     owner_name: household.owner_name,
     address: household.address,
     phone: household.phone,
+    sector: household.sector || '',
   });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -51,6 +52,10 @@ function EditHouseholdModal({ household, onClose, onSaved }) {
           <div className="field">
             <label htmlFor="edit-phone">Phone Number</label>
             <input id="edit-phone" className="input-field" required value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} />
+          </div>
+          <div className="field">
+            <label htmlFor="edit-sector">District and sector</label>
+            <input id="edit-sector" className="input-field" maxLength={80} value={form.sector} onChange={e => setForm({ ...form, sector: e.target.value })} />
           </div>
           <button type="submit" className="btn btn-primary" disabled={saving}>
             {saving ? 'Saving…' : 'Save Changes'}
@@ -142,7 +147,7 @@ export default function Households() {
                 {pageItems.map(h => (
                   <tr key={h.id}>
                     <td data-label="Owner Name"><strong>{h.owner_name}</strong></td>
-                    <td data-label="Physical Address">{h.address}</td>
+                    <td data-label="Physical Address">{h.address}{h.sector && <div className="muted">{h.sector}</div>}</td>
                     <td data-label="Phone Number" className="num">{h.phone}</td>
                     <td data-label="Map Coordinates" className="num">{h.lat.toFixed(4)}, {h.lng.toFixed(4)}</td>
                     <td data-label="Device Token"><code>{h.device_token}</code></td>

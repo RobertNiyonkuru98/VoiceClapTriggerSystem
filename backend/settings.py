@@ -10,7 +10,7 @@ No third-party dependency beyond pydantic (already required by FastAPI).
 from __future__ import annotations
 
 import os
-from typing import Any
+from typing import Any, Optional
 
 from dotenv import load_dotenv
 from pydantic import BaseModel, Field, ValidationError, field_validator
@@ -43,6 +43,9 @@ class Settings(BaseModel):
     device_online_seconds: int = 180
     stale_alert_seconds: int = 300
     escalate_seconds: int = 60
+    app_url: str = ""            # the web app, for the links sent to trusted people
+    link_minutes: int = 120      # how long such a link works
+    sms_outbox: Optional[bool] = None   # show the simulated SMS outbox to admins; default: not in production
 
     @field_validator("log_retention")
     @classmethod
@@ -58,7 +61,7 @@ class Settings(BaseModel):
             raise ValueError("must be >= 0")
         return v
 
-    @field_validator("escalate_seconds")
+    @field_validator("escalate_seconds", "link_minutes")
     @classmethod
     def _escalate_positive(cls, v: int) -> int:
         if v < 1:
@@ -68,6 +71,16 @@ class Settings(BaseModel):
     @property
     def is_production(self) -> bool:
         return self.env.strip().lower() == "production"
+
+    @property
+    def effective_app_url(self) -> str:
+        default = ("https://voice-clap-trigger-system.vercel.app" if self.is_production
+                   else "http://localhost:5173")
+        return (self.app_url.strip() or default).rstrip("/")
+
+    @property
+    def outbox_visible(self) -> bool:
+        return (not self.is_production) if self.sms_outbox is None else self.sms_outbox
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -82,6 +95,8 @@ class Settings(BaseModel):
             "signup_auto_approve": _flag("MTEAS_SIGNUP_AUTO_APPROVE"),
             "open_household_signup": _flag("MTEAS_OPEN_HOUSEHOLD_SIGNUP"),
             "allow_unregistered_devices": _flag("MTEAS_ALLOW_UNREGISTERED_DEVICES"),
+            "app_url": e.get("MTEAS_APP_URL", ""),
+            "sms_outbox": _flag("MTEAS_SMS_OUTBOX") if e.get("MTEAS_SMS_OUTBOX", "").strip() else None,
         }
         # Numeric variables are only passed when set, so the field defaults apply otherwise.
         for field, var in (
@@ -90,6 +105,7 @@ class Settings(BaseModel):
             ("device_online_seconds", "MTEAS_DEVICE_ONLINE_SECONDS"),
             ("stale_alert_seconds", "MTEAS_STALE_ALERT_SECONDS"),
             ("escalate_seconds", "MTEAS_ESCALATE_SECONDS"),
+            ("link_minutes", "MTEAS_LINK_MINUTES"),
         ):
             if e.get(var, "").strip() != "":
                 raw[field] = e[var]

@@ -7,7 +7,7 @@
 html, body, #root { min-height: 100%; }
 body { overflow-x: hidden; background: var(--mt-page); color: var(--mt-text); font: var(--mt-text-body)/var(--mt-leading) var(--mt-font); -webkit-font-smoothing: antialiased; }
 h1 { font-size: var(--mt-text-heading); font-weight: var(--mt-weight-black); line-height: var(--mt-leading-tight); letter-spacing: -0.01em; margin: var(--mt-space-1) 0 var(--mt-space-3); }
-ol { list-style: none; }
+ol, ul { list-style: none; }
 button { font: inherit; }
 .mono { font-family: ui-monospace, 'Cascadia Mono', monospace; overflow-wrap: anywhere; }
 .muted { color: var(--mt-text-muted); }
@@ -298,3 +298,12 @@ button { font: inherit; }
 .listening { position: sticky; top: 0; z-index: 10; box-shadow: inset 0 -6px 0 var(--mt-waiting-bg); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--mt-space-3); padding: var(--mt-space-3) var(--mt-space-4); background: var(--mt-help-bg); color: var(--mt-on-help); }
 .listening-line { font-size: var(--mt-text-heading); font-weight: var(--mt-weight-black); line-height: var(--mt-leading-tight); }
 .listening-stop { flex: 1 1 240px; min-height: var(--mt-target-home); font-size: var(--mt-text-large); }
+
+/* People around the home: quieter than a responder's state, never green */
+.helpers { display: flex; flex-direction: column; gap: var(--mt-space-2); padding: var(--mt-space-3) var(--mt-space-4); background: var(--mt-bg); border: var(--mt-line-thin) solid var(--mt-divider); border-radius: var(--mt-radius); text-align: left; }
+.helper { display: flex; align-items: center; gap: var(--mt-space-3); font-size: var(--mt-text-large); font-weight: var(--mt-weight-black); overflow-wrap: anywhere; }
+.helper .icon { width: 36px; height: 36px; }
+.helper span span { display: block; font-size: var(--mt-text-caption); font-weight: var(--mt-weight-bold); color: var(--mt-text-muted); }
+.person { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--mt-space-3); padding: var(--mt-space-2) 0; border-bottom: var(--mt-line-thin) solid var(--mt-divider); overflow-wrap: anywhere; }
+.check { display: flex; align-items: center; gap: var(--mt-space-3); min-height: var(--mt-target); font-weight: var(--mt-weight-bold); }
+.check input { width: 28px; height: 28px; flex: none; accent-color: var(--mt-action-bg); }

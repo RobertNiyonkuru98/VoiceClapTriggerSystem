@@ -28,6 +28,25 @@ export function PhoneNumber({ phone }) {
   );
 }
 
+// Trusted people and community first responders who answered their link. Not other units.
+export function Helpers({ helpers }) {
+  const answered = (helpers || []).filter((h) => h.response);
+  if (!answered.length) return null;
+  return (
+    <div role="status">
+      <h3 className="col-title">People near the home (not responders)</h3>
+      <ul>
+        {answered.map((h) => (
+          <li key={h.id}>
+            <strong>{h.name}</strong> ({h.kind === 'volunteer' ? 'community first responder' : 'trusted person'}):{' '}
+            {h.response === 'going' ? 'going' : 'cannot go'}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 // Only times the backend records are shown; it stores none for escalation or closing.
 export function Timeline({ incident: a }) {
   const received = a.created_at || a.timestamp;

@@ -1,5 +1,5 @@
 import { Outlet, NavLink, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, List, Home, Settings, LogOut, Terminal, Radio } from 'lucide-react';
+import { LayoutDashboard, List, Home, Settings, LogOut, Terminal, Radio, Users } from 'lucide-react';
 import axios from 'axios';
 
 function SideNavLink({ to, end, icon: Icon, children }) {
@@ -35,6 +35,7 @@ export default function AdminLayout({ user, setUser }) {
           <SideNavLink to="/admin/live" icon={Radio}>Live now</SideNavLink>
           <SideNavLink to="/admin/logs" icon={List}>Alert Logs</SideNavLink>
           <SideNavLink to="/admin/households" icon={Home}>Households</SideNavLink>
+          <SideNavLink to="/admin/community" icon={Users}>Community</SideNavLink>
 
           <div className="nav-group">System</div>
           <SideNavLink to="/admin/system-logs" icon={Terminal}>System Logs</SideNavLink>

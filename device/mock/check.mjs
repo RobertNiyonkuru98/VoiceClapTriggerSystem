@@ -35,6 +35,8 @@ try {
 
   await until(() => state.config, 'config')
   assert.equal(needsSetup(state.config), true, 'first run has no token')
+  tx({ type: 'people_add', person: { name: 'Grace', phone: '0788111222', relation: 'neighbour', share_address: false } })
+  await until(() => state.people?.list.length === 1, 'people')
   tx({ type: 'list_mics' }); await until(() => state.mics?.length, 'mics')
   tx({ type: 'calibrate' }); await until(() => state.calibration.status === 'done', 'calibration')
   tx({ type: 'link_check', backend_url: 'https://x.test', device_token: 'short' }); await until(() => state.linkResult, 'link_result bad')

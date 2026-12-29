@@ -6,6 +6,7 @@ import Icon from './components/Icon.jsx'
 import Home from './components/Home.jsx'
 import Timeline from './components/Timeline.jsx'
 import Settings from './components/Settings.jsx'
+import People from './components/People.jsx'
 import DevPanel from './components/DevPanel.jsx'
 import Wizard from './components/Wizard.jsx'
 import Unreachable from './components/Unreachable.jsx'
@@ -101,6 +102,7 @@ export default function App() {
   const tabs = [
     ['home', 'Home', 'place-home'],
     ['timeline', 'Timeline', 'state-no-answer'],
+    ['people', 'People', 'people'],
     ['settings', 'Settings', 'nav-settings'],
     ...(dev ? [['dev', 'Developer', 'state-test']] : []),
   ]
@@ -112,6 +114,7 @@ export default function App() {
       <main className="main" id="main">
         {current === 'home' && <Home state={state} send={send} dispatch={dispatch} />}
         {current === 'timeline' && <Timeline events={state.events} />}
+        {current === 'people' && <People people={state.people} send={send} />}
         {current === 'settings' && (
           <Settings
             state={state}

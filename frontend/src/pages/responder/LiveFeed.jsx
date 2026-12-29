@@ -7,7 +7,7 @@ import StateTag from '../../components/StateTag';
 import StateNote from '../../components/StateNote';
 import BaseMap from '../../components/BaseMap';
 import { isButton, triggerText } from '../../components/alertText';
-import { PhoneNumber, Timeline } from './cadParts';
+import { PhoneNumber, Timeline, Helpers } from './cadParts';
 import ListenPanel from './ListenPanel';
 import { whatText, duration, clockTime, categoryName, isForRole, viewFor, answerLines } from './cadText';
 
@@ -223,6 +223,9 @@ export default function LiveFeed({ user, setUser }) {
           // The resident answered, or an added service accepted.
           const { type: _type, id, ...fields } = data;
           setAlerts(prev => prev.map(a => a.id === id ? { ...a, ...fields } : a));
+        } else if (data.type === 'helpers') {
+          // A trusted person or community first responder said "I'm going" or "I can't".
+          setAlerts(prev => prev.map(a => a.id === data.id ? { ...a, helpers: data.helpers } : a));
         } else if (data.type === 'escalation') {
           setAlerts(prev => prev.map(a => a.id === data.id ? { ...a, escalated: true } : a));
         }
@@ -656,6 +659,7 @@ export default function LiveFeed({ user, setUser }) {
                       </span>
                     </div>
                   )}
+                  <Helpers helpers={selected.helpers} />
                   {selected.modifier_phrase && <h3 className="col-title">Heard</h3>}
                   {selected.modifier_phrase && <div className="heard">“{selected.modifier_phrase}”</div>}
                   <div><span className="muted">Trigger:</span> {isButton(selected) ? 'Panic button pressed' : triggerText(selected)}</div>

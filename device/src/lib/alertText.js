@@ -72,3 +72,12 @@ export const LISTENING = {
   explain:
     'Off unless you turn it on here. When it is on, a responder who has accepted your alert can hear this room through the microphone, for up to 5 minutes. They cannot talk to you. This screen says "A responder can hear you" the whole time, and you can press "Stop listening to me". Nobody else can listen, and MTEAS does not record it. It works only while this screen is open.',
 }
+
+// People around the home. They are not responders: nothing here may sound official.
+export const helpersText = {
+  told: (n, simulated) =>
+    `${simulated ? 'Demo message (no real text was sent)' : 'Message'} to ${n} ${n === 1 ? 'person' : 'people'} near you.`,
+  going: (name) => `${name} says they are coming.`,
+  kind: { trusted: 'Someone you chose', volunteer: 'Community first responder' },
+  unofficial: 'Not an official responder.',
+}
