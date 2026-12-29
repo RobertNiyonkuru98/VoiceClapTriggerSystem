@@ -72,6 +72,11 @@ Last updated 2026-12-28. Everything below marked done is merged into `dev`; prod
 - ⏳ Not verified: real microphone voice flow, live listening with real sound, desktop installer by a person,
   Pi, GPIO, kiosk, TinkerCAD, ESP32, real phones, real users
 
+## Update 2026-12-29: people around the home
+- ✅ Trusted people, community first responders, private link page, simulated SMS
+  (`docs/PEOPLE_AROUND_HOME.md`, migration `0005`)
+- ⏳ No real SMS; not tried with real people or phones
+
 ## Still open
 1. 🔧 Release blockers: live-listening data-protection check, live demo passwords, voice flow on a real
    microphone, Render deploying `main`. Details in `docs/HANDOFF_NEXT.md`.

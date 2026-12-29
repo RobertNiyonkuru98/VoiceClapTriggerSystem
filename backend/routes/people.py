@@ -14,6 +14,7 @@ from typing import Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import delete, func, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 
@@ -222,8 +223,12 @@ async def volunteer_signup(body: Volunteer, db: AsyncSession = Depends(get_db)):
                               .where(CommunityResponder.phone == body.phone))).first()
     if not known:
         db.add(CommunityResponder(**body.model_dump()))
-        await db.commit()
-        write_log("INFO", "people", "A community first responder asked to join")
+        try:
+            await db.commit()
+        except IntegrityError:          # the same request twice at once
+            await db.rollback()
+        else:
+            write_log("INFO", "people", "A community first responder asked to join")
     return {"status": "pending"}
 
 

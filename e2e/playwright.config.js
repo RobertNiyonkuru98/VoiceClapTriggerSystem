@@ -46,6 +46,7 @@ export default defineConfig({
         PYTHON_DOTENV_DISABLED: '1',
         PYTHONUNBUFFERED: '1',
         MTEAS_CORS_ORIGINS: APP,
+        MTEAS_APP_URL: APP, // where the links in the simulated messages point
         MTEAS_ESCALATE_SECONDS: '3600',
         MTEAS_RL_LOGIN: '0',
         MTEAS_RL_DISPATCH: '0',

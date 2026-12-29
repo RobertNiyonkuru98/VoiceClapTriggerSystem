@@ -118,6 +118,9 @@ Icon names are files in `design/icons/`. Sounds are targets: most are not built 
 - The words match `mteas/messages.py` and `device/src/lib/alertText.js`. Change all of them together.
 - With several states at once, show the worst one: unreachable, could not send, saved, the rest.
 
+People around the home (trusted people, community first responders) are never shown in green or with
+"Help is coming": a white plate, their name, "says they are coming" and "Not an official responder".
+
 ## Responder states: desk
 
 | State | Shape and surface | Words | Sound |
