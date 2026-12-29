@@ -124,3 +124,15 @@ def test_escalation_is_only_announced_to_the_alerted_services(client, heads, ids
     assert roles[ids["fire"]] == ["fire_responder"]
     assert roles[ids["added"]] == ["police_responder", "fire_responder"]
     assert roles[ids["unsorted"]] is None
+
+
+def test_the_device_code_never_reaches_a_responder_or_the_log(client, heads, ids):
+    """The code is the home's password: with it anyone can send alerts as that home."""
+    for who in ("police", "admin"):
+        listed = client.get("/api/events", headers=heads[who])
+        assert listed.status_code == 200
+        assert DEV_TOKEN not in listed.text
+    assert _dispatch(client, device_id="dev_not_a_home").status_code == 401
+    logs = client.get("/api/admin/logs", headers=heads["admin"])
+    assert logs.status_code == 200, logs.text
+    assert DEV_TOKEN not in logs.text and "dev_not_a_home" not in logs.text
