@@ -103,8 +103,24 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: espressif/esp-idf-ci-action@v1
+      - name: Build the real firmware (microphone)
+        uses: espressif/esp-idf-ci-action@v1
         with:
           esp_idf_version: v5.3
           target: esp32s3
           path: firmware/esp32_clap
+      - name: Build the simulator firmware (button instead of microphone)
+        uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: v5.3
+          target: esp32s3
+          path: firmware/esp32_clap
+          command: >-
+            idf.py -B build-sim -D SDKCONFIG=build-sim/sdkconfig
+            -D "SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.sim" build &&
+            cd build-sim && esptool.py --chip esp32s3 merge_bin -o mteas_clap_sim.bin @flash_args
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mteas-clap-wokwi
+          path: firmware/esp32_clap/build-sim/mteas_clap_sim.bin
+          if-no-files-found: error

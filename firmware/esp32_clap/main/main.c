@@ -11,8 +11,11 @@
  * Clap count picks the category: 2 health, 3 fire, 4 danger, else general.
  * Networking (POST /api/dispatch) is the next stage; the alert is logged for now.
  *
- * NOTE: written against ESP-IDF v5.x (driver/i2s_std.h). Not yet compiled on
- * hardware by the author of this file: expect to fix small things.
+ * NOTE: CI builds this with ESP-IDF v5.3. It has not been run on a real board.
+ *
+ * Simulator build (CONFIG_MTEAS_SIM_BUTTON, see docs/WOKWI_GUIDE.md): Wokwi does
+ * not simulate I2S on the ESP32-S3, so a CLAP button on GPIO9 -> GND stands in
+ * for the microphone. Everything after "block energy" is the same code.
  */
 #include <stdbool.h>
 #include <stdint.h>
@@ -20,6 +23,7 @@
 
 #include "driver/gpio.h"
 #include "driver/i2s_std.h"
+#include "sdkconfig.h"
 #include "esp_log.h"
 #include "esp_system.h"
 #include "freertos/FreeRTOS.h"
@@ -35,6 +39,7 @@ static const char *TAG = "mteas";
 #define PIN_I2S_DIN   GPIO_NUM_6
 #define PIN_CANCEL    GPIO_NUM_7
 #define PIN_LED       GPIO_NUM_8
+#define PIN_SIM_CLAP  GPIO_NUM_9          /* simulator build only */
 
 /* ---- audio / behaviour ---- */
 #define SAMPLE_RATE_HZ   16000
@@ -46,6 +51,7 @@ static const char *TAG = "mteas";
 #define COUNTDOWN_S      8
 #define CALIB_MAX_FAILS  50                        /* consecutive read errors -> reboot */
 
+#ifndef CONFIG_MTEAS_SIM_BUTTON
 static i2s_chan_handle_t rx_chan;
 
 static void i2s_init(void)
@@ -70,6 +76,7 @@ static void i2s_init(void)
     ESP_ERROR_CHECK(i2s_channel_init_std_mode(rx_chan, &cfg));
     ESP_ERROR_CHECK(i2s_channel_enable(rx_chan));
 }
+#endif
 
 static void gpio_init(void)
 {
@@ -85,8 +92,20 @@ static void gpio_init(void)
     };
     ESP_ERROR_CHECK(gpio_config(&led));
     gpio_set_level(PIN_LED, 0);
+#ifdef CONFIG_MTEAS_SIM_BUTTON
+    btn.pin_bit_mask = 1ULL << PIN_SIM_CLAP;     /* same settings as CANCEL */
+    ESP_ERROR_CHECK(gpio_config(&btn));
+#endif
 }
 
+#ifdef CONFIG_MTEAS_SIM_BUTTON
+/* Simulator: held CLAP button = loud block, released = quiet room. */
+static float read_block_energy(void)
+{
+    vTaskDelay(pdMS_TO_TICKS(32));               /* pace like a real 32 ms block */
+    return gpio_get_level(PIN_SIM_CLAP) == 0 ? 5000.0f : 100.0f;
+}
+#else
 /* Read one block; returns its energy, or a negative value on I2S error. */
 static float read_block_energy(void)
 {
@@ -103,6 +122,7 @@ static float read_block_energy(void)
     }
     return mc_block_energy(pcm, BLOCK_SAMPLES);
 }
+#endif
 
 static bool cancel_pressed(void)
 {
@@ -136,7 +156,11 @@ static float calibrate(void)
 void app_main(void)
 {
     gpio_init();
+#ifdef CONFIG_MTEAS_SIM_BUTTON
+    ESP_LOGW(TAG, "SIMULATOR build: no microphone, the CLAP button makes the sound");
+#else
     i2s_init();
+#endif
     ESP_LOGI(TAG, "MTEAS clap node starting - stay quiet for 1 s while calibrating");
 
     static mc_fsm_t fsm;                    /* about 1 KB: keep it off the task stack */

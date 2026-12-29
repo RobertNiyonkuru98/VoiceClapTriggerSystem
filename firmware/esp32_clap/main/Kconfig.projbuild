@@ -1,0 +1,8 @@
+menu "MTEAS"
+    config MTEAS_SIM_BUTTON
+        bool "Simulator build: a button on GPIO9 instead of the microphone"
+        default n
+        help
+            For Wokwi, which does not simulate I2S on the ESP32-S3.
+            Never flash this to a real device.
+endmenu
