@@ -139,7 +139,7 @@ void app_main(void)
     i2s_init();
     ESP_LOGI(TAG, "MTEAS clap node starting - stay quiet for 1 s while calibrating");
 
-    mc_fsm_t fsm;
+    static mc_fsm_t fsm;                    /* about 1 KB: keep it off the task stack */
     mc_fsm_init(&fsm, calibrate(), BLOCK_S, CLAP_WINDOW_S, MIN_CLAPS, COUNTDOWN_S);
     ESP_LOGI(TAG, "ready: clap %d+ times (2 health, 3 fire, 4 danger)", MIN_CLAPS);
 

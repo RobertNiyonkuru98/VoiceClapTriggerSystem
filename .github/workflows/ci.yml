@@ -98,3 +98,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: make -C firmware test
+  esp32:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: v5.3
+          target: esp32s3
+          path: firmware/esp32_clap
