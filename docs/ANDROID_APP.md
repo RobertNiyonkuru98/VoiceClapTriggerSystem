@@ -148,6 +148,7 @@ alert queue does not contain it. The QR code on the admin page is drawn in the b
 ## Not tried on a real phone
 
 The automated checks are unit tests of the engine, and an emulator (Android 13, 720 x 1612) that
-installs the APK and opens its first screen. Nobody has yet tried on a real phone: installing on the
+installs a test build pointed at a stand-in server, links it by typing a code, presses HELP, sees
+"Help is coming" and reopens the app. Nobody has yet tried on a real phone: installing on the
 TECNO, spoken lines, QR scanning, the call and text buttons, locking the screen during a countdown or
 with a saved alert, battery and network warnings, a full day of heartbeats, or a laptop on real Wi-Fi.
