@@ -53,7 +53,6 @@ async def list_events(
             "modifier_phrase": e.modifier_phrase,
             "outcome": e.outcome,
             "household_id": e.household_id,
-            "device_id": e.device_id,
             "dispatch_text": e.dispatch_text,
             "responder_name": e.responder_name,
             "responded_at": e.responded_at,
