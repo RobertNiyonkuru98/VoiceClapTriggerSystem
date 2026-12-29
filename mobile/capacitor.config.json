@@ -1,0 +1,14 @@
+{
+  "appId": "rw.mteas.home",
+  "appName": "MTEAS Home",
+  "webDir": "dist",
+  "loggingBehavior": "none",
+  "android": {
+    "webContentsDebuggingEnabled": false
+  },
+  "plugins": {
+    "SystemBars": {
+      "style": "LIGHT"
+    }
+  }
+}

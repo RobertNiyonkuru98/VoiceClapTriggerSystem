@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
-import { PlusCircle, Pencil, Trash2 } from 'lucide-react';
+import { PlusCircle, Pencil, QrCode, Trash2 } from 'lucide-react';
+import QRCode from 'qrcode';
 import Icon from '../../components/Icon';
 import StateNote from '../../components/StateNote';
 import { useNavigate } from 'react-router-dom';
@@ -66,11 +67,34 @@ function EditHouseholdModal({ household, onClose, onSaved }) {
   );
 }
 
+// For linking the phone app (mobile/). Drawn here in the browser: the code is sent nowhere.
+function DeviceCodeModal({ household, onClose }) {
+  const [svg, setSvg] = useState('');
+
+  useEffect(() => {
+    QRCode.toString(household.device_token, { type: 'svg', margin: 4 }).then(setSvg).catch(() => setSvg(''));
+  }, [household.device_token]);
+
+  return (
+    <div className="modal">
+      <div className="card" role="dialog" aria-modal="true" aria-labelledby="code-title">
+        <div className="modal-head">
+          <h2 id="code-title">Device code for {household.owner_name}</h2>
+          <button type="button" className="icon-btn" aria-label="Close" onClick={onClose}><Icon name="state-cancelled" /></button>
+        </div>
+        {svg && <img alt="QR code of the device code" style={{ width: '100%' }} src={`data:image/svg+xml,${encodeURIComponent(svg)}`} />}
+        <p className="muted">Scan it with the MTEAS Home app. Anyone who has this code can send alerts for this home.</p>
+      </div>
+    </div>
+  );
+}
+
 export default function Households() {
   const [households, setHouseholds] = useState([]);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
+  const [showing, setShowing] = useState(null);
   const navigate = useNavigate();
   const toast = useToast();
   const { pageItems, paginationProps } = usePagination(households);
@@ -154,12 +178,15 @@ export default function Households() {
                     <td data-label="Status">
                       <span className={`conn ${h.status === 'online' ? '' : 'conn-down'}`}>
                         <Icon name={h.status === 'online' ? 'link-online' : 'state-saved-offline'} />
-                        {h.status === 'online' ? 'Online' : h.status === 'never' ? 'Never seen' : 'Offline'}
+                        {h.status === 'online' ? 'Online' : h.status === 'never' ? 'Never seen' : 'Device silent'}
                       </span>
                       {h.seconds_since_seen != null && <div className="muted">{ago(h.seconds_since_seen)}</div>}
                     </td>
                     <td data-label="Actions">
                       <div className="row">
+                        <button type="button" className="btn btn-outline" onClick={() => setShowing(h)} title="Show QR code">
+                          <QrCode size={18} aria-hidden="true" /> QR
+                        </button>
                         <button type="button" className="btn btn-outline" onClick={() => setEditing(h)} title="Edit">
                           <Pencil size={18} aria-hidden="true" /> Edit
                         </button>
@@ -176,6 +203,8 @@ export default function Households() {
         )}
         <Pagination {...paginationProps} />
       </div>
+
+      {showing && <DeviceCodeModal household={showing} onClose={() => setShowing(null)} />}
 
       {editing && (
         <EditHouseholdModal
