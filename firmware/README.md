@@ -42,10 +42,10 @@ idf.py build flash monitor
 Wiring and expected log output are in `docs/HARDWARE_TRACK.md` (HW-2) and the header of
 `esp32_clap/main/main.c`.
 
-**Status:** the core is tested (C unit tests + parity with Python). `esp32_clap/main/main.c` has **not
-been compiled or run on a board yet**. It follows the ESP-IDF v5 I2S driver API, but expect small fixes on
-first build. Stage 2 (Wi-Fi + `POST /api/dispatch` with the device token, heartbeat) comes after stage 1
-works on your bench.
+**Status:** the core is tested (C unit tests + parity with Python). CI builds `esp32_clap` with ESP-IDF
+v5.3 on every push (job `esp32`); it has **not been run on a real board**. To try it without one, see
+`docs/WOKWI_GUIDE.md`. Stage 2 (Wi-Fi + `POST /api/dispatch` with the device token, heartbeat) comes after
+stage 1 works on your bench.
 
 ## Known limitations of the clap-only design
 

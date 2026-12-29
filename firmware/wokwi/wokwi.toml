@@ -1,0 +1,8 @@
+# For "Wokwi for VS Code" only (listed under a paid plan; the web guide does not need this file).
+# Build the simulator firmware first, from firmware/esp32_clap:
+#   idf.py -B build-sim -D SDKCONFIG=build-sim/sdkconfig \
+#          -D "SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.sim" set-target esp32s3 build
+[wokwi]
+version = 1
+firmware = '../esp32_clap/build-sim/flasher_args.json'
+elf = '../esp32_clap/build-sim/mteas_clap.elf'

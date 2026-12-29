@@ -51,6 +51,33 @@ def asking(c, q):
     return (c.listening_token() or (None, None))[1] == q
 
 
+class Clock:
+    """Time for the answer window that moves only when a test says so."""
+
+    def __init__(self):
+        self.t, self.reads = 0.0, 0
+
+    def __call__(self):
+        self.reads += 1
+        return self.t
+
+    def advance(self, seconds):
+        """Move on, once the window that is waiting has set its deadline."""
+        self.seen_by_window()
+        self.t += seconds
+
+    def seen_by_window(self):
+        target = self.reads + 2
+        assert wait_for(lambda: self.reads >= target), "no answer window is waiting"
+
+
+def time_out(c, voice, clock, q, nth):
+    """Let the answer time of the nth spoken asking of `q` run out."""
+    line = messages.QUESTIONS[q]
+    assert wait_for(lambda: voice.lines.count(line) == nth and asking(c, q)), (q, nth, voice.lines)
+    clock.advance(c.answer_s + 0.01)
+
+
 class Matching(unittest.TestCase):
     def test_fixed_words_only(self):
         self.assertEqual(match_answer("hurt", "Yes please"), "yes")
@@ -88,7 +115,8 @@ class Talk(unittest.TestCase):
         self.assertTrue(wait_for(lambda: client.answers == [(7, "hurt", "yes")]))
         self.assertTrue(wait_for(lambda: asking(c, "situation")))
         self.assertTrue(c.heard(c.listening_token(), "fire"))
-        self.assertTrue(wait_for(lambda: c.snapshot() is None and len(client.answers) == 2))
+        self.assertTrue(wait_for(lambda: c.snapshot() is None and len(client.answers) == 2
+                                 and len(frames) == 3))     # the last frame follows the state
         self.assertEqual(voice.lines, [HURT, WHAT])
         self.assertEqual([f["q"] for f in frames], ["hurt", "situation", None])
 
@@ -100,8 +128,8 @@ class Talk(unittest.TestCase):
         self.assertEqual((voice.lines, client.answers, c.snapshot()), ([], [], None))
 
     def test_status_speech_interrupts_and_the_question_comes_back(self):
-        client = Client()
-        c, voice = make(client, answer_s=0.3)
+        client, clock = Client(), Clock()
+        c, voice = make(client, answer_s=0.3, clock=clock)
         c.on_alert(SENT)
         self.assertTrue(wait_for(lambda: asking(c, "hurt")))
         voice.busy = True                                   # a status line is playing
@@ -110,6 +138,9 @@ class Talk(unittest.TestCase):
         time.sleep(0.05)
         self.assertEqual(voice.lines, [HURT])
         voice.busy = False
+        time_out(c, voice, clock, "hurt", 2)
+        time_out(c, voice, clock, "situation", 1)
+        time_out(c, voice, clock, "situation", 2)
         self.assertTrue(wait_for(lambda: len(client.answers) == 2))
         self.assertEqual(voice.lines.count(HURT), 2)        # never more than the one repeat
 

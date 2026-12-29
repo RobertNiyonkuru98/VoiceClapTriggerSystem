@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "author": "MTEAS",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "board-esp32-s3-devkitc-1", "id": "esp", "top": 0, "left": 0, "attrs": {} },
+    { "type": "wokwi-pushbutton", "id": "clap", "top": 20, "left": 200,
+      "attrs": { "color": "blue", "label": "CLAP (key c)", "key": "c" } },
+    { "type": "wokwi-pushbutton", "id": "stop", "top": 110, "left": 200,
+      "attrs": { "color": "black", "label": "STOP (key s)", "key": "s" } },
+    { "type": "wokwi-led", "id": "led", "top": 190, "left": 260, "attrs": { "color": "red" } },
+    { "type": "wokwi-resistor", "id": "r1", "top": 240, "left": 160, "attrs": { "value": "220" } }
+  ],
+  "connections": [
+    [ "esp:TX", "$serialMonitor:RX", "", [] ],
+    [ "esp:RX", "$serialMonitor:TX", "", [] ],
+    [ "esp:9", "clap:1.l", "blue", [] ],
+    [ "clap:2.r", "esp:GND.2", "black", [] ],
+    [ "esp:7", "stop:1.l", "green", [] ],
+    [ "stop:2.r", "esp:GND.3", "black", [] ],
+    [ "esp:8", "r1:1", "orange", [] ],
+    [ "r1:2", "led:A", "orange", [] ],
+    [ "led:C", "esp:GND.4", "black", [] ]
+  ],
+  "dependencies": {}
+}

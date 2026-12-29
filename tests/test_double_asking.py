@@ -1,9 +1,8 @@
 """The device never asks what it was already told, and asks at most twice."""
-import time
 import unittest
 
 from mteas import messages
-from tests.test_conversation import HURT, SENT, WHAT, Client, asking, make
+from tests.test_conversation import HURT, SENT, WHAT, Client, Clock, asking, make, time_out
 from tests.test_listener import make as make_listener
 from tests.test_safety_loop import expire, make_node, wait_for
 
@@ -61,12 +60,14 @@ class NamedService(unittest.TestCase):
 
 class AnswerCapture(unittest.TestCase):
     def test_no_repeat_while_an_answer_is_still_being_recognised(self):
-        c, voice = make(answer_s=0.05)
+        clock = Clock()
+        c, voice = make(answer_s=0.05, clock=clock)
         c.on_alert(SENT)
         self.assertTrue(wait_for(lambda: asking(c, "hurt")))
         token = c.listening_token()
         capture = c.capture_started()
-        time.sleep(0.2)                                     # well past the answer time
+        clock.advance(0.2)                                  # well past the answer time
+        clock.seen_by_window()                              # the window has looked and held on
         self.assertEqual(voice.lines, [HURT])
         self.assertTrue(c.heard(token, "yes"))
         c.capture_done(capture)
@@ -74,11 +75,15 @@ class AnswerCapture(unittest.TestCase):
         self.assertEqual(voice.lines.count(HURT), 1)
 
     def test_an_interrupted_second_asking_is_not_spoken_again(self):
-        client = Client()
-        c, voice = make(client, answer_s=0.1)
+        client, clock = Client(), Clock()
+        c, voice = make(client, answer_s=0.1, clock=clock)
         c.on_alert(SENT)
+        time_out(c, voice, clock, "hurt", 1)
         self.assertTrue(wait_for(lambda: voice.lines.count(HURT) == 2 and asking(c, "hurt")))
         c.interrupt()                                       # "a responder accepted"
+        time_out(c, voice, clock, "hurt", 2)                # listens again, says nothing
+        time_out(c, voice, clock, "situation", 1)
+        time_out(c, voice, clock, "situation", 2)
         self.assertTrue(wait_for(lambda: len(client.answers) == 2))
         self.assertEqual(voice.lines.count(HURT), 2)
 

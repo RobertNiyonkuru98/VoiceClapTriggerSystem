@@ -36,7 +36,8 @@ def match_answer(question: str, phrase: Optional[str]) -> Optional[str]:
 class Conversation:
     def __init__(self, client, voice, stop_event: Optional[threading.Event] = None,
                  blocked: Callable[[], bool] = lambda: False, answer_s: float = ANSWER_S,
-                 tick: float = 0.1, retry_s: float = 2.0):
+                 tick: float = 0.1, retry_s: float = 2.0,
+                 clock: Callable[[], float] = time.monotonic):
         self.client = client
         self.voice = voice
         self.stop_event = stop_event or threading.Event()
@@ -44,6 +45,7 @@ class Conversation:
         self.answer_s = answer_s
         self.tick = tick
         self.retry_s = retry_s
+        self.clock = clock              # times the answer window
         self._lock = threading.RLock()
         self._sinks: List[Callable[[dict], None]] = []
         self._run = 0                   # bumps to end the current conversation
@@ -232,9 +234,9 @@ class Conversation:
 
     def _window(self, run: int) -> None:
         """Wait for an answer; past the time limit only for a recording already under way."""
-        end, held = time.monotonic() + self.answer_s, None
+        end, held = self.clock() + self.answer_s, None
         while self._alive(run) and not (self._answer or self._reask or self.blocked()):
-            now = time.monotonic()
+            now = self.clock()
             if now >= end:
                 held = held or self._capturing
                 if not held or self._capturing != held or now >= end + HOLD_S:

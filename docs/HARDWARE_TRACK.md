@@ -326,8 +326,8 @@ Cancel button: GPIO 7 → GND (internal pull-up). Alert LED: GPIO 8.
    `CANCELLED` (button on GPIO 7) or `ALERT`. The 24-bit INMP441 samples are shifted `>> 16` to int16.
    If the mic stops responding the countdown still runs (timing becomes approximate) and CANCEL still works;
    a dead mic at boot makes the node log an error and reboot after about 50 failed reads.
-   **`esp32_clap/main/main.c` has not been compiled on real ESP-IDF yet** (only syntax-checked against
-   stubs) - expect small fixes; report the compiler output and we fix it together.
+   CI builds this app with ESP-IDF v5.3; it has **not been run on a real board**. No board yet? Run it in
+   the free Wokwi simulator: `docs/WOKWI_GUIDE.md`.
 4. **Stage 2 (next):** Wi-Fi + HTTPS `POST /api/dispatch` with `esp_http_client` (use the certificate
    bundle), the JSON contract above, and a 60 s heartbeat. Keep the `device_token` and Wi-Fi credentials
    in NVS or `menuconfig`, **not** in source. Ask me to write it once stage 1 works on your bench.

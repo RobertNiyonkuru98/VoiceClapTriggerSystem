@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 460" font-family="sans-serif" font-size="15">
+<title>MTEAS Wokwi wiring: CLAP button on GPIO9, STOP button on GPIO7, red LED on GPIO8 through 220 ohm, all returning to GND</title>
+<rect width="760" height="460" fill="#ffffff"/>
+<rect x="40" y="40" width="200" height="380" rx="10" fill="#2f3b45"/>
+<text x="140" y="75" text-anchor="middle" font-weight="bold" fill="#fff">ESP32-S3</text>
+<text x="140" y="96" text-anchor="middle" font-weight="normal" fill="#fff">DevKitC-1</text>
+<circle cx="240" cy="140" r="6" fill="#e0b000"/>
+<text x="226" y="145" text-anchor="end" font-weight="bold" fill="#fff">pin 9</text>
+<circle cx="240" cy="240" r="6" fill="#e0b000"/>
+<text x="226" y="245" text-anchor="end" font-weight="bold" fill="#fff">pin 7</text>
+<circle cx="240" cy="330" r="6" fill="#e0b000"/>
+<text x="226" y="335" text-anchor="end" font-weight="bold" fill="#fff">pin 8</text>
+<circle cx="240" cy="390" r="6" fill="#e0b000"/>
+<text x="226" y="395" text-anchor="end" font-weight="bold" fill="#fff">GND</text>
+<polyline points="240,140 420,140" fill="none" stroke="#1f4fd8" stroke-width="4" stroke-linejoin="round"/>
+<circle cx="420" cy="140" r="6" fill="#111"/>
+<circle cx="500" cy="140" r="6" fill="#111"/>
+<circle cx="460" cy="122" r="20" fill="#1f4fd8"/>
+<line x1="420" y1="134" x2="500" y2="134" stroke="#111" stroke-width="3"/>
+<text x="460" y="92" text-anchor="middle" font-weight="bold" fill="#111">1. CLAP button (blue, key c)</text>
+<polyline points="240,240 420,240" fill="none" stroke="#1a8a3a" stroke-width="4" stroke-linejoin="round"/>
+<circle cx="420" cy="240" r="6" fill="#111"/>
+<circle cx="500" cy="240" r="6" fill="#111"/>
+<circle cx="460" cy="222" r="20" fill="#111111"/>
+<line x1="420" y1="234" x2="500" y2="234" stroke="#111" stroke-width="3"/>
+<text x="460" y="192" text-anchor="middle" font-weight="bold" fill="#111">2. STOP button (black, key s)</text>
+<polyline points="240,330 390,330" fill="none" stroke="#e68a00" stroke-width="4" stroke-linejoin="round"/>
+<rect x="390" y="316" width="90" height="28" rx="8" fill="#e8d3a8" stroke="#8a6d3b" stroke-width="2"/>
+<text x="435" y="335" text-anchor="middle" font-weight="bold" fill="#111">220 Ω</text>
+<polyline points="480,330 560,330" fill="none" stroke="#e68a00" stroke-width="4" stroke-linejoin="round"/>
+<polygon points="560,310 560,350 595,330" fill="#d62828"/><line x1="597" y1="310" x2="597" y2="350" stroke="#111" stroke-width="5"/>
+<text x="578" y="298" text-anchor="middle" font-weight="bold" fill="#111">3. Red LED</text>
+<text x="545" y="366" text-anchor="middle" font-weight="normal" fill="#111">A (+)</text>
+<text x="620" y="366" text-anchor="middle" font-weight="normal" fill="#111">C (-)</text>
+<polyline points="500,140 690,140 690,390" fill="none" stroke="#111" stroke-width="4" stroke-linejoin="round"/>
+<polyline points="500,240 690,240" fill="none" stroke="#111" stroke-width="4" stroke-linejoin="round"/>
+<polyline points="599,330 690,330" fill="none" stroke="#111" stroke-width="4" stroke-linejoin="round"/>
+<polyline points="690,390 240,390" fill="none" stroke="#111" stroke-width="4" stroke-linejoin="round"/>
+<circle cx="690" cy="240" r="6" fill="#111"/>
+<circle cx="690" cy="330" r="6" fill="#111"/>
+<text x="465" y="415" text-anchor="middle" font-weight="normal" fill="#111">black wires: back to GND (0 V)</text>
+<text x="380" y="448" text-anchor="middle" font-weight="normal" fill="#111">Pressing a button joins its pin to GND, so the pin reads LOW.</text>
+</svg>

@@ -49,7 +49,7 @@ def make(claps_at=(), phrases=("jesus", "fire")):
     log = EventLogger(tempfile.mktemp(suffix=".log"))
     system = EmergencySystem(store, log)
     system.clap.threshold = 1000
-    state = {"phrases": list(phrases), "claps_at": claps_at, "t0": None}
+    state = {"phrases": list(phrases), "claps_at": claps_at, "t0": None, "heard": False}
 
     def loud(t):
         # claps are timed relative to the moment the clap window opens
@@ -66,12 +66,19 @@ def make(claps_at=(), phrases=("jesus", "fire")):
     listener._running = True
     stream = FakeStream(clock, loud)
 
-    # open the clap window "now" the first time the keyword is accepted
+    # Time the claps from the first clap window after the keyword, not from the keyword:
+    # with live listening on, a thread-dependent number of blocks is read in between.
     orig = system.inject_keyword
     def hooked(phrase=None):
-        state["t0"] = clock.t + 3 * BD          # after the 3-block flush
+        state["heard"] = True
         orig(phrase)
     system.inject_keyword = hooked
+    capture = listener._capture_claps
+    def timed(*args):
+        if state["heard"]:
+            state["heard"], state["t0"] = False, clock.t + 3 * BD     # after the 3-block flush
+        return capture(*args)
+    listener._capture_claps = timed
     return listener, system, stream, clock
 
 

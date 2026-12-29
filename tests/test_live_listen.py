@@ -66,15 +66,21 @@ class Home:
                                has_mic=lambda: self.mic, connect=connect, **kw)
         self.live.has_screen = lambda: self.screen
         self.confirming = screen_confirms
+        self.screen_lock = threading.Lock()
         self.live.on_change(self.frames.append)
         self._stop = threading.Event()
         threading.Thread(target=self._screen, daemon=True).start()
 
     def _screen(self):
         while not self._stop.wait(0.05):
-            snap = self.live.snapshot()
-            if snap and self.confirming:
-                self.live.screen_shown(snap["session"])
+            with self.screen_lock:
+                snap = self.live.snapshot()
+                if snap and self.confirming:
+                    self.live.screen_shown(snap["session"])
+
+    def stop_confirming(self):
+        with self.screen_lock:          # no confirmation is under way once this returns
+            self.confirming = False
 
     def ask(self):
         self.live.on_status(7, {"listen": True})
@@ -90,6 +96,16 @@ class Home:
     def close(self):
         self.live.stop("shutdown")
         self._stop.set()
+
+
+class Clock:
+    """A LiveListen clock that only the test moves."""
+
+    def __init__(self):
+        self.t = 0.0
+
+    def __call__(self):
+        return self.t
 
 
 class Base(unittest.TestCase):
@@ -196,20 +212,20 @@ class SessionTests(Base):
         import mteas.live_listen as module
         for name, reason in (("SCREEN_STALE_S", "screen_lost"), ("SERVER_SILENT_S", "lost")):
             with self.subTest(name):
-                old = getattr(module, name)
-                setattr(module, name, 0.3)
-                try:
-                    h = self.home()
-                    ws = h.start()
-                    h.confirming = name != "SCREEN_STALE_S"
-                    self.assertTrue(wait_for(lambda: ws.closed))
-                    self.assertEqual(ws.notes()[-1]["reason"], reason)
-                finally:
-                    setattr(module, name, old)
+                clock = Clock()
+                h = self.home(clock=clock)
+                ws = h.start()
+                if reason == "screen_lost":
+                    h.stop_confirming()
+                clock.t += getattr(module, name) + 0.1
+                self.assertTrue(wait_for(lambda: ws.closed))
+                self.assertEqual(ws.notes()[-1]["reason"], reason)
 
     def test_hard_cap_counts_all_sessions_of_an_alert(self):
-        h = self.home(max_seconds=0.4)
+        clock = Clock()
+        h = self.home(max_seconds=0.4, clock=clock)
         ws = h.start()
+        clock.t += 0.5
         self.assertTrue(wait_for(lambda: ws.closed))
         self.assertEqual(ws.notes()[-1]["reason"], "time_limit")
         self.assertTrue(wait_for(lambda: h.live._session is None))
@@ -234,7 +250,9 @@ class AudioTests(unittest.TestCase):
 
     def test_queue_is_bounded(self):
         from mteas.live_listen import _Session
-        live = Home().live
+        home = Home()
+        self.addCleanup(home.close)
+        live = home.live
         s = live._session = _Session(7, 16000)
         s.capturing = True
         live.feed(bytes(FRAME_BYTES * 50))
@@ -261,9 +279,12 @@ class SharedMicrophoneTests(unittest.TestCase):
         listener, system, stream, clock = make_listener(claps_at=(0.3, 1.0))
         tap = listener.audio_tap = Tap()
         inner, opened = listener.recognizer, []
+        recognising, was_read = threading.Event(), threading.Event()
 
         def slow(frames, rate):
-            time.sleep(0.05)
+            recognising.set()
+            was_read.wait(5)        # hold on until the microphone has been read meanwhile
+            recognising.clear()
             return inner(frames, rate)
 
         listener.recognizer = slow
@@ -273,15 +294,14 @@ class SharedMicrophoneTests(unittest.TestCase):
         during = []
 
         def counting(n, exception_on_overflow=True):
-            if threading.active_count() > base:
+            if recognising.is_set():
                 during.append(1)
-                time.sleep(0.001)
+                was_read.set()
             if system.alert.is_active():
                 listener._running = False
             return read(n, exception_on_overflow)
 
         stream.read = counting
-        base = threading.active_count()
         listener.run()
         self.assertEqual(len(opened), 1)
         self.assertGreater(tap.blocks, 40)
