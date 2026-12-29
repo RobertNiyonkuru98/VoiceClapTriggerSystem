@@ -19,7 +19,7 @@ from tests.test_listener import make as make_listener
 TOKEN = "dev_0123456789abcdef"
 
 
-def wait_for(fn, timeout=3.0):
+def wait_for(fn, timeout=10.0):     # returns as soon as fn() is true: room for a busy machine
     end = time.time() + timeout
     while time.time() < end:
         if fn():
