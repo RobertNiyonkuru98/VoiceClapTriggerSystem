@@ -58,7 +58,8 @@ class NameTests(unittest.TestCase):
         for text, name in (
                 (messages.countdown(10, "police"), "countdown_police"),
                 (messages.countdown(5, "general"), "countdown_general"),
-                (messages.claps_missing(1, 2), "claps_missing"),
+                (messages.retry_claps(1, 2), "retry_claps"),
+                (messages.retry_claps(0, 2), "retry_claps"),
                 (messages.modifier_received("smoke"), "modifier_heard"),
                 (messages.keyword_heard(2), "keyword_heard"),
                 (messages.keyword_heard(3), None),             # the recording says "two"

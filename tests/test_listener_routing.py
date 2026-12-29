@@ -42,7 +42,7 @@ class CategoryWordTests(unittest.TestCase):
     def test_without_a_word_the_clap_count_picks_the_service(self):
         for times, category in (((0.3, 1.0), "health"), ((0.3, 1.0, 1.7), "fire"),
                                 ((0.3, 1.0, 1.7, 2.4), "danger")):
-            for word in ("", "bananas"):
+            for word in ("", "the", "huh"):          # silence, or noise heard as a filler
                 with self.subTest(claps=len(times), word=word):
                     system, _ = run(times, word)
                     self.assertEqual(system._pending_category, category)

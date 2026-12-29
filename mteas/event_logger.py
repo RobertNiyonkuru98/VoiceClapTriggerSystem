@@ -48,6 +48,10 @@ class EventLogger:
     def log_cancellation(self, event: EmergencyEvent) -> None:
         self._append({"type": "cancellation", **event.to_dict()})
 
+    def log_practice(self, outcome: str, event: EmergencyEvent) -> None:
+        """A rehearsal: never to be counted as an alert."""
+        self._append({"type": "practice", **event.to_dict(), "outcome": outcome})
+
     def log_error(self, message: str) -> None:
         self._append({"type": "error", "message": message})
 

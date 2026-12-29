@@ -45,8 +45,26 @@ def countdown(seconds: int, category: str) -> str:
     return f"Emergency alert in {seconds} seconds. Category: {category}. Press stop to cancel."
 
 
-def claps_missing(count: int, required: int) -> str:
-    return f"Detected {count} claps. Need {required}. Please say the keyword and try again."
+# -- a failed attempt: what went wrong, one more go, then the button ------------
+def retry_claps(count: int, required: int) -> str:
+    heard = ("I did not hear a clap." if count == 0
+             else f"I heard {count} clap{'' if count == 1 else 's'}.")
+    return f"{heard} Clap {required} times again."
+
+
+RETRY_WORD = "I did not understand the word. Clap again, then say Police, Health or Fire."
+ATTEMPT_FAILED = "That did not work. No new alert was sent. To get help, press the HELP button."
+
+# -- practice mode: nothing is sent, and every line says so ---------------------
+PRACTICE_ON = ("Practice mode. Nothing is sent and no one will come. "
+               "For real help, hold the HELP button.")
+PRACTICE_REMINDER = "This is practice. Nothing is sent."
+PRACTICE_SENT = "Practice. A real alert would be sent now. Nothing was sent."
+PRACTICE_COMING = ("Practice. When a responder accepts a real alert, you hear: help is on the way. "
+                   "This time no one is coming.")
+PRACTICE_CANCELLED = "Practice. Countdown stopped. Nothing was sent."
+PRACTICE_ENDED = "Practice has ended. HELP now sends a real alert."
+PRACTICE_NOT_NOW = "Your alert is still open. Practice later."
 
 
 def accepted(unit: Optional[str] = None) -> str:
@@ -108,7 +126,16 @@ VOICE_LINES = {
     "claps_2": claps_heard(2),
     "claps_3": claps_heard(3),
     "claps_4": claps_heard(4),
-    "claps_missing": "I did not hear enough claps. Please say the keyword and try again.",
+    "retry_claps": "I did not hear enough claps. Please clap again.",
+    "retry_word": RETRY_WORD,
+    "attempt_failed": ATTEMPT_FAILED,
+    "practice_on": PRACTICE_ON,
+    "practice_reminder": PRACTICE_REMINDER,
+    "practice_sent": PRACTICE_SENT,
+    "practice_coming": PRACTICE_COMING,
+    "practice_cancelled": PRACTICE_CANCELLED,
+    "practice_ended": PRACTICE_ENDED,
+    "practice_not_now": PRACTICE_NOT_NOW,
     "say_modifier": SAY_MODIFIER,
     "modifier_heard": "I heard your word.",
     "countdown_police": "Police alert soon. Press stop to cancel.",
@@ -133,7 +160,7 @@ _PATTERNS = (
     (r"Emergency alert in \d+ seconds\. Category: health\. .*", "countdown_health"),
     (r"Emergency alert in \d+ seconds\. Category: fire\. .*", "countdown_fire"),
     (r"Emergency alert in \d+ seconds\. Category: general\. .*", "countdown_general"),
-    (r"Detected \d+ claps?\. Need \d+\. .*", "claps_missing"),
+    (r"I (heard \d+ claps?|did not hear a clap)\. Clap \d+ times again\.", "retry_claps"),
     (r"Modifier received: .*", "modifier_heard"),
     (r".+, someone you chose, says they are coming\. .*", "person_going"),
     (r".+, a community first responder, says they are coming\. .*", "volunteer_going"),
