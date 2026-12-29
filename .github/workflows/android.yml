@@ -8,10 +8,10 @@ on:
         description: 'Backend URL. Blank = public Render. For a laptop on the same Wi-Fi: http://192.168.x.x:8000'
         required: false
   pull_request:
-    paths: ['mobile/**', 'device/src/**', 'design/**', '.github/workflows/android.yml']
+    paths: ['mobile/**', 'device/src/**', 'design/**', 'scripts/get_speech_model.py', '.github/workflows/android.yml']
   push:
     branches: [dev]
-    paths: ['mobile/**', 'device/src/**', 'design/**', '.github/workflows/android.yml']
+    paths: ['mobile/**', 'device/src/**', 'design/**', 'scripts/get_speech_model.py', '.github/workflows/android.yml']
 
 permissions:
   contents: read
@@ -48,7 +48,10 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run sync
-      - run: ./gradlew --no-daemon assembleDebug
+      # pinned by SHA-256, Apache-2.0; packed into the APK so the phone never downloads it
+      - name: Fetch the speech model
+        run: python3 ../scripts/get_speech_model.py --dest android/app/src/main/assets
+      - run: ./gradlew --no-daemon :app:testDebugUnitTest assembleDebug
         working-directory: mobile/android
       - name: Check the APK
         run: |
@@ -58,12 +61,15 @@ jobs:
           grep -E "sdkVersion|targetSdkVersion|native-code|uses-permission" badging.txt
           unzip -l "$apk" | grep -o 'lib/[^/]*/' | sort -u > abis.txt
           cat abis.txt
+          unzip -l "$apk" | grep -q 'assets/vosk-model-small-en-us-0.15/am/final.mdl'
+          grep -q lib/ abis.txt
+          echo "APK: $(du -h "$apk" | cut -f1)" | tee -a "$GITHUB_STEP_SUMMARY"
           # a budget phone: both ARM builds must be in it (or there is no native code at all)
           if [ -s abis.txt ]; then
             grep -q lib/arm64-v8a/ abis.txt
             grep -q lib/armeabi-v7a/ abis.txt
           fi
-          if grep -E "uses-permission.*(LOCATION|RECORD_AUDIO|CALL_PHONE|SEND_SMS|READ_SMS)" badging.txt; then
+          if grep -E "uses-permission.*(LOCATION|CALL_PHONE|SEND_SMS|READ_SMS)" badging.txt; then
             echo "::error::a permission this app must not ask for"; exit 1
           fi
           mkdir -p out && cp "$apk" "out/mteas-home-debug.apk"
@@ -77,6 +83,7 @@ jobs:
         env:
           VITE_API_URL: http://10.0.2.2:8899
           MTEAS_CLEARTEXT: 'true'
+          MTEAS_ABIS: x86_64
         run: |
           npm run sync
           (cd android && ./gradlew --no-daemon assembleDebug)

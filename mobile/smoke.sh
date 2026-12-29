@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# CI only, on an emulator shaped like a small budget phone: install, link, press HELP, see the
-# alert arrive and be accepted, restart. The APK here points at mobile/smoke_server.py.
+# CI only, on an emulator shaped like a small budget phone: install, link, turn voice on (the
+# speech model loads and the microphone opens), press HELP, see the alert arrive and be accepted,
+# restart. The APK here points at mobile/smoke_server.py.
 set -euo pipefail
 apk=$1
 mkdir -p smoke-out
@@ -51,6 +52,14 @@ tap 'Link this phone'
 see 'Smoke Home'
 see 'HELP'
 shot 2-home
+tap 'This phone'
+tap 'Turn on voice and claps'
+tap 'While using the app' # Android's own microphone question
+see 'Listening'
+shot 2b-listening
+tap 'Back'
+see 'Listening'
+see 'HELP'
 adb shell input tap $at
 sleep 3
 shot 3-countdown
@@ -63,6 +72,7 @@ adb shell am force-stop rw.mteas.home
 adb shell am start -W -n rw.mteas.home/.MainActivity
 see 'Smoke Home'
 see 'Help is coming'
+see 'Listening' # the choice is kept
 shot 5-reopened
 
 adb logcat -d > smoke-out/logcat.txt

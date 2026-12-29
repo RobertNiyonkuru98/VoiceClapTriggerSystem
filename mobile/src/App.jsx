@@ -2,10 +2,24 @@ import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import HomeScreen from './components/HomeScreen.jsx'
 import LinkScreen from './components/LinkScreen.jsx'
 import PhoneScreen from './components/PhoneScreen.jsx'
+import VoiceBar from './components/VoiceBar.jsx'
+import { createVoiceListener } from './lib/voice.js'
 import { createApi, DEFAULT_API } from './lib/api.js'
 import { createHomeEngine } from './lib/engine.js'
 import { phoneInitial, phoneReduce } from './lib/state.js'
-import { hush, openOutside, request, say, scanCode, store, watchPhone } from './native.js'
+import {
+  askMicrophone,
+  ears,
+  hush,
+  openOutside,
+  request,
+  say,
+  scanCode,
+  speech,
+  store,
+  watchOpen,
+  watchPhone,
+} from './native.js'
 
 const BASE = import.meta.env.VITE_API_URL || DEFAULT_API
 
@@ -13,6 +27,11 @@ export default function App() {
   const [token, setToken] = useState(undefined) // undefined = still reading storage
   const [state, dispatch] = useReducer(phoneReduce, phoneInitial)
   const [screen, setScreen] = useState('home')
+  const [voiceOn, setVoiceOn] = useState(false) // off until the person turns it on
+  const [voice, setVoice] = useState({ state: 'off', line: '' })
+  const [open, setOpen] = useState(true)
+  const quietRef = useRef(false)
+  quietRef.current = state.quiet
   const tokenRef = useRef(null)
   const engineRef = useRef(null)
   const screenRef = useRef(screen)
@@ -21,6 +40,8 @@ export default function App() {
 
   useEffect(() => {
     store.get('token').then((t) => setToken(t || null))
+    store.get('voice').then((v) => setVoiceOn(v === true))
+    return watchOpen(setOpen)
   }, [])
 
   useEffect(() => {
@@ -50,6 +71,31 @@ export default function App() {
     }
   }, [token, api])
 
+  // the microphone is open only while the app is on screen, voice is on and Quiet is off
+  const hearing = !!token && voiceOn && open && !state.quiet
+  useEffect(() => {
+    if (!hearing) return undefined
+    const listener = createVoiceListener({
+      ears,
+      speech,
+      blocked: () => quietRef.current || !!engineRef.current?.counting(),
+      onAlert: (heard) => engineRef.current?.voiceAlert(heard),
+      onStatus: (s, line) => setVoice({ state: s, line }),
+    })
+    listener.start()
+    return () => {
+      listener.stop()
+      setVoice({ state: 'off', line: '' })
+    }
+  }, [hearing])
+
+  async function changeVoice(on) {
+    if (on && !(await askMicrophone().catch(() => false))) return false
+    await store.set('voice', on)
+    setVoiceOn(on)
+    return true
+  }
+
   const counting = state.engine.state === 'countdown'
   const asking = state.question?.q
   useEffect(() => {
@@ -74,9 +120,15 @@ export default function App() {
 
   const send = (frame) => engineRef.current?.send(frame)
 
+  const bar = voiceOn && <VoiceBar voice={voice} quiet={state.quiet} counting={counting} />
+
   if (screen === 'phone') {
     return (
-      <PhoneScreen
+      <>
+        {bar}
+        <PhoneScreen
+          voiceOn={voiceOn}
+          onVoice={changeVoice}
         state={state}
         base={api.base}
         onBack={() => setScreen('home')}
@@ -84,22 +136,28 @@ export default function App() {
         onUnlink={async () => {
           await engineRef.current?.forget()
           await store.set('token', null)
+          await changeVoice(false)
           tokenRef.current = null
           dispatch({ type: 'ui/reset' })
           setScreen('home')
           setToken(null)
         }}
-      />
+        />
+      </>
     )
   }
 
   return (
-    <HomeScreen
-      state={state}
-      send={send}
-      onClose={() => engineRef.current?.dismiss()}
-      open={openOutside}
-      onSettings={() => setScreen('phone')}
-    />
+    <>
+      {bar}
+      <HomeScreen
+        state={state}
+        voiceOn={voiceOn}
+        send={send}
+        onClose={() => engineRef.current?.dismiss()}
+        open={openOutside}
+        onSettings={() => setScreen('phone')}
+      />
+    </>
   )
 }

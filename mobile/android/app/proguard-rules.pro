@@ -19,3 +19,7 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# Vosk is called through JNA by name
+-keep class com.sun.jna.** { *; }
+-keep class org.vosk.** { *; }
