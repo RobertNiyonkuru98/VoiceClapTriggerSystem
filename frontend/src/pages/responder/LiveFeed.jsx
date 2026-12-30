@@ -4,6 +4,7 @@ import { BellRing, BellOff } from 'lucide-react';
 import Icon from '../../components/Icon';
 import ServiceSign from '../../components/ServiceSign';
 import StateTag from '../../components/StateTag';
+import DeviceState from '../../components/DeviceState';
 import StateNote from '../../components/StateNote';
 import BaseMap from '../../components/BaseMap';
 import { isButton, isDoor, doorNote, DOOR_TEXT, triggerText } from '../../components/alertText';
@@ -142,6 +143,19 @@ export default function LiveFeed({ user, setUser }) {
   // --- Live wait-time ticker -------------------------------------------------
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+
+  // A home can lose power or go silent after its alert: read that again now and then.
+  useEffect(() => {
+    const t = setInterval(() => {
+      axios.get(`/api/events?outcome=activated,acknowledged`)
+        .then(res => {
+          const fresh = new Map(res.data.map(e => [e.id, e.device]));
+          setAlerts(prev => prev.map(a => fresh.has(a.id) ? { ...a, device: fresh.get(a.id) } : a));
+        })
+        .catch(() => {});      // the connection chip already says so
+    }, 30000);
     return () => clearInterval(t);
   }, []);
 
@@ -647,6 +661,7 @@ export default function LiveFeed({ user, setUser }) {
                   <h3 className="col-title">Person</h3>
                   <div className="person-name">{selected.location?.owner_name || 'Unknown resident'}</div>
                   <PhoneNumber phone={selected.location?.phone} />
+                  <DeviceState device={selected.device} />
                   <FalseAlarmHistory count={selected.false_alarms_30d} />
                   {answerLines(selected).length > 0 && (
                     <div className="cad-answers" role="status">

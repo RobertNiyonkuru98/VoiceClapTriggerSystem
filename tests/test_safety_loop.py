@@ -140,7 +140,9 @@ class HonestSpeechTests(unittest.TestCase):
         node, lines = self.press(client)
         self.assertEqual(lines, [messages.SENDING, messages.QUEUED])
         client.on_delivered(client.sent[0], 9)                  # spool replay
-        self.assertEqual(node.follower.snapshot(), {"type": "alert", "status": "sent", "event_id": 9, "unit": None})
+        frame = node.follower.snapshot()
+        self.assertEqual(frame.pop("backup")["status"], "no_contacts")   # none set on this device
+        self.assertEqual(frame, {"type": "alert", "status": "sent", "event_id": 9, "unit": None})
         node.stop_event.set()
 
     def test_permanent_reject_does_not_claim_it_is_saved(self):

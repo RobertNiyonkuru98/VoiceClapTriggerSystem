@@ -20,6 +20,7 @@ from backend.auth import get_current_user
 from backend.database import get_db, Event, Household
 from backend.escalation import is_escalated
 from backend.routes.admin import write_log
+from backend.routes.devices import device_info
 from backend.routes.ws import manager
 from backend.routes import listen
 from backend.routes.dispatch import _CATEGORY_ROLES
@@ -76,6 +77,7 @@ async def list_events(
             "helpers": helpers.get(e.id, []),
             "false_alarms_30d": false_alarms.get(e.id, 0),
             "created_at": e.created_at.isoformat() if e.created_at else None,
+            "device": device_info(h) if h else None,
             "location": {
                 "lat": h.lat,
                 "lng": h.lng,

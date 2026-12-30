@@ -228,6 +228,7 @@ class UiBridge:
         self._started = False
         self._busy = False                         # calibration in progress
         self._watch_key = (node.watch.state, node.watch.mode)
+        self._status_seen: set = set()             # last connection and power written to the timeline
         self._outcomes: List[tuple] = []           # posted outcomes awaiting their "backend: ..." log line
 
     # ------------------------------------------------------------ lifecycle
@@ -244,6 +245,7 @@ class UiBridge:
         self.node.follower.on_change(self.publish)
         self.node.conversation.on_change(self.publish)
         self.node.quiet_sinks.append(self.publish)
+        self.node.status_sinks.append(self._on_status)
         self.node.practice.on_change(self._on_practice)
         self.node.watch.on_change(self._on_watch)
         self.node.live.on_change(self.publish)
@@ -329,7 +331,10 @@ class UiBridge:
         except Exception:
             pass
         frames = [self.state_msg(), self.link_msg(), self.spool_msg(), self.config_msg(), self._mic_snapshot()]
-        extra = [self.node.watch.frame() if self.node.watch.fitted else None,
+        link = self.node.connection_frame()
+        extra = [link if link["status"] or link["can_cut"] else None,
+                 self.node.power.frame() if self.node.power.fitted else None,
+                 self.node.watch.frame() if self.node.watch.fitted else None,
                  self.node.practice.frame() if self.node.practice.active else None,
                  self._attempt,
                  self.node.follower.snapshot(), self.node.conversation.snapshot(),
@@ -526,6 +531,22 @@ class UiBridge:
         elif name == "state":
             self._on_engine_state(d.get("state"))
 
+    def _on_status(self, frame: dict) -> None:
+        """Connection or power changed: show it and write it in the timeline."""
+        self.publish(frame)
+        key = (frame["type"], frame.get("status", frame.get("state")))
+        if key in self._status_seen or key[1] in (None, "unknown"):
+            return
+        previous = next((k[1] for k in self._status_seen if k[0] == key[0]), None)
+        self._status_seen = {k for k in self._status_seen if k[0] != key[0]} | {key}
+        text = {("connection", "lost"): "Connection lost",
+                ("connection", "ok"): "Connection is back" if previous == "lost" else None,
+                ("power", "battery"): "Power is off - on battery",
+                ("power", "battery_low"): "Battery low",
+                ("power", "mains"): "Power is back" if previous else None}.get(key)
+        if text:
+            self._event(key[0], text, {"state": key[1]})
+
     def _republish_alert(self) -> None:
         alert = self.node.follower.snapshot()
         if alert:
@@ -717,6 +738,16 @@ class UiBridge:
         if not getattr(sensor, "simulated", False):
             return self._event("error", "there is no demo door on this device", {}, reply)
         sensor.set(msg.get("door"))
+
+    def _cmd_sim_power(self, msg, reply) -> None:
+        source = self.node.power.source
+        if not (getattr(source, "simulated", False) and source.set(msg.get("state"))):
+            return self._event("error", "there is no demo power supply on this device", {}, reply)
+        self.node.power.tick(hold=1)
+
+    def _cmd_sim_network(self, msg, reply) -> None:
+        if not (isinstance(msg.get("cut"), bool) and self.node.set_network_cut(msg["cut"])):
+            self._event("error", "the internet can not be cut from this screen", {}, reply)
 
     def _cmd_false_alarm(self, msg, reply) -> None:
         if not self.node.false_alarm():

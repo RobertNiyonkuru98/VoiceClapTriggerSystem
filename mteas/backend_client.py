@@ -54,6 +54,15 @@ class BackendClient:
         self.on_rejected: Optional[Callable[[dict], None]] = None
         # live listening: (event_id) -> may the server offer "Listen" for it?
         self.listen_allowed: Optional[Callable[[int], bool]] = None
+        # what the heartbeat says about the power supply, and the household's people
+        self.power_state: Optional[Callable[[], Optional[str]]] = None
+        self.on_people: Optional[Callable[[list], None]] = None
+        self.cut = False                # demo only: behave as if the internet were gone
+
+    def _open(self, req):
+        if self.cut:
+            raise urllib.error.URLError("simulated: no internet")
+        return urllib.request.urlopen(req, timeout=self.timeout_s)
 
     def _notify(self, hook, *args) -> None:
         if hook:
@@ -73,7 +82,7 @@ class BackendClient:
             f"{self.base_url}/api/dispatch", data=body, method="POST",
             headers={"Content-Type": "application/json"})
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout_s) as r:
+            with self._open(req) as r:
                 data = json.loads(r.read() or b"{}")
                 result = True, f"delivered (event #{data.get('id', '?')})", False, 200
                 eid = data.get("id")
@@ -118,12 +127,16 @@ class BackendClient:
 
     def heartbeat(self) -> Result:
         """Tell the backend this device is alive (shown as Online in the admin console)."""
+        body = {"device_id": self.device_token}
+        power = self.power_state() if self.power_state else None
+        if power:
+            body["power"] = power
         req = urllib.request.Request(
             f"{self.base_url}/api/devices/heartbeat", method="POST",
-            data=json.dumps({"device_id": self.device_token}).encode(),
+            data=json.dumps(body).encode(),
             headers={"Content-Type": "application/json"})
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout_s):
+            with self._open(req):
                 return True, "ok", False
         except urllib.error.HTTPError as e:
             if e.code == 401:
@@ -142,7 +155,7 @@ class BackendClient:
             f"{self.base_url}/api/devices/me", method="GET",
             headers={"X-Device-Token": self.device_token})
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout_s) as r:
+            with self._open(req) as r:
                 data = json.loads(r.read() or b"{}")
                 return True, data if isinstance(data, dict) else {}, "ok", 200
         except urllib.error.HTTPError as e:
@@ -163,7 +176,7 @@ class BackendClient:
         try:
             if self.listen_allowed and self.listen_allowed(int(event_id)):
                 req.add_header("X-Listen-Allowed", "1")
-            with urllib.request.urlopen(req, timeout=self.timeout_s) as r:
+            with self._open(req) as r:
                 data = json.loads(r.read() or b"{}")
                 return data if isinstance(data, dict) else None
         except Exception:
@@ -175,7 +188,7 @@ class BackendClient:
             f"{self.base_url}/api/devices/alerts/{int(event_id)}/false-alarm", method="POST",
             data=b"", headers={"X-Device-Token": self.device_token})
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout_s) as r:
+            with self._open(req) as r:
                 data = json.loads(r.read() or b"{}")
                 return isinstance(data, dict) and data.get("status") == "false_alarm"
         except Exception:
@@ -188,7 +201,7 @@ class BackendClient:
             data=json.dumps({"question": question, "answer": answer}).encode(),
             headers={"X-Device-Token": self.device_token, "Content-Type": "application/json"})
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout_s):
+            with self._open(req):
                 return True, False
         except urllib.error.HTTPError as e:
             return False, e.code >= 500 or e.code == 429
@@ -205,8 +218,11 @@ class BackendClient:
             data=None if body is None else json.dumps(body).encode(),
             headers={"X-Device-Token": self.device_token, "Content-Type": "application/json"})
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout_s) as r:
-                return json.loads(r.read()), None
+            with self._open(req) as r:
+                data = json.loads(r.read())
+                if isinstance(data, dict) and isinstance(data.get("people"), list):
+                    self._notify(self.on_people, data["people"])
+                return data, None
         except urllib.error.HTTPError as e:
             try:
                 detail = json.loads(e.read())["detail"]

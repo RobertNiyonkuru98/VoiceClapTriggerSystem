@@ -336,3 +336,14 @@ Automated engine, backend (real PostgreSQL) and device-screen tests, browser tes
 simulated device, and 64 firmware C checks (see `docs/WORK_LOG_*.md`). Speech recognition was measured on
 synthetic voices only. **Not verified:** a real microphone and speaker, a Pi, GPIO buttons, a touchscreen,
 real users, and the release on the production site.
+
+## Addendum: lost connection, power and backup text (2026-12-31)
+
+* The home device shall say and show when the connection to the server is lost and when it returns.
+* The home device shall show and say when it runs on battery or the battery is low, where its hardware
+  can sense it. Responders and administrators shall see that state, and that a device is silent.
+* When an activated alert can not reach the server, the device shall text the household's trusted
+  people once, without claiming anyone received it, and the alert shall still reach the server once.
+
+Status: implemented with a simulated power source and a simulated GSM modem; no hardware tried.
+Details: `docs/POWER_AND_BACKUP.md`.
