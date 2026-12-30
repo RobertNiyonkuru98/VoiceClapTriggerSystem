@@ -16,6 +16,26 @@ export default function DevPanel({ send, state }) {
           Auto-run full flow
         </button>
       </div>
+      {state.connection?.canCut && (
+        <fieldset className="group">
+          <legend className="group-title">Demo: internet</legend>
+          <button type="button" className="btn" onClick={() => send(msg.simNetwork(!state.connection.cut))}>
+            {state.connection.cut ? 'Restore the internet' : 'Cut the internet'}
+          </button>
+        </fieldset>
+      )}
+      {state.power?.simulated && (
+        <fieldset className="group">
+          <legend className="group-title">Demo: power</legend>
+          <div className="actions actions--row">
+            {[['mains', 'Mains power'], ['battery', 'Power cut'], ['battery_low', 'Battery low']].map(([v, label]) => (
+              <button key={v} type="button" className="btn" aria-pressed={state.power.state === v} onClick={() => send(msg.simPower(v))}>
+                {label}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+      )}
       <fieldset className="group">
         <legend className="group-title">Keyword</legend>
         <TextField label="Phrase" value={kw} onChange={(e) => setKw(e.target.value)} />

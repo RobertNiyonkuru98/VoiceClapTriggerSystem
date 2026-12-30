@@ -57,7 +57,7 @@ export default defineConfig({
       command:
         `${python} e2e/fake_node.py --simulate --no-gpio --no-voice --countdown 5 --entry-delay 10 --watch-state e2e/.run/watch.json` +
         ` --ui-port ${DEVICE_WS_PORT} --backend-url ${API} --device-token ${TOKEN}` +
-        ' --config e2e/.run/config.json --spool e2e/.run/spool.jsonl --log-file e2e/.run/events.log',
+        ' --contacts-file e2e/.run/contacts.json --config e2e/.run/config.json --spool e2e/.run/spool.jsonl --log-file e2e/.run/events.log',
       cwd: '..',
       port: DEVICE_WS_PORT,
       env: { PYTHON_DOTENV_DISABLED: '1', PYTHONUNBUFFERED: '1' },

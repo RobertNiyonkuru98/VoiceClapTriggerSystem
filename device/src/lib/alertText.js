@@ -128,3 +128,47 @@ export const helpersText = {
   kind: { trusted: 'Someone you chose', volunteer: 'Community first responder' },
   unofficial: 'Not an official responder.',
 }
+
+// Connection and power, shown above every screen (the spoken copies are in mteas/messages.py).
+export const RESTORED_MS = 20000
+
+export function statusNotices(connection, power, now) {
+  const out = []
+  const recently = (at) => !!at && now - at < RESTORED_MS
+  if (connection?.status === 'lost') {
+    out.push({
+      key: 'lost',
+      tone: 'warn',
+      icon: 'state-saved-offline',
+      title: 'No connection',
+      line: 'HELP still saves your alert. In danger, shout for someone nearby.',
+    })
+  } else if (recently(connection?.restoredAt)) {
+    out.push({ key: 'back', tone: 'calm', icon: 'link-online', title: 'Connection is back', line: '' })
+  }
+  if (power?.state === 'battery') {
+    out.push({ key: 'battery', tone: 'warn', icon: 'power-battery', title: 'Power is off', line: 'Running on battery.' })
+  } else if (power?.state === 'battery_low') {
+    out.push({
+      key: 'battery_low',
+      tone: 'warn',
+      icon: 'power-battery-low',
+      title: 'Battery low',
+      line: 'Connect the power. This device may stop soon.',
+    })
+  } else if (recently(power?.restoredAt)) {
+    out.push({ key: 'mains', tone: 'calm', icon: 'link-online', title: 'Power is back', line: '' })
+  }
+  return out
+}
+
+// The backup text for an alert that did not get through. Never says anyone got it.
+export function backupLines(backup) {
+  if (!backup) return null
+  if (backup.status === 'no_contacts') return { title: 'No backup text', line: 'No one is set to get one.' }
+  if (backup.status === 'failed') return { title: 'Backup text failed', line: 'It could not be sent.' }
+  const names = backup.to.map((p) => p.name).join(', ')
+  return backup.simulated
+    ? { title: 'Demo: no real text sent', line: `A real device would text ${names}.` }
+    : { title: 'Backup text sent', line: `To ${names}. We do not know if they got it.` }
+}

@@ -11,6 +11,7 @@ import DevPanel from './components/DevPanel.jsx'
 import Wizard from './components/Wizard.jsx'
 import Unreachable from './components/Unreachable.jsx'
 import ListeningSign from './components/ListeningSign.jsx'
+import StatusNotices from './components/StatusNotices.jsx'
 import HelpButton from './components/HelpButton.jsx'
 import { PracticeSign } from './components/Practice.jsx'
 import Watch, { DoorAlarm, WatchSign } from './components/Watch.jsx'
@@ -119,6 +120,7 @@ export default function App() {
     <>
       {state.listening && <ListeningSign session={state.listening} send={send} />}
       {state.practice && <PracticeSign practice={state.practice} send={send} />}
+      <StatusNotices connection={state.connection} power={state.power} quiet={state.quiet} compact={inCountdown} />
     </>
   )
 

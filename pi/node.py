@@ -25,15 +25,18 @@ import uuid
 
 from mteas import messages
 from mteas.backend_client import BackendClient
+from mteas.backup import BackupSms, SimulatedGsmModem
 from mteas.configuration import ConfigStore
+from mteas.connection import ConnectionWatch
 from mteas.conversation import Conversation
 from mteas.dispatch import build_dispatch, format_dispatch
-from mteas.emergency_system import SERVICES, EmergencySystem
+from mteas.emergency_system import SERVICES, STATE_CLAP, STATE_MODIFIER, EmergencySystem
 from mteas.event_logger import EventLogger
 from mteas.followup import FINAL, FOLLOW_S, AlertFollower
 from mteas.keyword_detector import KeywordDetector
 from mteas.listener import Listener
 from mteas.live_listen import LiveListen
+from mteas.power import POLL_S as POWER_POLL_S, BrokenPower, GpioPower, PowerMonitor, SimPower
 from mteas.practice import Practice
 from mteas.voice import QuietVoice, SilentVoice, Voice
 from mteas.watch import TICK_S, BrokenDoor, GpioDoor, SimDoor, Watch
@@ -43,11 +46,13 @@ log = logging.getLogger("mteas.node")
 # A second or two of holding, so that a knock or a passing elbow does nothing.
 HELP_HOLD_S = 2.0           # HELP button held this long leaves practice and sends
 SILENT_HOLD_S = 1.5         # the silent button must be held this long at all
+CONTACTS_EVERY_S = 600.0    # how often the backup numbers are copied from the server
 
 
 class Node:
     def __init__(self, store: ConfigStore, client: BackendClient, voice, log_path: str,
-                 door=None, watch_path: str | None = None):
+                 door=None, watch_path: str | None = None, power=None,
+                 contacts_path: str | None = None, modem=None):
         self.store = store
         self.cfg = store.current
         self.client = client
@@ -77,6 +82,18 @@ class Node:
         client.listen_allowed = self.live.available
         client.on_delivered = self._on_delivered
         client.on_rejected = self._on_rejected
+        self.connection = ConnectionWatch()
+        self.connection.on_change(self._on_connection)
+        self.power = PowerMonitor(power)
+        self.power.on_change(self._on_power)
+        client.power_state = lambda: self.power.state if self.power.state != "unknown" else None
+        self.backup = BackupSms(modem or SimulatedGsmModem(), contacts_path,
+                                token=lambda: self.client.device_token)
+        client.on_people = lambda people: self.backup.remember(people=people)
+        self.status_sinks: list = []           # connection and power frames (UI bridge)
+        self.sim_network = False               # demo: the screen may cut the internet
+        self._beat_now = threading.Event()     # send a heartbeat without waiting
+        self._contacts_due = 0.0
         logger = EventLogger(log_path)
         kd = KeywordDetector(self.cfg.keyword, self.cfg.speech_engine)
         self.system = EmergencySystem(store, logger, keyword_detector=kd)
@@ -88,11 +105,97 @@ class Node:
         self.listener_hooks: dict = {}         # optional observation callbacks (UI bridge fills it)
         self.serve_ui = False                  # True when the UI bridge is up (set by main)
         self.flush_interval = 30.0
-        self.heartbeat_interval = 60.0
+        self.heartbeat_interval = 15.0         # a lost connection is noticed within ~20 s
 
     def _say(self, text: str, interrupt: bool = True) -> None:
         self.conversation.interrupt()          # status speech comes before questions
         self.voice.speak(text, interrupt=interrupt)
+
+    # ------------------------------------------------- connection and power
+    def connection_frame(self) -> dict:
+        return {"type": "connection", "status": self.connection.status,
+                "can_cut": self.sim_network,
+                "cut": getattr(self.client, "cut", False) is True}
+
+    def _status(self, frame: dict) -> None:
+        for sink in list(self.status_sinks):
+            sink(frame)
+
+    def _on_connection(self, status: str, previous) -> None:
+        self._status(self.connection_frame())
+        if status == "lost":
+            # an alert saved just now has already been said as "no connection"
+            self._announce(messages.CONNECTION_LOST,
+                           lambda: self.connection.status == "lost"
+                           and (self.follower.snapshot() or {}).get("status") != "queued")
+        else:
+            self._contacts_due = 0.0
+            self._beat_now.set()
+            if previous == "lost":
+                threading.Thread(target=self._flush_now, daemon=True).start()   # send what waited
+                self._announce(messages.CONNECTION_BACK, lambda: self.connection.status == "ok")
+
+    def _on_power(self, state: str, previous: str) -> None:
+        self._status(self.power.frame())
+        self._beat_now.set()                   # responders should know at once
+        line = {"battery": messages.ON_BATTERY, "battery_low": messages.BATTERY_LOW}.get(state)
+        if state == "mains" and previous in ("battery", "battery_low"):
+            line = messages.POWER_BACK
+        if line:
+            self._announce(line, lambda: self.power.state == state)
+
+    def _busy_listening(self) -> bool:
+        """Someone is in the middle of raising or rehearsing an alert: do not talk over it."""
+        return (self.system.alert.is_active() or self.practice.active
+                or self.system.state in (STATE_CLAP, STATE_MODIFIER))
+
+    def _announce(self, line: str, still_true) -> None:
+        def run():
+            while self._busy_listening():
+                if self.stop_event.wait(0.5):
+                    return
+            if still_true():
+                self.voice.speak(line, interrupt=False)
+        threading.Thread(target=run, daemon=True).start()
+
+    def set_network_cut(self, cut: bool) -> bool:
+        """Demo only (--sim-network): behave as if the internet were gone."""
+        if not self.sim_network:
+            return False
+        self.client.cut = bool(cut)
+        self._beat_now.set()
+        self._status(self.connection_frame())
+        return True
+
+    def refresh_contacts(self) -> None:
+        """Copy the household's name and trusted numbers while the server is there."""
+        if not hasattr(self.client, "household_people"):
+            return
+        ok, info, _text, _code = self.client.whoami()
+        if ok:
+            self.backup.remember(household=(info or {}).get("household_name"))
+            self.client.household_people()          # the on_people hook stores them
+
+    def beat(self) -> bool:
+        """One heartbeat. False only if the server could not be reached."""
+        ok, msg, retryable = self.client.heartbeat()
+        reachable = ok or not retryable             # "unknown token" is an answer too
+        self.connection.report(reachable)
+        if ok and time.monotonic() >= self._contacts_due:
+            self._contacts_due = time.monotonic() + CONTACTS_EVERY_S
+            try:
+                self.refresh_contacts()
+            except Exception:
+                log.exception("could not copy the backup contacts")
+        return ok
+
+    def _backup(self, payload: dict) -> None:
+        """The alert did not reach the server: tell the trusted people another way."""
+        key = payload.get("client_event_id")
+        door = str(payload.get("keyword", "")).startswith("door:")
+        result = self.backup.alert(key, payload.get("category"), door)
+        if result:
+            self.follower.backup(key, result)
 
     # ---------------------------------------------------------- quiet mode
     @property
@@ -313,6 +416,16 @@ class Node:
             elif alert:
                 self.follower.failed(key)
             (log.info if ok else log.error)("backend: %s", msg)
+            if ok:
+                self.connection.report(True)
+            elif retryable:
+                self.connection.report(False, certain=True)
+            # kept for later = it did not get there. Refused for good = the server was reached.
+            if alert and not ok and (retryable or "saved offline" in msg):
+                try:
+                    self._backup(payload)
+                except Exception:
+                    log.exception("backup text failed")
         t = threading.Thread(target=run, daemon=True)
         self._posts = [p for p in self._posts if p.is_alive()] + [t]
         t.start()
@@ -363,26 +476,42 @@ class Node:
             except Exception:
                 log.exception("door watch failed")
 
+    def _flush_now(self) -> None:
+        try:                          # a bad spool/network must never kill the caller
+            sent = self.client.flush_spool()
+            if sent:
+                log.info("re-sent %d spooled alert(s)", sent)
+        except Exception:
+            log.exception("spool flush failed - will retry")
+
     def _spool_flusher(self) -> None:
         while not self.stop_event.wait(self.flush_interval):
-            try:                      # a bad spool/network must never kill this thread
-                sent = self.client.flush_spool()
-                if sent:
-                    log.info("re-sent %d spooled alert(s)", sent)
-            except Exception:
-                log.exception("spool flush failed - will retry")
+            self._flush_now()
 
     def _heartbeat(self) -> None:
         was_ok = None
-        while True:
+        while not self.stop_event.is_set():
+            self._beat_now.clear()
             try:
-                ok, msg, _ = self.client.heartbeat()
-                if ok != was_ok:                  # log only on change, not every minute
-                    (log.info if ok else log.warning)("heartbeat: %s", msg)
+                ok = self.beat()
+                if ok != was_ok:                  # log only on change, not every time
+                    (log.info if ok else log.warning)("heartbeat: %s",
+                                                      "ok" if ok else "no answer or refused")
                     was_ok = ok
             except Exception:
                 log.exception("heartbeat failed - will retry")
-            if self.stop_event.wait(self.heartbeat_interval):
+            wait = self.heartbeat_interval
+            if self.connection.fails:             # ask again soon, to be sure either way
+                wait = min(wait, 5.0)
+            end = time.monotonic() + wait
+            while time.monotonic() < end and not self._beat_now.is_set():
+                if self.stop_event.wait(0.5):
+                    return
+
+    def _power_watcher(self) -> None:
+        while not self.stop_event.is_set():
+            self.power.tick()
+            if self.stop_event.wait(POWER_POLL_S):
                 return
 
     def _setup_gpio(self, cancel_pin: int | None, led_pin: int | None,
@@ -477,8 +606,10 @@ class Node:
         threading.Thread(target=self._ticker, daemon=True).start()
         threading.Thread(target=self._watcher, daemon=True).start()
         threading.Thread(target=self._spool_flusher, daemon=True).start()
-        if not simulate:
+        if not simulate or self.serve_ui:     # not for the one-shot scripted run
             threading.Thread(target=self._heartbeat, daemon=True).start()
+        if self.power.fitted:
+            threading.Thread(target=self._power_watcher, daemon=True).start()
         if sys.stdin and sys.stdin.isatty():
             threading.Thread(target=self._stdin_cancel, daemon=True).start()
 
@@ -539,6 +670,23 @@ def open_door(door_pin: int | None, check_pin: int | None, simulated: bool):
     return GpioDoor(contact, check)
 
 
+def open_power(mains_pin: int | None, low_pin: int | None, simulated: bool,
+               mains_active: int = 1, low_active: int = 0):
+    """A UPS board's signal pins, the demo source, or None (nothing to sense)."""
+    if mains_pin is None:
+        return SimPower() if simulated else None
+    try:
+        from gpiozero import DigitalInputDevice
+        mains = DigitalInputDevice(mains_pin, pull_up=None, active_state=True)
+        low = None if low_pin is None else DigitalInputDevice(low_pin, pull_up=None, active_state=True)
+    except Exception as exc:
+        log.error("power sensor unavailable (%s) - shown as unknown", exc)
+        return BrokenPower()
+    log.info("mains sense on GPIO %d%s", mains_pin,
+             "" if low_pin is None else f", battery low on GPIO {low_pin}")
+    return GpioPower(mains, low, mains_active, low_active)
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="MTEAS wall node")
     ap.add_argument("--config", default=os.environ.get("MTEAS_CONFIG", "mteas_config.json"))
@@ -558,6 +706,19 @@ def main(argv=None) -> int:
                     help="demo: a door that is opened from the screen (also with --simulate)")
     ap.add_argument("--watch-state", default="mteas_watch.json",
                     help="file that keeps the watch on over a restart")
+    ap.add_argument("--mains-pin", type=int,
+                    help="BCM GPIO of a UPS board's 'mains present' signal (see docs/POWER_AND_BACKUP.md)")
+    ap.add_argument("--battery-low-pin", type=int, help="BCM GPIO of the UPS board's 'battery low' signal")
+    ap.add_argument("--mains-active", type=int, choices=(0, 1), default=1,
+                    help="pin level that means mains is present (default 1)")
+    ap.add_argument("--battery-low-active", type=int, choices=(0, 1), default=0,
+                    help="pin level that means the battery is low (default 0)")
+    ap.add_argument("--sim-power", action="store_true",
+                    help="demo: power cuts chosen on the screen (also with --simulate)")
+    ap.add_argument("--sim-network", action="store_true",
+                    help="demo: the screen may cut the internet (also with --simulate)")
+    ap.add_argument("--contacts-file", default="mteas_contacts.json",
+                    help="file that keeps the backup text numbers on the device")
     ap.add_argument("--entry-delay", type=int, help="override the door warning seconds")
     ap.add_argument("--exit-delay", type=int, help="override the seconds to go out when arming Away")
     ap.add_argument("--countdown", type=int, help="override countdown seconds")
@@ -595,7 +756,12 @@ def main(argv=None) -> int:
     voice = SilentVoice() if silent else Voice(lambda: cfg.voice_language)
     door = open_door(None if args.no_gpio else args.door_pin, args.door_check_pin,
                      args.sim_door or (args.simulate and args.door_pin is None))
-    node = Node(store, client, voice, args.log_file, door=door, watch_path=args.watch_state)
+    power = open_power(None if args.no_gpio else args.mains_pin, args.battery_low_pin,
+                       args.sim_power or (args.simulate and args.mains_pin is None),
+                       args.mains_active, args.battery_low_active)
+    node = Node(store, client, voice, args.log_file, door=door, watch_path=args.watch_state,
+                power=power, contacts_path=args.contacts_file)
+    node.sim_network = args.sim_network or args.simulate
     node.simulate = args.simulate
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: node.stop_event.set())

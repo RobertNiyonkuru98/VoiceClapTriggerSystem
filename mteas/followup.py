@@ -61,6 +61,8 @@ class AlertFollower:
             msg["source"] = a["source"]
         if a.get("people"):             # trusted people and volunteers, never responders
             msg["people"] = a["people"]
+        if a.get("backup"):             # the backup text for an alert that did not get through
+            msg["backup"] = a["backup"]
         return msg
 
     def snapshot(self) -> Optional[dict]:
@@ -116,6 +118,22 @@ class AlertFollower:
             a = self._cur
             if a is not None and a["key"] == key and a["status"] in allowed:
                 self._set(status, line)
+
+    def backup(self, key: str, result: dict) -> None:
+        """A backup text was tried for this alert. The status is not touched."""
+        status = result.get("status")
+        # with no one set up there is nothing to say aloud: the screen shows it
+        line = (None if status == "no_contacts"
+                else messages.BACKUP_FAILED if status != "sent"
+                else messages.BACKUP_DEMO if result.get("simulated") else messages.BACKUP_SENT)
+        with self._lock:
+            a = self._cur
+            if a is None or a["key"] != key:
+                return
+            a["backup"] = result
+            if line:
+                self.say(line, interrupt=False)
+            self._publish(self._msg(a))
 
     def cancelled(self) -> Optional[dict]:
         """A countdown was cancelled. Returns the frame of an earlier alert that

@@ -24,6 +24,20 @@ FALSE_ALARM_BY_OTHERS = ("This alert was marked as a false alarm. "
 FALSE_ALARM_FAILED = "Could not mark it as a false alarm."
 RESOLVED = "This alert is closed."
 TEST_MODE = "Test mode. Nothing was sent."
+
+# -- connection and power: said once, when it changes ---------------------------
+CONNECTION_LOST = ("No connection to the help centre. The HELP button still saves your alert. "
+                   "If you are in danger, shout for someone nearby.")
+CONNECTION_BACK = "The connection is back."
+ON_BATTERY = "The power is off. The device is running on its battery."
+BATTERY_LOW = "The battery is low. The device may stop soon. Connect the power."
+POWER_BACK = "The power is back."
+
+# -- backup text message: never say that anyone received it ---------------------
+BACKUP_SENT = ("A backup text was sent to the people you chose. "
+               "We do not know if they got it.")
+BACKUP_DEMO = "This is a demo of the backup text. No real text message was sent."
+BACKUP_FAILED = "The backup text could not be sent."
 LISTENING = "A responder can hear you."
 VOICE_OFF = "Voice triggers are off. Please use the help button."
 SAY_MODIFIER = "Speak the modifier word now, or stay silent."
@@ -135,6 +149,14 @@ VOICE_LINES = {
     "false_alarm_failed": FALSE_ALARM_FAILED,
     "resolved": RESOLVED,
     "test_mode": TEST_MODE,
+    "connection_lost": CONNECTION_LOST,
+    "connection_back": CONNECTION_BACK,
+    "on_battery": ON_BATTERY,
+    "battery_low": BATTERY_LOW,
+    "power_back": POWER_BACK,
+    "backup_sent": BACKUP_SENT,
+    "backup_demo": BACKUP_DEMO,
+    "backup_failed": BACKUP_FAILED,
     "accepted": accepted(),
     "accepted_police": accepted("Police"),
     "accepted_health": accepted("Health"),

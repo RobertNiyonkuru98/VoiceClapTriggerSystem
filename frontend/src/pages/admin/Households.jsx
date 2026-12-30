@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import axios from 'axios';
 import { PlusCircle, Pencil, QrCode, Trash2 } from 'lucide-react';
 import QRCode from 'qrcode';
+import DeviceState from '../../components/DeviceState';
 import Icon from '../../components/Icon';
 import StateNote from '../../components/StateNote';
 import { useNavigate } from 'react-router-dom';
@@ -114,6 +115,7 @@ export default function Households() {
 
   const ago = (s) => (s == null ? 'never seen' : s < 90 ? `${s}s ago` : s < 5400 ? `${Math.round(s / 60)} min ago` : `${Math.round(s / 3600)} h ago`);
   const online = households.filter(h => h.status === 'online').length;
+  const onBattery = households.filter(h => h.power === 'battery' || h.power === 'battery_low').length;
 
   const handleDelete = async (id) => {
     if (!window.confirm('Remove this household? Its past events will be kept but unlinked.')) return;
@@ -136,7 +138,7 @@ export default function Households() {
       <div className="page-head">
         <div>
           <h1>Registered Households</h1>
-          {households.length > 0 && <p className="muted">{online} of {households.length} devices online</p>}
+          {households.length > 0 && <p className="muted">{online} of {households.length} devices online{onBattery > 0 && `, ${onBattery} on battery`}</p>}
         </div>
         <button type="button" className="btn btn-primary" onClick={() => navigate('/signup/household')}>
           <PlusCircle size={20} aria-hidden="true" /> Add New Household
@@ -181,6 +183,7 @@ export default function Households() {
                         {h.status === 'online' ? 'Online' : h.status === 'never' ? 'Never seen' : 'Device silent'}
                       </span>
                       {h.seconds_since_seen != null && <div className="muted">{ago(h.seconds_since_seen)}</div>}
+                      {h.power && h.power !== 'mains' && <div><DeviceState device={{ power: h.power }} /></div>}
                     </td>
                     <td data-label="Actions">
                       <div className="row">
