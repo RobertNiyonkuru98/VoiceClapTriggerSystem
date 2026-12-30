@@ -25,7 +25,7 @@ function audio(seconds, claps = [], { noise = 40, loud = 20000, clapS = 0.04 } =
 
 test('claps are counted over the calibrated room noise', () => {
   const threshold = suggestThreshold(audio(1))
-  assert.equal(threshold, 300)
+  assert.equal(threshold, 700)
   assert.equal(countClaps(audio(5), threshold), 0)
   assert.equal(countClaps(audio(5, [1]), threshold), 1)
   assert.equal(countClaps(audio(5, [1, 1.6]), threshold), 2)
@@ -36,10 +36,21 @@ test('claps are counted over the calibrated room noise', () => {
 
 test('a noisy room raises the threshold, within limits', () => {
   const threshold = suggestThreshold(audio(1, [], { noise: 600 }))
-  assert.ok(threshold > 900 && threshold < 1200, String(threshold))
+  assert.ok(threshold >= 900 && threshold < 1500, String(threshold))
   assert.equal(countClaps(audio(5, [1, 2], { noise: 600 }), threshold), 2)
   assert.equal(suggestThreshold([9000]), 3000)
-  assert.equal(suggestThreshold([]), 300)
+  assert.equal(suggestThreshold([]), 700)
+})
+
+test('a tap while the room is measured does not hide later claps', () => {
+  // the first try on a real phone: mostly quiet, a few very loud values
+  const room = [...Array(36).fill(55), 1560, 1274, 1177, 1055, 864, 700, 300]
+  const threshold = suggestThreshold(room)
+  assert.equal(threshold, 700)
+  const claps = [...Array(20).fill(55), 2400, 1500, 900, ...Array(30).fill(55), 2100, 1400, 800, ...Array(20).fill(55)]
+  assert.equal(countClaps(claps, threshold), 2)
+  const speech = [...Array(20).fill(55), 437, 410, 352, 626, 487, 460, ...Array(20).fill(55)]
+  assert.equal(countClaps(speech, threshold), 0)
 })
 
 test('words and the clap map are the engine’s', () => {

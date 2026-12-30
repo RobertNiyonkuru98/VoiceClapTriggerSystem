@@ -20,11 +20,15 @@ const GENERIC = ['help', 'emergency'] // routed to health, but they name no serv
 
 export const keywordHeard = (phrase) => !!phrase && phrase.includes(KEYWORD)
 
-export function suggestThreshold(ambient, factor = 3.5, min = 300, max = 3000) {
+// The level a sound must pass to count as a clap. Measured on a TECNO Spark 10C: a quiet room
+// is about 50, speech up to about 500, claps at 30 cm 1000 to 2200 (after smoothing).
+// The middle value of the room sample is used, so a tap or a cough while it is taken can not
+// lift the level above the claps; and the level stays under them unless the room itself is loud.
+export function suggestThreshold(ambient, factor = 8, min = 700, max = 900) {
   if (!ambient.length) return min
   const ordered = [...ambient].sort((a, b) => a - b)
-  const p95 = ordered[Math.min(ordered.length - 1, Math.floor(0.95 * ordered.length))]
-  return Math.floor(Math.min(Math.max(p95 * factor, min), max))
+  const room = ordered[Math.floor(ordered.length / 2)]
+  return Math.floor(Math.min(Math.max(Math.min(Math.max(room * factor, min), max), room * 2), 3000))
 }
 
 // One clap = one run of loud blocks; runs closer than the refractory gap are one.
