@@ -90,7 +90,7 @@ export const HELP_THRICE = {
   on: 'Turn off HELP three times',
   explain:
     'For someone whose hands are tied or hurt. Off unless you turn it on here. When it is on, saying HELP three times within 15 seconds starts the countdown with no claps. HELP followed by claps works as before.',
-  risk: 'More false alarms are possible. No claps are checked, so a person nearby, a child playing, a television, a radio or a film saying "help" three times can start an alert. If nobody presses STOP before the countdown ends, it is sent. If no service is named, it goes to police, health and fire.',
+  risk: 'More false alarms are possible. No claps are checked, so a person nearby, a child playing, a television, a radio or a film saying "help" three times can start an alert. So can a similar word said over and over, such as "held" or "health". If nobody presses STOP before the countdown ends, it is sent. If no service is named, it goes to police, health and fire.',
   confirm: 'Yes, turn it on',
   cancel: 'No, keep it off',
 }

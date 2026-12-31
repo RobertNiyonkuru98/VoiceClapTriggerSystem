@@ -223,6 +223,14 @@ For tied or injured hands. Home device (`mteas/listener.py`) and Android app (`m
 or a film saying "help" three times within 15 seconds starts a countdown, and if nobody stops it, all
 services are alerted. The HELPs need not be consecutive words. The countdown is the only guard.
 
+Measured with a robot voice (`mobile/test/hearing/`, app rules; in brackets the open reading alone, as
+the home device uses): "help help help" reached three in one recording 76 of 96 times (76). A similar
+word said three times did so 13 of 45 times (10), mostly "held held held" and "health health health"
+(4 of 5 each); "go to hell" sentences 3 of 5. None of 116 unrelated sentences, 105 single similar words
+or 6 noise recordings did. Ordinary talk with "help" in it gave no three in one recording (20
+recordings, 20 HELPs), but such HELPs add up across 15 seconds. A person in a room has not been
+measured.
+
 ## Privacy rules
 
 1. Audio is not recorded or stored. With the default offline engine it never leaves the device, except
