@@ -53,12 +53,7 @@ Switch to the **Dashboard** tab and click **Start Listening**. The mic is now ac
 
 In a browser, go to `https://voice-clap-trigger-system.vercel.app` and log in with the credentials below:
 
-| Dashboard | Username | Password |
-|---|---|---|
-| Responder (Health) | `responder_health` | `health123` |
-| Responder (Fire) | `responder_fire` | `fire123` |
-| Responder (Police) | `responder_police` | `police123` |
-| System Administrator | `admin` | `admin123` |
+Sign-in details are not published here. Ask the project owner for an account.
 
 ---
 
@@ -170,12 +165,7 @@ On first launch:
 
 These are seeded automatically on the first backend startup **when `ENV` is not `production`**. In production only `admin` is seeded (see `MTEAS_ADMIN_PASSWORD` / `MTEAS_SEED_DEMO` below):
 
-| Username | Password | Role |
-|---|---|---|
-| `admin` | `admin123` | System Administrator |
-| `responder_health` | `health123` | Health / Medical Responder |
-| `responder_fire` | `fire123` | Fire Responder |
-| `responder_police` | `police123` | Police / Security Responder |
+Sign-in details are not published here. Ask the project owner for an account.
 
 A seed household is also created: **"Test Home (Rwanda)"** : device token `dev_kigali_123` : pre-loaded into `mteas_config.json` if you want to skip the signup flow.
 
@@ -184,9 +174,9 @@ A seed household is also created: **"Test Home (Rwanda)"** : device token `dev_k
 ## Demo Flow
 
 1. **Start** the backend (`uvicorn`) and frontend (`npm run dev`).
-2. Open http://localhost:5173 in a browser, log in as **`responder_fire`** / `fire123`.
+2. Open http://localhost:5173 in a browser, log in as **`responder_fire`**.
 3. The Responder CAD terminal shows a live WebSocket badge (green dot).
-4. In a second tab, log in as **`admin`** / `admin123` : see the overview map.
+4. In a second tab, log in as **`admin`** : see the overview map.
 5. Launch `python -m gui.app`.
 6. On the Dashboard, click **Start Listening** : the mic starts monitoring.
 7. Say the keyword (default: *"jesus"*), clap twice, say *"fire"* : then let the countdown complete.
