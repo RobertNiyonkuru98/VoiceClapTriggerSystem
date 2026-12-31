@@ -24,7 +24,11 @@ const NOISE = new Set('a ah hm huh mm oh the uh um'.split(' '))
 export const ALTERNATIVES = 3 // open guesses that may back the service list's word
 export const KEYWORD_GRAMMAR = [KEYWORD, '[unk]']
 export const SERVICE_GRAMMAR = [...Object.values(CATEGORIES).flat(), '[unk]']
-const words = (phrase) => (phrase || '').toLowerCase().split(/\s+/).filter(Boolean)
+// The second reading is only run when the rules can use it: for HELP when the open reading has
+// "hell", for a service when it names none.
+export const HELP_SECOND = { onlyWith: ['hell'] }
+export const SERVICE_SECOND = { unlessWith: Object.values(CATEGORIES).flat() }
+export const words = (phrase) => (phrase || '').toLowerCase().split(/\s+/).filter(Boolean)
 const GENERIC = ['help', 'emergency'] // routed to health, but they name no service
 
 // "HELP three times" (a setting, off unless turned on): this many, this close together.
@@ -73,7 +77,7 @@ export function suggestThreshold(ambient, factor = 8, min = 700, max = 900) {
   return Math.floor(Math.min(Math.max(Math.min(Math.max(room * factor, min), max), room * 2), 3000))
 }
 
-const smoothed = (energies) =>
+export const smoothed = (energies) =>
   energies.map((_, i) => {
     const part = energies.slice(Math.max(0, i - 1), i + 2)
     return part.reduce((a, b) => a + b, 0) / part.length

@@ -18,6 +18,21 @@ Off by default. **This phone → Turn on voice and claps** explains it and asks 
    4 = police.
 4. The same 10 second countdown starts. **STOP** cancels it.
 
+**A recording ends as soon as it has what it needs** (`mobile/src/lib/ending.js`); the old lengths
+(4.5 s for a word, 5 s for claps) are now the longest.
+
+| Waiting for | Ends | Before |
+|---|---|---|
+| HELP | when the recogniser closes the utterance, or no new word for 0.8 s; with "HELP three times" on, at least 1.2 s after a first or second HELP | at 4.5 s |
+| Claps | 1.2 s after the last clap, once there are 2 (a third still counts) | at 5 s |
+| Police, Health, Fire | as for HELP; other words, or "help", wait 1 s for a service word | at 4.5 s |
+
+On synthetic speech the recording ends about 1.0 s after "help" (1.4 s with three times on) and 1.4 s
+after a service word, counted in audio; the phone's own processing comes on top and has not been
+measured. Before, it was whatever was left of the window, about 2 s on average. Talk without HELP,
+and silence, use the whole window. The second reading now runs only when it can change the answer:
+for HELP when the first reading has "hell", for a service when it names none.
+
 **HELP three times** (for tied or injured hands). Off by default; **This phone**, with voice on, turns
 it on after showing the false alarm risk. Three HELPs within 15 seconds, in one utterance or over
 several recordings (the clap recording is then read for words too), start the same countdown with no
@@ -26,8 +41,8 @@ all services. HELP then claps works as before. Words said while the phone is spe
 so wait for it to finish. A television or a person saying "help" three times will trigger it: only
 STOP holds it back. There is no practice mode on the phone.
 
-**How words are heard.** Each recording is read with every English word possible; if anything was
-said, it is read a second time with a short list (a Vosk grammar) to choose from.
+**How words are heard.** Each recording is read with every English word possible; if that leaves the
+answer open, it is read a second time with a short list (a Vosk grammar) to choose from.
 
 - **HELP** counts if the first reading has "help", or has "hell" (how a quiet or clipped "help" was
   often written on a real phone) **and** the second reading agrees it is "help".

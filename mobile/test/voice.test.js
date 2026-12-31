@@ -98,7 +98,8 @@ function run(script, { during = {}, blocked = () => false } = {}) {
     const ears = {
       open: async () => {},
       close: async () => {},
-      capture: async ({ ms, recognise, grammar, alternatives }) => {
+      capture: async ({ ms, recognise, grammar, alternatives, until }) => {
+        assert.equal(typeof until, recognise || ms === 5000 ? 'function' : 'undefined')
         const n = captures.length
         captures.push({ ms, recognise, grammar, alternatives })
         during[n]?.(speech)
