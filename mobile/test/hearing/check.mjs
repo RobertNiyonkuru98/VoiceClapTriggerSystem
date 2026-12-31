@@ -26,22 +26,24 @@ floor(count(pick('keyword', 'sentence'), now) === 0, 'an unrelated sentence trig
 floor(count(pick('keyword', 'noise'), now) === 0, 'noise triggers HELP')
 
 console.log('Service window: the service taken (now | open reading alone)')
-const service = (h, listed) => classify(servicePhrase(h.text, listed ? h.listed : ''))
+const service = (h, listed) => classify(servicePhrase(h.text, listed ? h.listed : '', h.guesses))
 for (const condition of ['clear', 'quiet', 'noisy']) {
   const list = pick('service', 'asked', condition)
   const right = (l) => count(list, (h) => service(h, l) === h.want)
   const wrong = (l) => count(list, (h) => service(h, l) && service(h, l) !== h.want)
   console.log(`  asked, ${condition}: right ${right(true)} | ${right(false)}, wrong ${wrong(true)} | ${wrong(false)} of ${list.length}`)
-  floor(right(true) >= 0.85 * list.length, `service words missed (${condition})`)
+  floor(right(true) >= 0.55 * list.length && right(true) > right(false), `service words missed (${condition})`)
   floor(wrong(true) === 0, `wrong service (${condition})`)
 }
-for (const kind of ['word', 'sentence', 'noise']) {
+for (const kind of ['word', 'held', 'sentence', 'noise']) {
   const list = pick('service', kind)
   console.log(
     `  unrelated ${kind}: named a service ${count(list, (h) => service(h, true))} | ${count(list, (h) => service(h, false))}` +
-      `, silence ${count(list, (h) => understood(servicePhrase(h.text, h.listed)) && !service(h, true))} of ${list.length}`,
+      `, silence ${count(list, (h) => understood(servicePhrase(h.text, h.listed, h.guesses)) && !service(h, true))} of ${list.length}`,
   )
 }
+const single = [...pick('service', 'word'), ...pick('service', 'held')]
+floor(count(single, (h) => service(h, true)) <= 0.08 * single.length, 'unrelated words name a service')
 floor(count(pick('service', 'sentence'), (h) => service(h, true)) <= 2, 'unrelated sentences name a service')
 floor(count(pick('service', 'noise'), (h) => service(h, true)) === 0, 'noise names a service')
 

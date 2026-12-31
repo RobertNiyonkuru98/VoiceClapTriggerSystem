@@ -98,9 +98,9 @@ function run(script, { during = {}, blocked = () => false } = {}) {
     const ears = {
       open: async () => {},
       close: async () => {},
-      capture: async ({ ms, recognise, grammar }) => {
+      capture: async ({ ms, recognise, grammar, alternatives }) => {
         const n = captures.length
-        captures.push({ ms, recognise, grammar })
+        captures.push({ ms, recognise, grammar, alternatives })
         during[n]?.(speech)
         if (n >= script.length) {
           listener.stop()
@@ -109,7 +109,7 @@ function run(script, { during = {}, blocked = () => false } = {}) {
         }
         const s = script[n]
         const energies = s.energies ?? (s.claps ? audio(5, s.claps) : audio(s.noise ? 4 : 2, [], { noise: s.noise }))
-        return { energies, text: s.text ?? '', listed: s.listed ?? '' }
+        return { energies, text: s.text ?? '', listed: s.listed ?? '', guesses: s.guesses ?? [] }
       },
     }
     listener = createVoiceListener({
@@ -133,10 +133,10 @@ test('word, claps, service word', async () => {
   const r = await run([room, help, two, { text: 'fire' }])
   assert.deepEqual(r.alerts, [{ clapCount: 2, category: 'fire', word: 'fire', named: true }])
   assert.deepEqual(r.captures.slice(0, 4), [
-    { ms: 1500, recognise: false, grammar: undefined },
-    { ms: 4500, recognise: true, grammar: KEYWORD_GRAMMAR },
-    { ms: 5000, recognise: false, grammar: undefined },
-    { ms: 4500, recognise: true, grammar: SERVICE_GRAMMAR },
+    { ms: 1500, recognise: false, grammar: undefined, alternatives: undefined },
+    { ms: 4500, recognise: true, grammar: KEYWORD_GRAMMAR, alternatives: undefined },
+    { ms: 5000, recognise: false, grammar: undefined, alternatives: undefined },
+    { ms: 4500, recognise: true, grammar: SERVICE_GRAMMAR, alternatives: 3 },
   ])
 })
 
@@ -214,7 +214,8 @@ test('"hell" is HELP only when the short list agrees', () => {
 })
 
 test('the short list names a service only for words the open reading could not', () => {
-  assert.equal(servicePhrase('please', 'police'), 'police')
+  assert.equal(servicePhrase('please', 'police', ['please', 'police']), 'police')
+  assert.equal(servicePhrase('tired', 'fire', ['tired', 'tyre']), 'tired', 'no guess backs it')
   assert.equal(servicePhrase('fire', 'police'), 'fire')
   assert.equal(servicePhrase('', 'hurt'), '')
   assert.equal(servicePhrase('huh', 'hurt'), 'huh', 'a noise is still silence')
@@ -224,7 +225,7 @@ test('the short list names a service only for words the open reading could not',
 })
 
 test('a clipped "help" starts an attempt, and "please" is understood as police', async () => {
-  const r = await run([room, { text: 'hell', listed: 'help' }, two, { text: 'please', listed: 'police' }])
+  const r = await run([room, { text: 'hell', listed: 'help' }, two, { text: 'please', listed: 'police', guesses: ['police'] }])
   assert.deepEqual(r.alerts, [{ clapCount: 2, category: 'danger', word: 'police', named: true }])
   assert.deepEqual((await run([room, { text: 'hell', listed: '[unk]' }, two])).alerts, [])
 })

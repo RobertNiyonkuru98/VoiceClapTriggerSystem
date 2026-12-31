@@ -19,8 +19,11 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import org.json.JSONArray;
 import org.json.JSONObject;
 import org.vosk.LibVosk;
 import org.vosk.LogLevel;
@@ -78,6 +81,7 @@ public class EarsPlugin extends Plugin {
         final int ms = Math.min(Math.max(call.getInt("ms", 1000), 100), 10000);
         final boolean recognise = Boolean.TRUE.equals(call.getBoolean("recognise", false));
         final JSArray grammar = call.getArray("grammar"); // a short word list for a second reading
+        final int alternatives = call.getInt("alternatives", 0); // open guesses wanted as well
         final int mine = session;
         worker.execute(() -> {
             if (mic == null || mine != session) {
@@ -112,11 +116,14 @@ public class EarsPlugin extends Plugin {
                 }
                 if (recognizer != null) append(text, recognizer.getFinalResult());
                 // only if words were heard: a quiet room costs one reading, not two
-                String listed = audio == null || text.toString().trim().isEmpty() ? "" : readAgain(audio, length, grammar);
+                boolean again = audio != null && !text.toString().trim().isEmpty();
+                String listed = again ? readAgain(audio, length, grammar) : "";
+                JSArray guesses = again && alternatives > 0 ? guesses(audio, length, alternatives) : new JSArray();
                 JSObject result = new JSObject();
                 result.put("energies", energies);
                 result.put("text", text.toString().trim());
                 result.put("listed", listed);
+                result.put("guesses", guesses);
                 call.resolve(result);
             } catch (Throwable e) {
                 release();
@@ -150,15 +157,38 @@ public class EarsPlugin extends Plugin {
     private String readAgain(short[] audio, int length, JSArray grammar) throws IOException {
         try (Recognizer recognizer = new Recognizer(model, (float) RATE, grammar.toString())) {
             StringBuilder text = new StringBuilder();
-            short[] block = new short[BLOCK];
-            for (int at = 0; at < length; at += BLOCK) {
-                int n = Math.min(BLOCK, length - at);
-                System.arraycopy(audio, at, block, 0, n);
-                if (recognizer.acceptWaveForm(block, n)) append(text, recognizer.getResult());
-            }
-            append(text, recognizer.getFinalResult());
+            for (String result : feed(recognizer, audio, length)) append(text, result);
             return text.toString().trim();
         }
+    }
+
+    /** The open reading's best few guesses at what the recording said. */
+    private JSArray guesses(short[] audio, int length, int most) throws IOException {
+        try (Recognizer recognizer = new Recognizer(model, (float) RATE)) {
+            recognizer.setMaxAlternatives(most);
+            JSArray guesses = new JSArray();
+            for (String result : feed(recognizer, audio, length)) {
+                JSONArray found = new JSONObject(result).optJSONArray("alternatives");
+                for (int i = 0; found != null && i < found.length(); i++) {
+                    guesses.put(found.getJSONObject(i).optString("text").trim());
+                }
+            }
+            return guesses;
+        } catch (org.json.JSONException e) {
+            return new JSArray(); // then the list's word is not backed
+        }
+    }
+
+    private static List<String> feed(Recognizer recognizer, short[] audio, int length) {
+        List<String> results = new ArrayList<>();
+        short[] block = new short[BLOCK];
+        for (int at = 0; at < length; at += BLOCK) {
+            int n = Math.min(BLOCK, length - at);
+            System.arraycopy(audio, at, block, 0, n);
+            if (recognizer.acceptWaveForm(block, n)) results.add(recognizer.getResult());
+        }
+        results.add(recognizer.getFinalResult());
+        return results;
     }
 
     private static void append(StringBuilder text, String json) {

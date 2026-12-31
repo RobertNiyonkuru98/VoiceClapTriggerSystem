@@ -23,15 +23,15 @@ said, it is read a second time with a short list (a Vosk grammar) to choose from
 
 - **HELP** counts if the first reading has "help", or has "hell" (how a quiet or clipped "help" was
   often written on a real phone) **and** the second reading agrees it is "help".
-- A **service word** comes from the first reading. If that heard words it can not name ("please" for
-  police), one or two words from the list are taken.
+- A **service word** comes from the first reading. If that heard words it can not name, one or two
+  words from the list are taken, only if one is also among the first reading's three best guesses.
 
 The list is never trusted alone. With only "help" to choose from, the recogniser read "hen", "shelf"
 and "go to hell" as "help"; accepting every "hell" without the second reading let a sentence through.
 Words that sound like "help" ("hell", "held") can still be taken as HELP: then 2 claps are still
-needed, and the countdown can be stopped. The short list makes service words far easier to
-hear and also easier to mistake: a single unrelated word said at that moment ("hire" for fire) can
-choose a service. `mobile/test/hearing/` runs synthetic speech through the
+needed, and the countdown can be stopped. An unrelated word said at that moment
+can still sometimes choose a service ("lease" for police).
+`mobile/test/hearing/` runs synthetic speech through the
 same model in CI and prints the counts.
 
 The first half second after the microphone opens is ignored (its start-up is loud), and the clap level

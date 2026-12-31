@@ -21,6 +21,7 @@ const NOISE = new Set('a ah hm huh mm oh the uh um'.split(' '))
 // Short word lists for a second reading of the same recording (Vosk grammars; [unk] = any other
 // word). Alone they are far too eager - with only "help" to choose from, "hen" and "shelf" are
 // read as "help" - so they only ever confirm what the open reading half heard.
+export const ALTERNATIVES = 3 // open guesses that may back the service list's word
 export const KEYWORD_GRAMMAR = [KEYWORD, '[unk]']
 export const SERVICE_GRAMMAR = [...Object.values(CATEGORIES).flat(), '[unk]']
 const words = (phrase) => (phrase || '').toLowerCase().split(/\s+/).filter(Boolean)
@@ -32,11 +33,13 @@ export const keywordHeard = (open, listed = '') =>
   words(open).some((w) => w.includes(KEYWORD)) || (words(open).includes('hell') && words(listed).includes(KEYWORD))
 
 // The service word of a recording. The open reading wins. If words were said that it can not
-// name ("please" for police), the list's one or two words are taken, but never out of a sentence.
-export function servicePhrase(open, listed = '') {
+// name, the list's one or two words are taken: never out of a sentence, and only if one of them
+// is also among the open reading's own best guesses (without that, "tired" chose the fire service).
+export function servicePhrase(open, listed = '', guesses = []) {
   if (classify(open) || !words(open).some((w) => !NOISE.has(w))) return open || ''
   const picked = words(listed)
-  return picked.length <= 2 && classify(listed) && !picked.includes('[unk]') ? listed : open
+  const backed = picked.some((w) => guesses.some((g) => words(g).includes(w)))
+  return backed && picked.length <= 2 && classify(listed) && !picked.includes('[unk]') ? listed : open
 }
 
 const middle = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)]

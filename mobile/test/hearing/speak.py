@@ -26,6 +26,11 @@ MOBILE = Path(__file__).resolve().parents[2]
 VOICES = ["en-us", "en-gb", "en-us+f3", "en-gb+f4", "en-us+m3", "en-gb-scotland", "en-029", "en-gb-x-rp+m7"]
 # speech and room loudness as measured on a TECNO Spark 10C, then a quieter and a noisier case,
 # then a word with its end lost (seconds cut off)
+ALTERNATIVES = 3
+# unrelated words not looked at while the rules were chosen from the list above
+HELD_OUT = ["cheese", "water", "table", "morning", "mother", "window", "money", "better", "liar", "piece", "sit",
+            "wealthy", "shirt", "spoke", "stoke", "dinner", "later", "heart", "quiet", "thank you", "okay", "mine",
+            "lease", "tyre"]
 CONDITIONS = {"clear": (500, 50, 0), "quiet": (250, 50, 0), "noisy": (500, 150, 0), "clipped": (500, 50, 0.12)}
 SIMILAR = ["hell", "hello", "held", "hill", "helm", "health", "yelp", "hope", "heap", "shelf", "hair", "how",
            "kelp", "hen", "head", "elf", "held on", "hello there", "go to hell", "well", "health and safety"]
@@ -89,12 +94,25 @@ def read(pcm, grammar=None):
     return " ".join(t for t in text if t)
 
 
+def guesses(pcm):
+    """The open reading's best few (claps.js ALTERNATIVES), as EarsPlugin.guesses."""
+    rec = KaldiRecognizer(MODEL, RATE)
+    rec.SetMaxAlternatives(ALTERNATIVES)
+    results = []
+    for at in range(0, len(pcm), BLOCK * 2):
+        if rec.AcceptWaveform(pcm[at:at + BLOCK * 2]):
+            results.append(json.loads(rec.Result()))
+    results.append(json.loads(rec.FinalResult()))
+    return [a["text"].strip() for r in results for a in r.get("alternatives", [])]
+
+
 def one(case):
     speech = speak(case["said"], case["voice"], case["speed"]) if case["said"] else []
     pcm = window(speech, *case["sound"])
     text = read(pcm)
     listed = read(pcm, case["grammar"]) if text else ""  # as on the phone
-    return {k: case[k] for k in ("window", "kind", "said", "want", "condition")} | {"text": text, "listed": listed}
+    best = guesses(pcm) if text and case["window"] == "service" else []
+    return {k: case[k] for k in ("window", "kind", "said", "want", "condition")} | {"text": text, "listed": listed, "guesses": best}
 
 
 def cases():
@@ -116,6 +134,9 @@ def cases():
             add("keyword", "similar", said, voice, speed=150)
         for said in UNRELATED_WORDS:
             add("service", "word", said, voice, speed=150)
+    for said in HELD_OUT:
+        for voice in VOICES[:5]:
+            add("service", "held", said, voice, speed=150)
     for said in SENTENCES:
         for voice in VOICES[:4]:
             add("keyword", "sentence", said, voice, speed=165)

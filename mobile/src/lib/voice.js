@@ -1,11 +1,12 @@
 // Hands-free: the trigger word, then claps, then an optional word, as in mteas/listener.py and
 // mteas/emergency_system.py. It only starts the engine's cancellable countdown; it sends nothing.
-//   ears:    { open(), capture({ ms, recognise, grammar }) -> { energies, text, listed }, close() }  (EarsPlugin)
+//   ears:    { open(), capture({ ms, recognise, grammar, alternatives }) -> { energies, text, listed, guesses }, close() }  (EarsPlugin)
 //   speech:  createSpeech() - our own voice; a recording it spoke into is thrown away
 //   blocked: () => true while a countdown runs or Quiet is on
 //   onStatus(state, line): 'starting' | 'ready' | 'claps' | 'word' | 'failed' | 'error'
 //   onReading({ claps?, keyword? }): what the last recording measured, for testing on a phone
 import {
+  ALTERNATIVES,
   CALIBRATE_MS,
   CLAP_MS,
   CLAPS_NEEDED,
@@ -46,11 +47,11 @@ export function createVoiceListener({ ears, speech, blocked, onAlert, onStatus, 
   }
 
   // One recording, or null if it must not be used.
-  async function capture(ms, grammar) {
+  async function capture(ms, grammar, alternatives) {
     await quietRoom()
     if (dropped()) return null
     const before = speech.generation()
-    const heard = await ears.capture({ ms, recognise: !!grammar, grammar })
+    const heard = await ears.capture({ ms, recognise: !!grammar, grammar, alternatives })
     return dropped() || speech.generation() !== before ? null : heard
   }
 
@@ -82,9 +83,9 @@ export function createVoiceListener({ ears, speech, blocked, onAlert, onStatus, 
       }
       say('claps', clapsHeard(count))
       say('word', SAY_WORD)
-      const spoken = await capture(WORD_MS, SERVICE_GRAMMAR)
+      const spoken = await capture(WORD_MS, SERVICE_GRAMMAR, ALTERNATIVES)
       if (!spoken) return
-      const phrase = servicePhrase(spoken.text, spoken.listed)
+      const phrase = servicePhrase(spoken.text, spoken.listed, spoken.guesses)
       if (!understood(phrase)) {
         if (again(RETRY_WORD)) continue
         return
