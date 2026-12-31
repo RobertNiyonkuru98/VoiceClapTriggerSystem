@@ -40,9 +40,25 @@ export const hush = speech.hush
 // The microphone and the offline recogniser (EarsPlugin.java). Only loudness numbers and
 // recognised words come back: the audio itself never leaves the native code.
 const Ears = registerPlugin('Ears')
+let captures = 0
 export const ears = {
   open: () => Ears.open(),
-  capture: (options) => Ears.capture(options),
+  // `until` sees the recording as it is made and may end it early
+  async capture({ until, ...options }) {
+    if (!until) return Ears.capture(options)
+    const id = ++captures
+    let done = false
+    const watch = await Ears.addListener('progress', (progress) => {
+      if (done || progress.id !== id || !until(progress)) return
+      done = true
+      Ears.finish({ id }).catch(() => {})
+    })
+    try {
+      return await Ears.capture({ ...options, id })
+    } finally {
+      watch.remove()
+    }
+  },
   close: () => Ears.close(),
 }
 export async function askMicrophone() {

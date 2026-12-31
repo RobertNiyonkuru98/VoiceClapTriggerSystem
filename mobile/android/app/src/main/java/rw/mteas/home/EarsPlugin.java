@@ -31,8 +31,8 @@ import org.vosk.Model;
 import org.vosk.Recognizer;
 
 /**
- * The microphone and the offline recogniser. The page asks for one recording at a time and gets
- * back loudness numbers and recognised words. Audio is only ever held in memory: it is never
+ * The microphone and the offline recogniser. The page asks for one recording at a time, may end it
+ * early, and gets back loudness numbers and recognised words. Audio is only ever held in memory: it is never
  * written to a file, logged or sent. What to do with the numbers and words is in lib/voice.js.
  */
 @CapacitorPlugin(
@@ -47,6 +47,8 @@ public class EarsPlugin extends Plugin {
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private volatile int session = 0; // close() moves it on: a running recording gives up
+    private volatile int finished = 0; // the recording the page has ended early
+    private static final int REPORT_EVERY = 4; // blocks between progress reports, about 93 ms
     private Model model;
     private AudioRecord mic;
 
@@ -82,6 +84,9 @@ public class EarsPlugin extends Plugin {
         final boolean recognise = Boolean.TRUE.equals(call.getBoolean("recognise", false));
         final JSArray grammar = call.getArray("grammar"); // a short word list for a second reading
         final int alternatives = call.getInt("alternatives", 0); // open guesses wanted as well
+        final JSArray onlyWith = call.getArray("onlyWith"); // second reading only if one of these was heard
+        final JSArray unlessWith = call.getArray("unlessWith"); // and not if one of these was
+        final int id = call.getInt("id", 0); // given: report progress, and finish(id) ends it
         final int mine = session;
         worker.execute(() -> {
             if (mic == null || mine != session) {
@@ -97,7 +102,9 @@ public class EarsPlugin extends Plugin {
                 short[] audio = recognise && grammar != null ? new short[ms * (RATE / 1000) + BLOCK] : null;
                 int length = 0;
                 StringBuilder text = new StringBuilder();
-                for (int left = ms * (RATE / 1000); left > 0 && mine == session; ) {
+                JSArray fresh = new JSArray(); // loudness not yet reported
+                finished = 0;
+                for (int left = ms * (RATE / 1000); left > 0 && mine == session && (id == 0 || finished != id); ) {
                     int n = mic.read(block, 0, BLOCK);
                     if (n <= 0) throw new IOException("read " + n);
                     left -= n;
@@ -105,9 +112,20 @@ public class EarsPlugin extends Plugin {
                         System.arraycopy(block, 0, audio, length, n);
                         length += n;
                     }
-                    energies.put(Loudness.of(block, n));
+                    double loudness = Loudness.of(block, n);
+                    energies.put(loudness);
+                    fresh.put(loudness);
                     if (recognizer != null && recognizer.acceptWaveForm(block, n)) {
                         append(text, recognizer.getResult());
+                    }
+                    if (id != 0 && fresh.length() >= REPORT_EVERY) {
+                        JSObject progress = new JSObject();
+                        progress.put("id", id);
+                        progress.put("energies", fresh);
+                        progress.put("text", text.toString().trim());
+                        progress.put("partial", recognizer == null ? "" : partial(recognizer.getPartialResult()));
+                        notifyListeners("progress", progress);
+                        fresh = new JSArray();
                     }
                 }
                 if (mine != session) {
@@ -115,8 +133,9 @@ public class EarsPlugin extends Plugin {
                     return;
                 }
                 if (recognizer != null) append(text, recognizer.getFinalResult());
-                // only if words were heard: a quiet room costs one reading, not two
-                boolean again = audio != null && !text.toString().trim().isEmpty();
+                // only when the answer can use it: it costs as long again as reading the recording
+                boolean again = audio != null
+                    && SecondReading.needed(text.toString().trim(), strings(onlyWith), strings(unlessWith));
                 String listed = again ? readAgain(audio, length, grammar) : "";
                 JSArray guesses = again && alternatives > 0 ? guesses(audio, length, alternatives) : new JSArray();
                 JSObject result = new JSObject();
@@ -130,6 +149,27 @@ public class EarsPlugin extends Plugin {
                 call.reject("The microphone stopped.");
             }
         });
+    }
+
+    /** The page has heard enough of recording `id`: it ends at the next block. */
+    @PluginMethod
+    public void finish(PluginCall call) {
+        finished = call.getInt("id", 0); // not on the worker: that is busy recording
+        call.resolve();
+    }
+
+    private static String partial(String json) {
+        try {
+            return new JSONObject(json).optString("partial");
+        } catch (org.json.JSONException e) {
+            return "";
+        }
+    }
+
+    private static List<String> strings(JSArray array) {
+        List<String> out = new ArrayList<>();
+        for (int i = 0; array != null && i < array.length(); i++) out.add(array.optString(i));
+        return out;
     }
 
     @PluginMethod

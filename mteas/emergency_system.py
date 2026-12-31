@@ -49,6 +49,11 @@ RETRIES = 1                 # one more go at the claps without saying the keywor
 _NOISE_WORDS = frozenset("a ah hm huh mm oh the uh um".split())
 
 
+def own_words(phrase: Optional[str]) -> str:
+    """The phrase without "help" and "emergency", which name no service."""
+    return " ".join(w for w in (phrase or "").lower().split() if w not in _GENERIC_WORDS)
+
+
 class EmergencySystem:
     def __init__(
         self,
@@ -79,6 +84,7 @@ class EmergencySystem:
         self._pending_service: Optional[str] = None   # None = no service chosen (HELP)
         self._pending_named: Optional[str] = None     # "what is happening", if the person said it
         self._retries = 0
+        self._repeat = False                          # raised by the keyword three times
         # Practice mode (mteas.practice). Latched when a countdown starts, so a
         # practice countdown can never turn real, nor a real one into practice.
         self.practice = False
@@ -106,6 +112,7 @@ class EmergencySystem:
         self._pending_service = None
         self._pending_named = None
         self._retries = 0
+        self._repeat = False
         self._pending_practice = False
         self._emit("state", {"state": self.state})
         self._emit("reset", {})
@@ -116,9 +123,25 @@ class EmergencySystem:
         self.logger.log_keyword(phrase)
         self._pending_keyword = None
         self._retries = RETRIES
+        self._repeat = False
         self.state = STATE_CLAP
         self._emit("keyword", {"phrase": phrase})
         self._emit("state", {"state": self.state})
+
+    def inject_repeat(self, phrase: Optional[str] = None) -> bool:
+        """The keyword three times: no claps wanted, only the service word (which
+        may be left out). Ignored unless the household turned the option on."""
+        if self.config.help_three_times is not True or self.alert.is_active():
+            return False
+        self.logger.log_keyword((phrase or self.config.keyword).lower())
+        self._pending_keyword = None
+        self._pending_claps = 0
+        self._retries = 0
+        self._repeat = True
+        self.state = STATE_MODIFIER
+        self._emit("state", {"state": self.state})
+        self._emit("repeat_ok", {})
+        return True
 
     def inject_claps(self, count: int) -> None:
         required = self.config.clap_pattern
@@ -154,16 +177,18 @@ class EmergencySystem:
         return not words or self.modifier.classify(" ".join(words)) is not None
 
     def inject_modifier(self, phrase: Optional[str] = None) -> None:
+        repeat = self._repeat
+        if repeat and self.modifier.classify(own_words(phrase)) is None:
+            phrase = None       # no service named: all of them. Never a retry, the word is optional
         if not self._understood(phrase):
             self.logger.log_modifier(phrase, None)
             self._attempt_failed("word", self._pending_claps)
             return
-        category = self.modifier.classify(phrase)
+        category = self.modifier.classify(own_words(phrase) if repeat else phrase)
         # Named = the person's own words chose it (not the clap count, not "help").
-        own = " ".join(w for w in (phrase or "").lower().split() if w not in _GENERIC_WORDS)
-        named = category is not None and self.modifier.classify(own) == category
+        named = category is not None and self.modifier.classify(own_words(phrase)) == category
         self._pending_named = _SITUATION.get(category) if named else None
-        if category is None:
+        if category is None and not repeat:
             # Modifier missed or not spoken -- fall back to a clap-count ->
             # category mapping (household-configurable) instead of always
             # defaulting to "general" (FR3.x resilience: speech recognition
@@ -193,6 +218,7 @@ class EmergencySystem:
         False if one is already counting."""
         if self.alert.is_active():
             return False
+        self._repeat = False
         self._pending_keyword = "button"
         self._pending_claps = 0
         self._pending_modifier = None

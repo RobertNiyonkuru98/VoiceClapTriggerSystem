@@ -205,6 +205,32 @@ Design, wiring and limits: `docs/WATCH_MODE.md`. Tried with a simulated door onl
 | FR 17.5 | Restart | The watch survives a restart, and a restart never raises an alert. |
 | FR 17.6 | Sensor health | An open, broken or unplugged sensor is shown; the screen never says "watching" then. |
 
+## FR 18 -- HELP THREE TIMES (for someone who can not clap)
+
+For tied or injured hands. Home device (`mteas/listener.py`) and Android app (`mobile/src/lib/voice.js`).
+
+| Req ID | Requirement | Description |
+|---|---|---|
+| FR 18.1 | Household option, off | Off by default. Turned on in the device's Settings or the app's "This phone", after a second confirming press that states the false alarm risk. One press turns it off. Nothing from a server changes it. |
+| FR 18.2 | Counting | Three of the keyword within 15 seconds start the trigger: in one utterance or over several recordings, also while the device is waiting for claps. A mis-hearing counts exactly as it does for the single keyword. 15 s covers the first HELP, the spoken reply and the clap window. |
+| FR 18.3 | Own voice | A recording the device spoke into is not counted. |
+| FR 18.4 | Keyword then claps | Unchanged. The first keyword still asks for claps (and says "or keep saying help"). |
+| FR 18.5 | Which service | The device asks once for Police, Health or Fire. Silence, more "help" or any other speech means none was named: the alert is unsorted and every service is told. No retry. The clap map does not apply. |
+| FR 18.6 | Never immediate | The usual countdown with STOP. |
+| FR 18.7 | Practice | On the home device practice mode rehearses it and nothing is sent; HELPs heard in practice are not carried into real use. The Android app has no practice mode. |
+
+**False alarm risk.** This drops the second check. A person nearby, a child playing, a television, a radio
+or a film saying "help" three times within 15 seconds starts a countdown, and if nobody stops it, all
+services are alerted. The HELPs need not be consecutive words. The countdown is the only guard.
+
+Measured with a robot voice (`mobile/test/hearing/`, app rules; in brackets the open reading alone, as
+the home device uses): "help help help" reached three in one recording 76 of 96 times (76). A similar
+word said three times did so 13 of 45 times (10), mostly "held held held" and "health health health"
+(4 of 5 each); "go to hell" sentences 3 of 5. None of 116 unrelated sentences, 105 single similar words
+or 6 noise recordings did. Ordinary talk with "help" in it gave no three in one recording (20
+recordings, 20 HELPs), but such HELPs add up across 15 seconds. A person in a room has not been
+measured.
+
 ## Privacy rules
 
 1. Audio is not recorded or stored. With the default offline engine it never leaves the device, except
@@ -221,7 +247,7 @@ Design, wiring and limits: `docs/WATCH_MODE.md`. Tried with a simulated door onl
 
 | Req ID | Requirement | Description |
 |---|---|---|
-| NFR 5.1 (replaces the original) | Protection against accidental alerts | A voice alert needs the keyword **and** the clap pattern. A **deliberate button press** (HELP or a service button) is also a valid trigger, because someone who is tied, gagged or unable to speak must still be able to call for help. Every trigger has the cancellable countdown. |
+| NFR 5.1 (replaces the original) | Protection against accidental alerts | A voice alert needs the keyword **and** the clap pattern, unless the household turned on "HELP three times" (FR 18). A **deliberate button press** (HELP or a service button) is also a valid trigger, because someone who is tied, gagged or unable to speak must still be able to call for help. Every trigger has the cancellable countdown. |
 | NFR 6.7 | Honesty | No screen or voice line may claim help is coming before a responder accepts. |
 | NFR 6.8 | Usable without reading | Icons, spoken lines and large buttons. Only English is available today. |
 

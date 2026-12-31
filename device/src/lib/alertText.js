@@ -82,6 +82,19 @@ export const LISTENING = {
     'Off unless you turn it on here. When it is on, a responder who has accepted your alert can hear this room through the microphone, for up to 5 minutes. They cannot talk to you. This screen says "A responder can hear you" the whole time, and you can press "Stop listening to me". Nobody else can listen, and MTEAS does not record it. It works only while this screen is open.',
 }
 
+// The household option for someone who can not clap. The device screen and the phone app
+// say the same before it can be turned on.
+export const HELP_THRICE = {
+  title: 'HELP three times, without claps',
+  off: 'Turn on HELP three times',
+  on: 'Turn off HELP three times',
+  explain:
+    'For someone whose hands are tied or hurt. Off unless you turn it on here. When it is on, saying HELP three times within 15 seconds starts the countdown with no claps. HELP followed by claps works as before.',
+  risk: 'More false alarms are possible. No claps are checked, so a person nearby, a child playing, a television, a radio or a film saying "help" three times can start an alert. So can a similar word said over and over, such as "held" or "health". If nobody presses STOP before the countdown ends, it is sent. If no service is named, it goes to police, health and fire.',
+  confirm: 'Yes, turn it on',
+  cancel: 'No, keep it off',
+}
+
 // A failed voice attempt (the spoken copies are in mteas/messages.py).
 export const ATTEMPT = {
   claps: (count, required) =>

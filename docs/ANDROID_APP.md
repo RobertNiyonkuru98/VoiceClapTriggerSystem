@@ -18,8 +18,31 @@ Off by default. **This phone → Turn on voice and claps** explains it and asks 
    4 = police.
 4. The same 10 second countdown starts. **STOP** cancels it.
 
-**How words are heard.** Each recording is read with every English word possible; if anything was
-said, it is read a second time with a short list (a Vosk grammar) to choose from.
+**A recording ends as soon as it has what it needs** (`mobile/src/lib/ending.js`); the old lengths
+(4.5 s for a word, 5 s for claps) are now the longest.
+
+| Waiting for | Ends | Before |
+|---|---|---|
+| HELP | when the recogniser closes the utterance, or no new word for 0.8 s; with "HELP three times" on, at least 1.2 s after a first or second HELP | at 4.5 s |
+| Claps | 1.2 s after the last clap, once there are 2 (a third still counts) | at 5 s |
+| Police, Health, Fire | as for HELP; other words, or "help", wait 1 s for a service word | at 4.5 s |
+
+On synthetic speech the recording ends about 1.0 s after "help" (1.4 s with three times on) and 1.4 s
+after a service word, counted in audio; the phone's own processing comes on top and has not been
+measured. Before, it was whatever was left of the window, about 2 s on average. Talk without HELP,
+and silence, use the whole window. The second reading now runs only when it can change the answer:
+for HELP when the first reading has "hell", for a service when it names none.
+
+**HELP three times** (for tied or injured hands). Off by default; **This phone**, with voice on, turns
+it on after showing the false alarm risk. Three HELPs within 15 seconds, in one utterance or over
+several recordings (the clap recording is then read for words too), start the same countdown with no
+claps. The phone first asks once for Police, Health or Fire; anything else, or silence, sends it to
+all services. HELP then claps works as before. Words said while the phone is speaking are not heard,
+so wait for it to finish. A television or a person saying "help" three times will trigger it: only
+STOP holds it back. There is no practice mode on the phone.
+
+**How words are heard.** Each recording is read with every English word possible; if that leaves the
+answer open, it is read a second time with a short list (a Vosk grammar) to choose from.
 
 - **HELP** counts if the first reading has "help", or has "hell" (how a quiet or clipped "help" was
   often written on a real phone) **and** the second reading agrees it is "help".
@@ -40,7 +63,7 @@ shows the words last heard, the room loudness, and the last clap count with its 
 
 Too few claps, or a word it does not understand: one more go at the claps, then it says to press
 HELP. Nothing is sent. The rules are those of `mteas/listener.py` and `mteas/emergency_system.py`
-(`mobile/src/lib/claps.js`, `voice.js`); the word and clap numbers are fixed, there is no setting.
+(`mobile/src/lib/claps.js`, `voice.js`); the word and clap numbers are fixed.
 
 - **Only while the app is open and on screen.** Closed, locked or behind another app, the microphone
   is let go. There is no background service.
@@ -196,8 +219,8 @@ alert queue does not contain it. The QR code on the admin page is drawn in the b
 
 ## Limits
 
-- No live listening, no choosing of trusted people, no settings for the voice word or claps (use the
-  home device).
+- No live listening, no choosing of trusted people, no settings for the voice word or number of claps
+  (use the home device).
 - Not a background service. A locked or swiped-away app sends nothing and receives nothing. The screen
   is kept on while the app is open, so leave it on a charger. Phone makers (TECNO among them) may
   close apps to save battery.

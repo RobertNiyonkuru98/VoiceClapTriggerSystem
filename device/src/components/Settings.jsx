@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Slider, Stepper, TextField } from './Controls.jsx'
 import { msg } from '../lib/protocol.js'
-import { LISTENING } from '../lib/alertText.js'
+import { HELP_THRICE, LISTENING } from '../lib/alertText.js'
+import HelpThrice from './HelpThrice.jsx'
 
 function Group({ title, children }) {
   return (
@@ -106,6 +107,10 @@ export default function Settings({ state, send, onRunWizard, dev, onToggleDev })
       <h1 id="set-title">Device settings</h1>
       {config ? (
         <>
+          <Group title={HELP_THRICE.title}>
+            <HelpThrice on={config.help_three_times === true} onChange={(v) => send(msg.setConfig({ help_three_times: v }))} />
+            {config.keyword !== 'help' && <p className="help">Here the word to say is your keyword, {config.keyword}.</p>}
+          </Group>
           <Listening on={config.live_listening === true} send={send} />
           <Form key={JSON.stringify({ ...config })} config={config} send={send} />
         </>

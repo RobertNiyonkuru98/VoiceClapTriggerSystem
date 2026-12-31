@@ -52,6 +52,9 @@ class Configuration:
     # A responder who accepted an alert may listen. Off unless the household turns
     # it on on this device; nothing from a server ever changes it.
     live_listening: bool = False
+    # Saying the keyword three times in a short time starts the countdown without
+    # claps (for tied or injured hands). Off unless the household turns it on.
+    help_three_times: bool = False
     voice_language: str = ""             # recordings in voices/<name>/; "" = computer speech
     auto_calibrate_on_start: bool = True  # recalibrate threshold from ambient noise every "Start Listening"
     categories: Dict[str, List[str]] = field(
@@ -84,6 +87,7 @@ class Configuration:
         cfg = cls(**known)
         cfg.keyword_engine = cfg.speech_engine
         cfg.live_listening = cfg.live_listening is True
+        cfg.help_three_times = cfg.help_three_times is True
         used = {w for words in cfg.categories.values() for w in words}
         for word, category in SERVICE_WORDS.items():
             if word not in used:

@@ -43,8 +43,15 @@ VOICE_OFF = "Voice triggers are off. Please use the help button."
 SAY_MODIFIER = "Speak the modifier word now, or stay silent."
 
 
-def keyword_heard(claps: int) -> str:
+def keyword_heard(claps: int, keep_saying: Optional[str] = None) -> str:
+    """`keep_saying`: the keyword, if saying it three times is turned on."""
+    if keep_saying:
+        return f"Keyword heard. Clap {claps} times, or keep saying {keep_saying}."
     return f"Keyword heard. Begin the {claps} clap sequence."
+
+
+def repeat_heard(keyword: str) -> str:
+    return f"I heard {keyword} three times. Say Police, Health or Fire, or stay silent."
 
 
 def claps_heard(count: int) -> str:
@@ -60,10 +67,11 @@ def countdown(seconds: int, category: str) -> str:
 
 
 # -- a failed attempt: what went wrong, one more go, then the button ------------
-def retry_claps(count: int, required: int) -> str:
+def retry_claps(count: int, required: int, keep_saying: Optional[str] = None) -> str:
     heard = ("I did not hear a clap." if count == 0
              else f"I heard {count} clap{'' if count == 1 else 's'}.")
-    return f"{heard} Clap {required} times again."
+    also = f", or keep saying {keep_saying}" if keep_saying else ""
+    return f"{heard} Clap {required} times again{also}."
 
 
 RETRY_WORD = "I did not understand the word. Clap again, then say Police, Health or Fire."
@@ -165,6 +173,8 @@ VOICE_LINES = {
     "question_hurt": QUESTIONS["hurt"],
     "question_situation": QUESTIONS["situation"],
     "keyword_heard": "Keyword heard. Clap two times.",
+    "keyword_heard_repeat": "Keyword heard. Clap two times, or keep saying the keyword.",
+    "repeat_heard": "I heard you three times. Say Police, Health or Fire, or stay silent.",
     "claps_2": claps_heard(2),
     "claps_3": claps_heard(3),
     "claps_4": claps_heard(4),
@@ -215,7 +225,9 @@ _PATTERNS = (
     (r"Emergency alert in \d+ seconds\. Category: health\. .*", "countdown_health"),
     (r"Emergency alert in \d+ seconds\. Category: fire\. .*", "countdown_fire"),
     (r"Emergency alert in \d+ seconds\. Category: general\. .*", "countdown_general"),
-    (r"I (heard \d+ claps?|did not hear a clap)\. Clap \d+ times again\.", "retry_claps"),
+    (r"I (heard \d+ claps?|did not hear a clap)\. Clap \d+ times again(, or keep saying .+)?\.", "retry_claps"),
+    (r"Keyword heard\. Clap 2 times, or keep saying .+\.", "keyword_heard_repeat"),
+    (r"I heard .+ three times\. .*", "repeat_heard"),
     (r"Modifier received: .*", "modifier_heard"),
     (r".+, someone you chose, says they are coming\. .*", "person_going"),
     (r".+, a community first responder, says they are coming\. .*", "volunteer_going"),
