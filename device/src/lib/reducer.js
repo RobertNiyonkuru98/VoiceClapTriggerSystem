@@ -36,6 +36,8 @@ export const initialState = {
   calibration: { status: 'idle', threshold: null },
   linkResult: null,
   testResult: null,
+  connection: null, // { status: 'ok'|'lost'|null, restored, canCut, cut } to the help centre
+  power: null, // { state, simulated }; null = the device can not sense its supply
   watch: null, // the door watch as the engine says it; null = the engine has none
   watchError: null, // why the last watch command was refused
   people: null, // the household's trusted people, as the server last said; null = not loaded
@@ -65,6 +67,18 @@ function peopleOf(v) {
     .map((p) => ({ id: num(p.id), name: p.name, kind: p.kind === 'volunteer' ? 'volunteer' : 'trusted' }))
   return { people: { told: v.told, simulated: v.simulated === true, going } }
 }
+const POWER_STATES = ['mains', 'battery', 'battery_low', 'unknown']
+const BACKUP_STATUSES = ['sent', 'failed', 'no_contacts']
+function backupOf(v) {
+  if (!v || typeof v !== 'object' || !BACKUP_STATUSES.includes(v.status)) return {}
+  const to = (Array.isArray(v.to) ? v.to : [])
+    .filter((p) => p && typeof p.name === 'string')
+    .map((p) => ({ name: p.name, phone: str(p.phone) }))
+  return {
+    // only the engine's word that it is real makes it real
+    backup: { status: v.status, simulated: v.simulated !== false, to, failed: num(v.failed, 0), text: str(v.text) },
+  }
+}
 const WATCH_STATES = ['off', 'arming', 'armed', 'entry', 'alerted']
 const DOORS = ['closed', 'open', 'fault', 'none']
 const watchOf = (a) => ({
@@ -91,7 +105,7 @@ export function reduce(state, action) {
     case 'ui/conn':
       // the engine re-sends an active alert on connect, so never keep a stale one
       return action.status === 'open'
-        ? { ...state, conn: action.status, alert: null, question: null, quiet: false, listening: null, practice: null, attempt: null }
+        ? { ...state, conn: action.status, alert: null, question: null, quiet: false, listening: null, practice: null, attempt: null, power: null, connection: null }
         : { ...state, conn: action.status, listening: null }
     case 'ui/close_alert':
       return { ...state, alert: null }
@@ -106,12 +120,41 @@ export function reduce(state, action) {
               ...serviceOf(action.service),
               ...(action.source === 'door' ? { source: 'door' } : {}),
               ...peopleOf(action.people),
+              ...backupOf(action.backup),
               ...(action.earlier_open === true ? { earlierOpen: true } : {}),
               ...(action.by_others === true ? { byOthers: true } : {}),
               ...(action.false_alarm_failed === true ? { falseAlarmFailed: true } : {}),
             },
           }
         : state
+    case 'connection': {
+      const status = action.status === 'ok' || action.status === 'lost' ? action.status : null
+      const before = state.connection
+      return {
+        ...state,
+        connection: {
+          status,
+          // back after having been lost: the screen says so for a short while
+          restoredAt:
+            status !== 'ok' ? null : before?.status === 'lost' ? nowMs(action) : (before?.restoredAt ?? null),
+          canCut: action.can_cut === true,
+          cut: action.cut === true,
+        },
+      }
+    }
+    case 'power': {
+      if (!POWER_STATES.includes(action.state)) return state
+      const before = state.power
+      const back = action.state === 'mains' && ['battery', 'battery_low'].includes(before?.state)
+      return {
+        ...state,
+        power: {
+          state: action.state,
+          restoredAt: back ? nowMs(action) : action.state === 'mains' ? (before?.restoredAt ?? null) : null,
+          simulated: action.simulated === true,
+        },
+      }
+    }
     case 'watch': {
       const w = watchOf(action)
       const same = state.watch && state.watch.state === w.state && state.watch.pin === w.pin

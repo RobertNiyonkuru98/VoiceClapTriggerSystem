@@ -16,6 +16,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from backend.database import get_db, Event, Household
 from backend.routes.ws import manager, CATEGORY_ROLES as _CATEGORY_ROLES
 from backend.routes.admin import write_log
+from backend.routes.devices import device_info
 from backend.ratelimit import limit
 from backend import falsealarms, notify
 from backend.settings import get_settings
@@ -140,10 +141,12 @@ async def receive_dispatch(payload: DispatchPayload, background: BackgroundTasks
             "dispatch_text": payload.dispatch_text,
             "stale": (datetime.now(timezone.utc) - datetime.fromisoformat(ts)).total_seconds() > STALE_ALERT_SECONDS,
             "location": None,
+            "device": None,
             "false_alarms_30d": (await falsealarms.recent(db, [event])).get(event_id, 0),
         }
         
         if household:
+            broadcast_data["device"] = device_info(household)
             broadcast_data["location"] = {
                 "owner_name": household.owner_name,
                 "address": household.address,

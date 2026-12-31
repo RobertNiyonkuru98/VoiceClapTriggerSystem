@@ -47,6 +47,8 @@ class Household(Base):
     device_token = Column(String, unique=True, index=True, nullable=False)
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
     last_seen = Column(DateTime(timezone=True), nullable=True)   # last heartbeat/dispatch from the device
+    # "mains" | "battery" | "battery_low", as the last heartbeat said; NULL = the device can not tell
+    power = Column(String, nullable=True)
     sector = Column(String, nullable=True)     # "District, Sector": which community first responders are near
     # May a community first responder's link show the address? Off unless the household says so.
     share_address_with_volunteers = Column(Boolean, nullable=False, default=False, server_default=false())

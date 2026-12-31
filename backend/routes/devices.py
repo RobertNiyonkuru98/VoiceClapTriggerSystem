@@ -56,8 +56,18 @@ def device_status(last_seen: datetime | None, now: datetime | None = None) -> di
     }
 
 
+_POWER = ("mains", "battery", "battery_low")
+
+
+def device_info(household: Household) -> dict:
+    """What responders are told about a home's device."""
+    return {**device_status(household.last_seen), "power": household.power}
+
+
 class Heartbeat(BaseModel):
     device_id: str
+    # what the device says about its supply; absent/unknown = it can not tell
+    power: str | None = None
 
 
 @router.post("/devices/heartbeat", summary="Device keep-alive",
@@ -68,7 +78,12 @@ async def heartbeat(body: Heartbeat, db: AsyncSession = Depends(get_db)):
     if not household:
         raise HTTPException(status_code=401, detail="Unknown device token")
     household.last_seen = datetime.now(timezone.utc)
+    power = body.power if body.power in _POWER else None
+    changed, household.power = household.power != power, power
     await db.commit()
+    if changed and power:
+        write_log("INFO" if power == "mains" else "WARN", "devices",
+                  f"Household #{household.id} device power: {power}")
     return {"status": "ok", "server_time": household.last_seen.isoformat()}
 
 
@@ -207,6 +222,7 @@ async def _announce_answer(event: Event, household: Household, question: str) ->
              "escalated": False, **answer_fields(event),
              "stale": datetime.now(timezone.utc) - ts
              > timedelta(seconds=get_settings().stale_alert_seconds),
+             "device": device_info(household),
              "location": {"owner_name": household.owner_name, "address": household.address,
                           "lat": household.lat, "lng": household.lng, "phone": household.phone}},
             roles=CATEGORY_ROLES[added],

@@ -17,6 +17,7 @@ build/
 *.log
 *.db
 mteas_watch.json
+mteas_contacts.json
 mteas_config.json
 # speech model (scripts/get_speech_model.py)
 models/

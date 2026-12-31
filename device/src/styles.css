@@ -393,3 +393,23 @@ button { font: inherit; }
   .door-alarm:has(.keypad) .numeral { font-size: 4rem; }
   .door-alarm .keypad-key { min-height: 56px; }
 }
+
+/* connection and power warnings, and the backup text under the alert card */
+.notices { display: flex; flex-direction: column; gap: var(--mt-space-2); }
+.notices:not(:empty) { padding: var(--mt-space-3) var(--mt-space-4) 0; }
+.notice, .backup { display: flex; align-items: center; flex-wrap: wrap; gap: var(--mt-space-3); padding: var(--mt-space-3) var(--mt-space-4); border: var(--mt-line) solid var(--mt-outline); border-radius: var(--mt-radius); }
+.notice p, .backup > p { margin: 0; flex: 1; min-width: 0; }
+.notice strong, .notice span, .backup strong, .backup span { display: block; }
+.notice strong { font-size: var(--mt-text-title); font-weight: 900; }
+.notice .icon { width: 56px; height: 56px; flex-shrink: 0; }
+.backup .icon { width: 40px; height: 40px; flex-shrink: 0; }
+.notice--warn { background: var(--mt-waiting-bg); color: var(--mt-on-waiting); }
+.notice--calm { background: var(--mt-bg); }
+.backup { border-style: dashed; }
+.backup details { flex-basis: 100%; }
+.backup summary { min-height: 48px; line-height: 48px; cursor: pointer; }
+.notices--compact { flex-direction: row; flex-wrap: wrap; }
+.notices--compact .notice { padding: var(--mt-space-1) var(--mt-space-3); }
+.notices--compact .notice .icon { width: 28px; height: 28px; }
+.notices--compact .notice strong { font-size: var(--mt-text-body); }
+.notices--compact .notice span { display: none; }
