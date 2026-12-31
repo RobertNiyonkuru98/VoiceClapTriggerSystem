@@ -35,6 +35,7 @@ const config = {
   backend_url: '',
   mic: null,
   device_token_masked: '', // empty => first-run wizard
+  help_three_times: false,
 }
 let secretToken = ''
 let household = null
@@ -223,6 +224,7 @@ function handle(ws, m) {
       for (const k of ['keyword', 'engine', 'channel', 'backend_url']) if (typeof c[k] === 'string') config[k] = c[k]
       for (const k of ['required_claps', 'clap_window', 'modifier_window', 'countdown_seconds'])
         if (typeof c[k] === 'number') config[k] = c[k]
+      if (typeof c.help_three_times === 'boolean') config.help_three_times = c.help_three_times
       if ('mic' in c) {
         // real bridge: string id -> int, null/''/'default' = system default, anything else is rejected
         if (c.mic === null || c.mic === '' || c.mic === 'default') config.mic = null

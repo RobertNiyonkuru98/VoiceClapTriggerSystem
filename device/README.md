@@ -109,6 +109,13 @@ Notes
 | Bar moves, **Heard** stays empty | Speech too short, quiet or unclear, or (offline) none of the expected words. Check the node log for `Listener error`. |
 | Chip says **Simulated (no mic)** | The node was started with `--simulate`. Restart without it. |
 
+## HELP three times (without claps)
+
+**Settings → HELP three times, without claps**: off by default, and turning it on asks again after
+showing the false alarm risk. Saying the keyword three times within 15 seconds then starts the usual
+countdown with no claps; the device asks once for a service, and without one all services are told.
+Rules and risk: FR 18 in `docs/SRS_ADDENDUM.md`.
+
 ## Safety loop (HELP button and alert follow-up)
 - UI to engine: `{"type":"button"}` (HELP button or key H) and `{"type":"false_alarm"}`.
 - Service buttons: `{"type":"button","service":"police|health|fire"}`, the same cancellable countdown. Any other value is a plain HELP press. `state` and `alert` frames carry `service` when one is known, so the screen can show its sign.

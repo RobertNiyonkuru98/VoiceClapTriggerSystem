@@ -25,8 +25,15 @@ from .clap_detector import block_energy, detect_claps
 from . import messages
 from .configuration import Configuration
 from .emergency_system import (EmergencySystem, STATE_CLAP, STATE_IDLE,
-                               STATE_MODIFIER)
+                               STATE_MODIFIER, own_words)
 from .speech import SpeechRecogniser
+
+
+# "HELP three times" (Configuration.help_three_times): this many, this close together.
+# 15 s spans the first HELP, the spoken reply and the clap window.
+REPEAT_COUNT = 3
+REPEAT_WINDOW_S = 15.0
+_REPEATED = -1          # what _capture_claps returns when the keyword came three times
 
 
 def keyword_recognized(phrase: Optional[str], keyword: str) -> bool:
@@ -117,6 +124,7 @@ class Listener:
         self.audio_tap = audio_tap
         self.has_stream = False
         self._carry: List[bytes] = []
+        self._said: List[tuple] = []             # (time, in practice) of each recent keyword
         self._answer_key = None                  # which asking of which question we are on
         self._answer_tail: List[bytes] = []      # end of the last answer recording
         self._lock = lock or nullcontext()
@@ -271,12 +279,14 @@ class Listener:
         with self._lock:
             counting_down = self.system.alert.is_active()
         if counting_down:
+            self._said = []
             self._window("idle", None)
             self._flush(stream, cfg, 1)
             return
 
         # Quiet mode: read and discard, nothing is recorded or recognised.
         if self.muted():
+            self._said = []
             self._window("idle", None)
             self._flush(stream, cfg, 1)
             return
@@ -314,9 +324,12 @@ class Listener:
         if not matched:
             return
         self._carry = []
+        if self._said_enough(phrase):
+            self._repeated(stream, cfg, STATE_IDLE, phrase)
+            return
 
         self.on_status(f"Heard '{phrase}' - clap now")
-        self.voice.speak(messages.keyword_heard(cfg.clap_pattern))
+        self.voice.speak(messages.keyword_heard(cfg.clap_pattern, self._keep_saying()))
         if not self._inject(STATE_IDLE, self.system.inject_keyword, phrase):
             return
         self._while_blocked(stream, cfg, self.voice.wait)
@@ -330,6 +343,31 @@ class Listener:
                 return
             self._while_blocked(stream, cfg, self.voice.wait)   # "clap again"
 
+    def _keep_saying(self) -> Optional[str]:
+        return self.config.keyword if self.config.help_three_times is True else None
+
+    def _said_enough(self, phrase: Optional[str]) -> bool:
+        """Count the keywords in one recording, mis-hearings and all, by the same rule
+        as a single one. True at three within REPEAT_WINDOW_S, if turned on."""
+        if self.config.help_three_times is not True:
+            self._said = []
+            return False
+        now, practice = self.clock(), self.system.practice
+        self._said += [(now, practice)] * (phrase or "").count(self.config.keyword)
+        self._said = [(t, p) for t, p in self._said
+                      if now - t <= REPEAT_WINDOW_S and p == practice]
+        return len(self._said) >= REPEAT_COUNT
+
+    def _repeated(self, stream, cfg, expected_state: str, phrase: str) -> None:
+        """No claps wanted: ask for the service once (silence = all of them)."""
+        self._said = []
+        if not self._inject(expected_state, self.system.inject_repeat, phrase):
+            return
+        self.on_status(f"Heard '{cfg.keyword}' three times - say a service or stay silent")
+        self.voice.speak(messages.repeat_heard(cfg.keyword))
+        self._while_blocked(stream, cfg, self.voice.wait)
+        self._capture_modifier(stream, cfg, repeat=True)
+
     def _retrying(self) -> bool:
         with self._lock:
             return self.system.state == STATE_CLAP and not self.system.alert.is_active()
@@ -339,11 +377,14 @@ class Listener:
         count = self._capture_claps(stream, cfg, bd)
         if count is None:        # engine was cancelled/reset/restarted meanwhile
             return False
+        if count == _REPEATED:
+            return False
         if count < cfg.clap_pattern:
             retry = self._retrying()
             self.on_status(f"Only {count}/{cfg.clap_pattern} claps detected - "
                            + ("clap again." if retry else "say the keyword and try again."))
             return retry
+        self._said = []
         self.voice.speak(messages.claps_heard(count))
         self.on_status(f"Claps: {count} - modifier next (optional)")
 
@@ -413,10 +454,16 @@ class Listener:
     def _capture_claps(self, stream, cfg, bd) -> Optional[int]:
         self._flush(stream, cfg, 3)  # clear the TTS echo edge
         energies: List[float] = []
+        frames: List[bytes] = []                 # kept only to count the keyword
+        repeat = cfg.help_three_times is True
+        spoken = getattr(self.voice, "generation", 0)
         last = -1
         start = self.clock()
         while self.clock() - start < cfg.clap_window_seconds and self._running:
-            e = block_energy(stream.read(cfg.mic_block_size))
+            data = stream.read(cfg.mic_block_size)
+            if repeat:
+                frames.append(data)
+            e = block_energy(data)
             energies.append(e)
             self.on_mic_level(e)
             self._window("claps", max(0.0, cfg.clap_window_seconds - (self.clock() - start)))
@@ -431,11 +478,18 @@ class Listener:
                     self.on_status(msg)
         self._window("idle", None)
         count, _ = self.system.clap.analyze(energies, bd)
+        # someone who can not clap says the keyword instead; never count our own voice
+        if repeat and getattr(self.voice, "generation", 0) == spoken:
+            phrase = self._while_blocked(stream, cfg, lambda: self._recognise(frames, None))
+            self._heard("keyword", phrase, keyword_recognized(phrase, cfg.keyword))
+            if self._said_enough(phrase):
+                self._repeated(stream, cfg, STATE_CLAP, phrase)
+                return _REPEATED
         if not self._inject(STATE_CLAP, self.system.inject_claps, count):
             return None
         return count
 
-    def _capture_modifier(self, stream, cfg) -> None:
+    def _capture_modifier(self, stream, cfg, repeat: bool = False) -> None:
         self._flush(stream, cfg, 4)
         frames: List[bytes] = []
         start = self.clock()
@@ -447,12 +501,14 @@ class Listener:
         self._window("modifier", 0.0)     # recognising
         # open vocabulary too: a grammar picked the wrong service from noisy speech
         mod = self._while_blocked(stream, cfg, lambda: self._recognise(frames, None)) or None
+        # after three keywords, "help" again names no service
+        named = self.system.modifier.classify(own_words(mod) if repeat else mod) is not None
         if mod:
-            self._heard("modifier", mod, self.system.modifier.classify(mod) is not None)
+            self._heard("modifier", mod, named)
         self._window("idle", None)
         if mod:
             self.on_status(f"Modifier heard: '{mod}'")
-            if self.system.modifier.classify(mod) is not None:
+            if named:
                 self.voice.speak(messages.modifier_received(mod))
         else:
             self.on_status("No modifier heard - proceeding to countdown")

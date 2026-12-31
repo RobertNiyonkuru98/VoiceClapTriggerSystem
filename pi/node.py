@@ -390,7 +390,8 @@ class Node:
         elif name == "keyword" and self.practice.active:
             self.voice.speak(messages.PRACTICE_REMINDER, interrupt=False)
         elif name == "retry":
-            self.voice.speak(messages.retry_claps(data["count"], data["required"])
+            self.voice.speak(messages.retry_claps(data["count"], data["required"],
+                                                  cfg.keyword if cfg.help_three_times else None)
                              if data["reason"] == "claps" else messages.RETRY_WORD)
         elif name == "attempt_failed":
             self.voice.speak(messages.ATTEMPT_FAILED)

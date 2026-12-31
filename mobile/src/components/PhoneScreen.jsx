@@ -1,6 +1,8 @@
 import { useState } from 'react'
+import HelpThrice from '../../../device/src/components/HelpThrice.jsx'
+import { HELP_THRICE } from '../../../device/src/lib/alertText.js'
 
-export default function PhoneScreen({ state, base, voiceOn, onVoice, showReadings, onReadings, onBack, onUnlink, onTestVoice }) {
+export default function PhoneScreen({ state, base, voiceOn, onVoice, helpThrice, onHelpThrice, showReadings, onReadings, onBack, onUnlink, onTestVoice }) {
   const [confirming, setConfirming] = useState(false)
   const [refused, setRefused] = useState(false)
   const { link, phone, spool } = state
@@ -26,6 +28,12 @@ export default function PhoneScreen({ state, base, voiceOn, onVoice, showReading
         <p className="err-line" role="alert">
           The microphone is not allowed. Allow it for MTEAS Home in the phone&apos;s settings. The buttons still work.
         </p>
+      )}
+      {voiceOn && (
+        <>
+          <h2>{HELP_THRICE.title}</h2>
+          <HelpThrice on={helpThrice} onChange={onHelpThrice} />
+        </>
       )}
       <p>Home: {link.household || 'not confirmed yet'}</p>
       <p>Server: {base}</p>

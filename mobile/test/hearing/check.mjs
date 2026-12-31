@@ -2,7 +2,7 @@
 // The app's own rules (src/lib/claps.js) on what the recogniser made of synthetic speech (speak.py).
 // Prints the counts, next to what the open reading alone would have done, and fails below the floor.
 import { readFileSync } from 'node:fs'
-import { classify, keywordHeard, servicePhrase, understood } from '../../src/lib/claps.js'
+import { REPEAT_COUNT, classify, countHelps, keywordHeard, servicePhrase, understood } from '../../src/lib/claps.js'
 
 const heard = JSON.parse(readFileSync(process.argv[2], 'utf8'))
 const failures = []
@@ -24,6 +24,25 @@ floor(count(asked, now) >= 0.65 * asked.length, 'too few HELPs heard')
 floor(count(pick('keyword', 'similar'), now) <= 0.2 * pick('keyword', 'similar').length, 'similar words trigger')
 floor(count(pick('keyword', 'sentence'), now) === 0, 'an unrelated sentence triggers HELP')
 floor(count(pick('keyword', 'noise'), now) === 0, 'noise triggers HELP')
+
+// "HELP three times": one recording with three by itself. Across recordings the counts add up, so
+// the HELPs per recording of other speech matter too.
+console.log(`HELP three times: recordings with ${REPEAT_COUNT} HELPs (now | open reading alone, as the home device)`)
+const three = (h) => countHelps(h.text, h.listed) >= REPEAT_COUNT
+const alone = (h) => countHelps(h.text) >= REPEAT_COUNT
+const helps = (list) => list.reduce((n, h) => n + countHelps(h.text, h.listed), 0)
+for (const c of ['clear', 'quiet', 'noisy', 'clipped']) {
+  const list = pick('keyword', 'thrice', c)
+  console.log(`  said three times, ${c}: ${count(list, three)} | ${count(list, alone)} of ${list.length} (HELPs counted: ${helps(list)} of ${3 * list.length})`)
+}
+for (const kind of ['repeated', 'similar', 'sentence', 'talk', 'noise']) {
+  const list = pick('keyword', kind)
+  console.log(`  ${kind}: ${count(list, three)} | ${count(list, alone)} of ${list.length} (HELPs counted: ${helps(list)})`)
+}
+floor(count(pick('keyword', 'thrice', 'clear'), three) >= 0.5 * pick('keyword', 'thrice', 'clear').length, 'three HELPs missed')
+floor(count(pick('keyword', 'sentence'), three) === 0, 'an unrelated sentence counts as three HELPs')
+floor(count(pick('keyword', 'noise'), three) === 0, 'noise counts as three HELPs')
+floor(count(pick('keyword', 'repeated'), three) <= 0.2 * pick('keyword', 'repeated').length, 'similar words count as three HELPs')
 
 console.log('Service window: the service taken (now | open reading alone)')
 const service = (h, listed) => classify(servicePhrase(h.text, listed ? h.listed : '', h.guesses))

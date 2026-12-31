@@ -9,7 +9,7 @@ import { Fallback, Warnings } from './Warnings.jsx'
 
 const LINK_WORDS = { linked: 'Linked', connecting: 'Connecting...', offline: 'Offline' }
 
-export default function HomeScreen({ state, voiceOn, send, onClose, open, onSettings }) {
+export default function HomeScreen({ state, voiceOn, helpThrice, send, onClose, open, onSettings }) {
   const { engine, link, alert, question, quiet } = state
   const counting = engine.state === 'countdown'
   const active = counting || (!!alert && ['sending', 'queued', 'sent', 'accepted', 'escalated'].includes(alert.status))
@@ -49,7 +49,7 @@ export default function HomeScreen({ state, voiceOn, send, onClose, open, onSett
               title={voiceOn ? 'Voice is on' : 'Not listening'}
               line={
                 voiceOn
-                  ? 'While this app is open: say HELP, then clap 2 times. Or press a sign or HELP.'
+                  ? `While this app is open: say HELP, then clap 2 times${helpThrice ? ', or say HELP 3 times' : ''}. Or press a sign or HELP.`
                   : 'Press a sign or HELP. Voice and claps can be turned on in "This phone".'
               }
             />

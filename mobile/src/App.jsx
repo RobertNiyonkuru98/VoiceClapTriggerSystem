@@ -30,6 +30,7 @@ export default function App() {
   const [voiceOn, setVoiceOn] = useState(false) // off until the person turns it on
   const [voice, setVoice] = useState({ state: 'off', line: '' })
   const [open, setOpen] = useState(true)
+  const [helpThrice, setHelpThrice] = useState(false) // off until the person turns it on
   const [showReadings, setShowReadings] = useState(false) // for trying it on a phone
   const [readings, setReadings] = useState({})
   const quietRef = useRef(false)
@@ -43,6 +44,7 @@ export default function App() {
   useEffect(() => {
     store.get('token').then((t) => setToken(t || null))
     store.get('voice').then((v) => setVoiceOn(v === true))
+    store.get('helpThrice').then((v) => setHelpThrice(v === true))
     store.get('readings').then((v) => setShowReadings(v === true))
     return watchOpen(setOpen)
   }, [])
@@ -81,6 +83,7 @@ export default function App() {
     const listener = createVoiceListener({
       ears,
       speech,
+      helpThrice,
       blocked: () => quietRef.current || !!engineRef.current?.counting(),
       onAlert: (heard) => engineRef.current?.voiceAlert(heard),
       onStatus: (s, line) => setVoice({ state: s, line }),
@@ -92,13 +95,18 @@ export default function App() {
       setVoice({ state: 'off', line: '' })
       setReadings({})
     }
-  }, [hearing])
+  }, [hearing, helpThrice])
 
   async function changeVoice(on) {
     if (on && !(await askMicrophone().catch(() => false))) return false
     await store.set('voice', on)
     setVoiceOn(on)
     return true
+  }
+
+  async function changeHelpThrice(on) {
+    await store.set('helpThrice', on)
+    setHelpThrice(on)
   }
 
   async function changeReadings(on) {
@@ -130,7 +138,7 @@ export default function App() {
 
   const send = (frame) => engineRef.current?.send(frame)
 
-  const bar = voiceOn && <VoiceBar voice={voice} quiet={state.quiet} counting={counting} readings={showReadings ? readings : null} />
+  const bar = voiceOn && <VoiceBar voice={voice} helpThrice={helpThrice} quiet={state.quiet} counting={counting} readings={showReadings ? readings : null} />
 
   if (screen === 'phone') {
     return (
@@ -139,6 +147,8 @@ export default function App() {
         <PhoneScreen
           voiceOn={voiceOn}
           onVoice={changeVoice}
+          helpThrice={helpThrice}
+          onHelpThrice={changeHelpThrice}
           showReadings={showReadings}
           onReadings={changeReadings}
         state={state}
@@ -149,6 +159,7 @@ export default function App() {
           await engineRef.current?.forget()
           await store.set('token', null)
           await changeVoice(false)
+          await changeHelpThrice(false)
           tokenRef.current = null
           dispatch({ type: 'ui/reset' })
           setScreen('home')
@@ -165,6 +176,7 @@ export default function App() {
       <HomeScreen
         state={state}
         voiceOn={voiceOn}
+        helpThrice={helpThrice}
         send={send}
         onClose={() => engineRef.current?.dismiss()}
         open={openOutside}

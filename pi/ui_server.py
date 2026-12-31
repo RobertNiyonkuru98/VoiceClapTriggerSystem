@@ -45,7 +45,7 @@ CONFIG_KEYS = {
     "countdown_seconds": "countdown_seconds", "engine": "keyword_engine",
     "channel": "dispatch_channel", "backend_url": "backend_url",
     "mic": "mic_device_index", "quiet_alerts": "quiet_alerts",
-    "live_listening": "live_listening",
+    "live_listening": "live_listening", "help_three_times": "help_three_times",
     "watch_entry_seconds": "watch_entry_seconds", "watch_exit_seconds": "watch_exit_seconds",
 }
 # not to be changed while the door is watched (they could stop the alert)
@@ -105,6 +105,7 @@ VALIDATORS: Dict[str, Callable[[Any], Any]] = {
     "mic": lambda v: _mic(v),
     "quiet_alerts": lambda v: _bool(v),
     "live_listening": lambda v: _bool(v),
+    "help_three_times": lambda v: _bool(v),
     "watch_entry_seconds": lambda v: _num(v, 10, 120, int),
     "watch_exit_seconds": lambda v: _num(v, 10, 180, int),
 }
@@ -322,6 +323,7 @@ class UiBridge:
             "engine": c.speech_engine, "channel": c.dispatch_channel, "backend_url": c.backend_url,
             "mic": None if c.mic_device_index is None else str(c.mic_device_index),
             "quiet_alerts": c.quiet_alerts, "live_listening": c.live_listening,
+            "help_three_times": c.help_three_times,
             "watch_entry_seconds": c.watch_entry_seconds, "watch_exit_seconds": c.watch_exit_seconds,
             "device_token_masked": mask_token(c.device_token)}}
 
@@ -481,7 +483,7 @@ class UiBridge:
     def _on_engine(self, name: str, d: dict) -> None:
         cfg = self.node.cfg
         practice = "Practice: " if d.get("practice") else ""
-        if name in ("keyword", "countdown_start", "clap_ok"):
+        if name in ("keyword", "countdown_start", "clap_ok", "repeat_ok"):
             self._set_attempt(None)
         elif name == "reset" and self._attempt and self._attempt["stage"] == "retry":
             self._set_attempt(None)
@@ -495,6 +497,10 @@ class UiBridge:
         elif name == "clap_ok":
             self._claps = d.get("count", 0)
             self._event("clap", f"{d.get('count')} claps (need {d.get('required')})", d)
+        elif name == "repeat_ok":
+            self._claps = 0
+            self._event("keyword", "Keyword heard three times", {})
+            self._set_state("waiting_modifier", "Heard three times - say the category or stay silent")
         elif name == "clap_fail":
             self._event("clap", f"Only {d.get('count')} claps (need {d.get('required')})", d)
         elif name == "modifier":

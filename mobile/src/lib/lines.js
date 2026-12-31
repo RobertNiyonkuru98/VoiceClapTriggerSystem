@@ -26,3 +26,8 @@ export function emergencyLinks(household, service) {
   const text = `EMERGENCY${where}. I need ${NEED[service] || 'help'}.`
   return { tel: `tel:${EMERGENCY_NUMBER}`, sms: `sms:${EMERGENCY_NUMBER}?body=${encodeURIComponent(text)}` }
 }
+
+// with "HELP three times" turned on
+export const keywordLineRepeat = (claps) => `Keyword heard. Clap ${claps} times, or keep saying help.`
+export const retryClapsRepeat = (count, claps) => `${retryClaps(count, claps).slice(0, -1)}, or keep saying help.`
+export const REPEAT_HEARD = 'I heard help three times. Say Police, Health or Fire, or stay silent.'

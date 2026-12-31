@@ -27,10 +27,23 @@ export const SERVICE_GRAMMAR = [...Object.values(CATEGORIES).flat(), '[unk]']
 const words = (phrase) => (phrase || '').toLowerCase().split(/\s+/).filter(Boolean)
 const GENERIC = ['help', 'emergency'] // routed to health, but they name no service
 
+// "HELP three times" (a setting, off unless turned on): this many, this close together.
+// 15 s spans the first HELP, the spoken reply and the clap window.
+export const REPEAT_COUNT = 3
+export const REPEAT_WINDOW_MS = 15000
+
 // `open` is what was heard with every English word possible, `listed` with the short list only.
 // A quiet or clipped "help" is often written "hell": that counts only if the list agrees.
-export const keywordHeard = (open, listed = '') =>
-  words(open).some((w) => w.includes(KEYWORD)) || (words(open).includes('hell') && words(listed).includes(KEYWORD))
+// How many HELPs one recording holds, by that rule: each "hell" needs its own "help" in the list.
+export function countHelps(open, listed = '') {
+  const heard = words(open)
+  const direct = heard.filter((w) => w.includes(KEYWORD)).length
+  const hells = heard.filter((w) => w === 'hell').length
+  const spare = words(listed).filter((w) => w === KEYWORD).length - direct
+  return direct + Math.max(0, Math.min(hells, spare))
+}
+
+export const keywordHeard = (open, listed = '') => countHelps(open, listed) > 0
 
 // The service word of a recording. The open reading wins. If words were said that it can not
 // name, the list's one or two words are taken: never out of a sentence, and only if one of them
@@ -118,4 +131,11 @@ export function decide(phrase, claps) {
     word: found?.word ?? null,
     named: !!found && classify(own) === found.category,
   }
+}
+
+// The service after three HELPs: only a word that names one. Silence, anything else and more
+// "help" all mean no service was chosen, so every service is told.
+export function decideRepeat(phrase) {
+  const found = match(words(phrase).filter((w) => !GENERIC.includes(w)).join(' '))
+  return { category: found?.category ?? null, word: found?.word ?? null, named: !!found }
 }

@@ -47,6 +47,12 @@ SENTENCES = [
     "well that is a good idea", "tell them I said hello", "the price of food has gone up",
     "it rained all night long", "do you want some more tea", "we need to buy some bread",
 ]
+# "HELP three times": said as asked; a similar word three times; ordinary talk with "help" in it
+THRICE = ["help help help", "help, help, help", "help me, help me, help me"]
+REPEATED = ["hell hell hell", "held held held", "health health health", "hello hello hello", "yelp yelp yelp",
+            "hill hill hill", "shelf shelf shelf", "heap heap heap", "hell no, go to hell, what the hell"]
+TALK = ["can you help me with the bags", "I will help you and then you help me",
+        "she said help yourself to the food", "we need help with the garden this week"]
 ASKED = {"police": "danger", "health": "health", "fire": "fire", "ambulance": "health"}
 
 
@@ -137,6 +143,14 @@ def cases():
     for said in HELD_OUT:
         for voice in VOICES[:5]:
             add("service", "held", said, voice, speed=150)
+    for condition in CONDITIONS:
+        for voice in VOICES:
+            for said in THRICE:
+                add("keyword", "thrice", said, voice, condition, 150)
+    for voice in VOICES[:5]:
+        for kind, lines in (("repeated", REPEATED), ("talk", TALK)):
+            for said in lines:
+                add("keyword", kind, said, voice, speed=150)
     for said in SENTENCES:
         for voice in VOICES[:4]:
             add("keyword", "sentence", said, voice, speed=165)
@@ -165,6 +179,6 @@ if __name__ == "__main__":
     model, target = sys.argv[1], sys.argv[2]
     todo = cases()
     print(f"{len(todo)} recordings")
-    with multiprocessing.Pool(min(4, os.cpu_count() or 1), load, (model,)) as pool:
+    with multiprocessing.Pool(min(int(os.environ.get("HEARING_WORKERS", 4)), os.cpu_count() or 1), load, (model,)) as pool:
         heard = pool.map(one, todo, chunksize=4)
     Path(target).write_text(json.dumps(heard))

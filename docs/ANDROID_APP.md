@@ -18,6 +18,14 @@ Off by default. **This phone → Turn on voice and claps** explains it and asks 
    4 = police.
 4. The same 10 second countdown starts. **STOP** cancels it.
 
+**HELP three times** (for tied or injured hands). Off by default; **This phone**, with voice on, turns
+it on after showing the false alarm risk. Three HELPs within 15 seconds, in one utterance or over
+several recordings (the clap recording is then read for words too), start the same countdown with no
+claps. The phone first asks once for Police, Health or Fire; anything else, or silence, sends it to
+all services. HELP then claps works as before. Words said while the phone is speaking are not heard,
+so wait for it to finish. A television or a person saying "help" three times will trigger it: only
+STOP holds it back. There is no practice mode on the phone.
+
 **How words are heard.** Each recording is read with every English word possible; if anything was
 said, it is read a second time with a short list (a Vosk grammar) to choose from.
 
@@ -40,7 +48,7 @@ shows the words last heard, the room loudness, and the last clap count with its 
 
 Too few claps, or a word it does not understand: one more go at the claps, then it says to press
 HELP. Nothing is sent. The rules are those of `mteas/listener.py` and `mteas/emergency_system.py`
-(`mobile/src/lib/claps.js`, `voice.js`); the word and clap numbers are fixed, there is no setting.
+(`mobile/src/lib/claps.js`, `voice.js`); the word and clap numbers are fixed.
 
 - **Only while the app is open and on screen.** Closed, locked or behind another app, the microphone
   is let go. There is no background service.
@@ -196,8 +204,8 @@ alert queue does not contain it. The QR code on the admin page is drawn in the b
 
 ## Limits
 
-- No live listening, no choosing of trusted people, no settings for the voice word or claps (use the
-  home device).
+- No live listening, no choosing of trusted people, no settings for the voice word or number of claps
+  (use the home device).
 - Not a background service. A locked or swiped-away app sends nothing and receives nothing. The screen
   is kept on while the app is open, so leave it on a charger. Phone makers (TECNO among them) may
   close apps to save battery.
