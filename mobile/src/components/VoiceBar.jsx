@@ -1,7 +1,7 @@
 import Icon from '../../../device/src/components/Icon.jsx'
 
 // On every screen while voice is turned on. "Listening" only when the microphone really is open.
-export default function VoiceBar({ voice, quiet, counting }) {
+export default function VoiceBar({ voice, quiet, counting, readings }) {
   const open = !quiet && ['ready', 'claps', 'word', 'failed'].includes(voice.state)
   let word = 'Starting the microphone...'
   if (quiet) word = 'Not listening (quiet)'
@@ -17,6 +17,17 @@ export default function VoiceBar({ voice, quiet, counting }) {
       <p>
         <strong>{word}</strong>
         {!quiet && <span>{hint}</span>}
+        {!quiet && readings?.keyword && (
+          <span>
+            Heard: {readings.keyword.text || 'no words'}
+            {readings.keyword.hit ? ' (HELP)' : ''}. Room {readings.keyword.room}, clap level {readings.keyword.threshold}.
+          </span>
+        )}
+        {!quiet && readings?.claps && (
+          <span>
+            Last claps: {readings.claps.count}. Loudest {readings.claps.peak}, needed {readings.claps.threshold}.
+          </span>
+        )}
       </p>
     </div>
   )

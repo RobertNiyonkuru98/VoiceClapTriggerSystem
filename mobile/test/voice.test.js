@@ -1,6 +1,18 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { BLOCK_S, classify, countClaps, decide, suggestThreshold, understood } from '../src/lib/claps.js'
+import {
+  BLOCK_S,
+  KEYWORD_GRAMMAR,
+  SERVICE_GRAMMAR,
+  classify,
+  countClaps,
+  decide,
+  keywordHeard,
+  servicePhrase,
+  settled,
+  suggestThreshold,
+  understood,
+} from '../src/lib/claps.js'
 import { createSpeech } from '../src/lib/speech.js'
 import { createVoiceListener } from '../src/lib/voice.js'
 import { ATTEMPT_FAILED, RETRY_WORD, retryClaps } from '../src/lib/lines.js'
@@ -73,6 +85,7 @@ test('words and the clap map are the engine’s', () => {
 function run(script, { during = {}, blocked = () => false } = {}) {
   const said = []
   const alerts = []
+  const readings = []
   const captures = []
   const speech = createSpeech({
     speak: async (text) => {
@@ -85,17 +98,18 @@ function run(script, { during = {}, blocked = () => false } = {}) {
     const ears = {
       open: async () => {},
       close: async () => {},
-      capture: async ({ ms, recognise }) => {
+      capture: async ({ ms, recognise, grammar, alternatives }) => {
         const n = captures.length
-        captures.push({ ms, recognise })
+        captures.push({ ms, recognise, grammar, alternatives })
         during[n]?.(speech)
         if (n >= script.length) {
           listener.stop()
-          resolve({ said, alerts, captures })
+          resolve({ said, alerts, captures, readings })
           return { energies: [], text: '' }
         }
         const s = script[n]
-        return { energies: s.claps ? audio(5, s.claps) : audio(1), text: s.text ?? '' }
+        const energies = s.energies ?? (s.claps ? audio(5, s.claps) : audio(s.noise ? 4 : 2, [], { noise: s.noise }))
+        return { energies, text: s.text ?? '', listed: s.listed ?? '', guesses: s.guesses ?? [] }
       },
     }
     listener = createVoiceListener({
@@ -104,6 +118,7 @@ function run(script, { during = {}, blocked = () => false } = {}) {
       blocked,
       onAlert: (a) => alerts.push(a),
       onStatus: () => {},
+      onReading: (r) => readings.push(r),
       timers: { setTimeout: (fn) => setImmediate(fn), clearTimeout: () => {} },
     })
     listener.start()
@@ -118,10 +133,10 @@ test('word, claps, service word', async () => {
   const r = await run([room, help, two, { text: 'fire' }])
   assert.deepEqual(r.alerts, [{ clapCount: 2, category: 'fire', word: 'fire', named: true }])
   assert.deepEqual(r.captures.slice(0, 4), [
-    { ms: 1000, recognise: false },
-    { ms: 4500, recognise: true },
-    { ms: 5000, recognise: false },
-    { ms: 4500, recognise: true },
+    { ms: 1500, recognise: false, grammar: undefined, alternatives: undefined },
+    { ms: 4500, recognise: true, grammar: KEYWORD_GRAMMAR, alternatives: undefined },
+    { ms: 5000, recognise: false, grammar: undefined, alternatives: undefined },
+    { ms: 4500, recognise: true, grammar: SERVICE_GRAMMAR, alternatives: 3 },
   ])
 })
 
@@ -187,4 +202,50 @@ test('speech: a cut-off line does not leave the app deaf', async () => {
   speech.say('three')
   speech.hush()
   assert.ok(!speech.speaking())
+})
+
+test('"hell" is HELP only when the short list agrees', () => {
+  assert.ok(keywordHeard('help me', ''))
+  assert.ok(keywordHeard('hell', 'help'))
+  assert.ok(!keywordHeard('hell', '[unk]'))
+  assert.ok(!keywordHeard('hello', 'help'), 'the list alone never counts')
+  assert.ok(!keywordHeard('shelf', 'help'))
+  assert.ok(!keywordHeard('', 'help'))
+})
+
+test('the short list names a service only for words the open reading could not', () => {
+  assert.equal(servicePhrase('please', 'police', ['please', 'police']), 'police')
+  assert.equal(servicePhrase('tired', 'fire', ['tired', 'tyre']), 'tired', 'no guess backs it')
+  assert.equal(servicePhrase('fire', 'police'), 'fire')
+  assert.equal(servicePhrase('', 'hurt'), '')
+  assert.equal(servicePhrase('huh', 'hurt'), 'huh', 'a noise is still silence')
+  assert.equal(servicePhrase('where are the keys', '[unk] police [unk]'), 'where are the keys')
+  assert.equal(servicePhrase('banana', '[unk]'), 'banana')
+  assert.equal(servicePhrase('banana', ''), 'banana')
+})
+
+test('a clipped "help" starts an attempt, and "please" is understood as police', async () => {
+  const r = await run([room, { text: 'hell', listed: 'help' }, two, { text: 'please', listed: 'police', guesses: ['police'] }])
+  assert.deepEqual(r.alerts, [{ clapCount: 2, category: 'danger', word: 'police', named: true }])
+  assert.deepEqual((await run([room, { text: 'hell', listed: '[unk]' }, two])).alerts, [])
+})
+
+test('the start-up of the microphone is not part of the room sample', async () => {
+  const startUp = Array(20).fill(1100)
+  assert.deepEqual(settled([...startUp, 55, 55, 55, 55]), [55, 55])
+  const r = await run([{ energies: [...startUp, ...Array(44).fill(55)] }, {}])
+  assert.equal(r.readings[0].keyword.threshold, 700)
+})
+
+test('quiet keyword windows re-estimate the room', async () => {
+  // measured loud, then quiet: the level comes down again
+  const loud = await run([{ energies: Array(64).fill(1000) }, {}, {}, {}])
+  assert.deepEqual(
+    loud.readings.map((r) => r.keyword.threshold),
+    [2000, 700, 700],
+  )
+  // the room gets louder; a window with words in it is not used
+  const louder = await run([room, { noise: 1200, text: 'banana' }, { noise: 1200 }, { noise: 1200 }])
+  assert.equal(louder.readings[0].keyword.threshold, 700)
+  assert.ok(louder.readings.at(-1).keyword.threshold > 900)
 })

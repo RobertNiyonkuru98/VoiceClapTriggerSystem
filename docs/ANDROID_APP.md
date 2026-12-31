@@ -18,6 +18,26 @@ Off by default. **This phone → Turn on voice and claps** explains it and asks 
    4 = police.
 4. The same 10 second countdown starts. **STOP** cancels it.
 
+**How words are heard.** Each recording is read with every English word possible; if anything was
+said, it is read a second time with a short list (a Vosk grammar) to choose from.
+
+- **HELP** counts if the first reading has "help", or has "hell" (how a quiet or clipped "help" was
+  often written on a real phone) **and** the second reading agrees it is "help".
+- A **service word** comes from the first reading. If that heard words it can not name, one or two
+  words from the list are taken, only if one is also among the first reading's three best guesses.
+
+The list is never trusted alone. With only "help" to choose from, the recogniser read "hen", "shelf"
+and "go to hell" as "help"; accepting every "hell" without the second reading let a sentence through.
+Words that sound like "help" ("hell", "held") can still be taken as HELP: then 2 claps are still
+needed, and the countdown can be stopped. An unrelated word said at that moment
+can still sometimes choose a service ("lease" for police).
+`mobile/test/hearing/` runs synthetic speech through the
+same model in CI and prints the counts.
+
+The first half second after the microphone opens is ignored (its start-up is loud), and the clap level
+is worked out again from recent windows in which nothing was said. **This phone → Show test readings**
+shows the words last heard, the room loudness, and the last clap count with its loudest value.
+
 Too few claps, or a word it does not understand: one more go at the claps, then it says to press
 HELP. Nothing is sent. The rules are those of `mteas/listener.py` and `mteas/emergency_system.py`
 (`mobile/src/lib/claps.js`, `voice.js`); the word and clap numbers are fixed, there is no setting.
@@ -191,7 +211,8 @@ The automated checks are unit tests of the engine and of the clap and word rules
 and an emulator (Android 13, 720 x 1612) that installs a test build pointed at a stand-in server,
 links it by typing a code, turns voice on (the model loads and the microphone opens), presses HELP,
 sees "Help is coming" and reopens the app. The emulator has no sound: **no spoken word or clap has
-been through the phone app's recogniser.**
+been through the phone app's recogniser.** The `hearing` job uses a robot voice and the desktop build
+of the recogniser, so it compares rules; it does not say how well a person is heard.
 
 On a TECNO Spark 10C the owner has confirmed, for an earlier build without voice and claps, that the
 app's spoken voice works and that an alert reached the police screen. Nothing else is confirmed on a

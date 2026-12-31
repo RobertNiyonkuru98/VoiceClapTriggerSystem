@@ -95,6 +95,25 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
+  # synthetic speech (espeak-ng) through the same speech model, judged by the app's own word rules
+  hearing:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run: { working-directory: mobile }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: sudo apt-get update && sudo apt-get install -y espeak-ng
+      - run: pip install vosk==0.3.45
+      - run: python3 ../scripts/get_speech_model.py --dest "$RUNNER_TEMP/model"
+      - run: python3 test/hearing/speak.py "$RUNNER_TEMP/model/vosk-model-small-en-us-0.15" "$RUNNER_TEMP/heard.json"
+      - run: node test/hearing/check.mjs "$RUNNER_TEMP/heard.json" | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash # pipefail: a failed check must fail the step
+
   emulator:
     needs: apk
     runs-on: ubuntu-latest
