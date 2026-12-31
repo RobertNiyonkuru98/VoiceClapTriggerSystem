@@ -27,15 +27,6 @@ export default function PhoneScreen({ state, base, voiceOn, onVoice, showReading
           The microphone is not allowed. Allow it for MTEAS Home in the phone&apos;s settings. The buttons still work.
         </p>
       )}
-      {voiceOn && (
-        <button type="button" className="btn" aria-pressed={showReadings} onClick={() => onReadings(!showReadings)}>
-          {showReadings ? 'Hide test readings' : 'Show test readings'}
-        </button>
-      )}
-      {voiceOn && showReadings && (
-        <p className="help">For testing: the bar at the top shows the words last heard and how loud the claps were. The words
-          stay on this phone.</p>
-      )}
       <p>Home: {link.household || 'not confirmed yet'}</p>
       <p>Server: {base}</p>
       <p>
@@ -53,6 +44,15 @@ export default function PhoneScreen({ state, base, voiceOn, onVoice, showReading
       <button type="button" className="btn btn--primary" onClick={onBack}>
         Back
       </button>
+      {voiceOn && (
+        <button type="button" className="btn" aria-pressed={showReadings} onClick={() => onReadings(!showReadings)}>
+          {showReadings ? 'Hide test readings' : 'Show test readings'}
+        </button>
+      )}
+      {voiceOn && showReadings && (
+        <p className="help">For testing: the bar at the top shows the words last heard and how loud the claps were. The words
+          stay on this phone.</p>
+      )}
       {confirming ? (
         <div className="alert-confirm" role="group" aria-label="Confirm unlink">
           <p className="alert-question">
