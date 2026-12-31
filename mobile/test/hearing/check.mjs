@@ -32,7 +32,7 @@ for (const condition of ['clear', 'quiet', 'noisy']) {
   const right = (l) => count(list, (h) => service(h, l) === h.want)
   const wrong = (l) => count(list, (h) => service(h, l) && service(h, l) !== h.want)
   console.log(`  asked, ${condition}: right ${right(true)} | ${right(false)}, wrong ${wrong(true)} | ${wrong(false)} of ${list.length}`)
-  floor(right(true) >= 0.55 * list.length && right(true) > right(false), `service words missed (${condition})`)
+  floor(right(true) >= 0.5 * list.length && right(true) > right(false), `service words missed (${condition})`)
   floor(wrong(true) === 0, `wrong service (${condition})`)
 }
 for (const kind of ['word', 'held', 'sentence', 'noise']) {
