@@ -1,6 +1,6 @@
 import { useState } from 'react'
 
-export default function PhoneScreen({ state, base, voiceOn, onVoice, onBack, onUnlink, onTestVoice }) {
+export default function PhoneScreen({ state, base, voiceOn, onVoice, showReadings, onReadings, onBack, onUnlink, onTestVoice }) {
   const [confirming, setConfirming] = useState(false)
   const [refused, setRefused] = useState(false)
   const { link, phone, spool } = state
@@ -26,6 +26,15 @@ export default function PhoneScreen({ state, base, voiceOn, onVoice, onBack, onU
         <p className="err-line" role="alert">
           The microphone is not allowed. Allow it for MTEAS Home in the phone&apos;s settings. The buttons still work.
         </p>
+      )}
+      {voiceOn && (
+        <button type="button" className="btn" aria-pressed={showReadings} onClick={() => onReadings(!showReadings)}>
+          {showReadings ? 'Hide test readings' : 'Show test readings'}
+        </button>
+      )}
+      {voiceOn && showReadings && (
+        <p className="help">For testing: the bar at the top shows the words last heard and how loud the claps were. The words
+          stay on this phone.</p>
       )}
       <p>Home: {link.household || 'not confirmed yet'}</p>
       <p>Server: {base}</p>

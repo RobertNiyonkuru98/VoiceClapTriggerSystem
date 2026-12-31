@@ -5,7 +5,9 @@ export const CLAPS_NEEDED = 2
 export const KEYWORD_MS = 4500
 export const CLAP_MS = 5000
 export const WORD_MS = 4500
-export const CALIBRATE_MS = 1000
+export const CALIBRATE_MS = 1500
+export const SETTLE_MS = 500 // the first sound after the microphone opens: its start-up is loud
+export const QUIET_WINDOWS = 5 // how many quiet keyword windows the room level is taken from
 export const RETRIES = 1
 export const BLOCK_S = 372 / 16000 // one energy value from the phone (EarsPlugin)
 
@@ -16,9 +18,34 @@ const CATEGORIES = {
 }
 const CLAP_CATEGORIES = { 2: 'health', 3: 'fire', 4: 'danger' }
 const NOISE = new Set('a ah hm huh mm oh the uh um'.split(' '))
+// Short word lists for a second reading of the same recording (Vosk grammars; [unk] = any other
+// word). Alone they are far too eager - with only "help" to choose from, "hen" and "shelf" are
+// read as "help" - so they only ever confirm what the open reading half heard.
+export const KEYWORD_GRAMMAR = [KEYWORD, '[unk]']
+export const SERVICE_GRAMMAR = [...Object.values(CATEGORIES).flat(), '[unk]']
+const words = (phrase) => (phrase || '').toLowerCase().split(/\s+/).filter(Boolean)
 const GENERIC = ['help', 'emergency'] // routed to health, but they name no service
 
-export const keywordHeard = (phrase) => !!phrase && phrase.includes(KEYWORD)
+// `open` is what was heard with every English word possible, `listed` with the short list only.
+// A quiet or clipped "help" is often written "hell": that counts only if the list agrees.
+export const keywordHeard = (open, listed = '') =>
+  words(open).some((w) => w.includes(KEYWORD)) || (words(open).includes('hell') && words(listed).includes(KEYWORD))
+
+// The service word of a recording. The open reading wins. If words were said that it can not
+// name ("please" for police), the list's one or two words are taken, but never out of a sentence.
+export function servicePhrase(open, listed = '') {
+  if (classify(open) || !words(open).some((w) => !NOISE.has(w))) return open || ''
+  const picked = words(listed)
+  return picked.length <= 2 && classify(listed) && !picked.includes('[unk]') ? listed : open
+}
+
+const middle = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)]
+
+// The loudness numbers without the microphone's start-up.
+export const settled = (energies, blockS = BLOCK_S) => energies.slice(Math.ceil(SETTLE_MS / 1000 / blockS))
+
+// The room level of one recording (0 if it is empty).
+export const roomLevel = (energies) => (energies.length ? middle(energies) : 0)
 
 // The level a sound must pass to count as a clap. Measured on a TECNO Spark 10C: a quiet room
 // is about 50, speech up to about 500, claps at 30 cm 1000 to 2200 (after smoothing).
@@ -26,17 +53,22 @@ export const keywordHeard = (phrase) => !!phrase && phrase.includes(KEYWORD)
 // lift the level above the claps; and the level stays under them unless the room itself is loud.
 export function suggestThreshold(ambient, factor = 8, min = 700, max = 900) {
   if (!ambient.length) return min
-  const ordered = [...ambient].sort((a, b) => a - b)
-  const room = ordered[Math.floor(ordered.length / 2)]
+  const room = middle(ambient)
   return Math.floor(Math.min(Math.max(Math.min(Math.max(room * factor, min), max), room * 2), 3000))
 }
 
-// One clap = one run of loud blocks; runs closer than the refractory gap are one.
-export function countClaps(energies, threshold, blockS = BLOCK_S, refractoryS = 0.25) {
-  const smooth = energies.map((_, i) => {
+const smoothed = (energies) =>
+  energies.map((_, i) => {
     const part = energies.slice(Math.max(0, i - 1), i + 2)
     return part.reduce((a, b) => a + b, 0) / part.length
   })
+
+// The loudest value as countClaps compares it with the threshold.
+export const peakLevel = (energies) => Math.round(smoothed(energies).reduce((a, b) => Math.max(a, b), 0))
+
+// One clap = one run of loud blocks; runs closer than the refractory gap are one.
+export function countClaps(energies, threshold, blockS = BLOCK_S, refractoryS = 0.25) {
+  const smooth = smoothed(energies)
   const runs = []
   let start = null
   smooth.forEach((e, i) => {
@@ -69,8 +101,8 @@ export const classify = (phrase) => match(phrase)?.category ?? null
 
 // False only if real words were heard and none of them names anything.
 export function understood(phrase) {
-  const words = (phrase || '').toLowerCase().split(/\s+/).filter((w) => w && !NOISE.has(w))
-  return !words.length || classify(words.join(' ')) !== null
+  const said = words(phrase).filter((w) => !NOISE.has(w))
+  return !said.length || classify(said.join(' ')) !== null
 }
 
 // What an accepted attempt means. `word` is only the matched category word: the rest of
