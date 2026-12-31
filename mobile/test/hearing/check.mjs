@@ -1,3 +1,4 @@
+/* global console, process */
 // The app's own rules (src/lib/claps.js) on what the recogniser made of synthetic speech (speak.py).
 // Prints the counts, next to what the open reading alone would have done, and fails below the floor.
 import { readFileSync } from 'node:fs'
